@@ -1,4 +1,5 @@
 import Foundation
+import LifeClientCore
 
 extension ServerClient {
     func fetchUploadsPage(page: Int = 1, pageSize: Int = 100) async throws -> ServerUploadListResponse {
@@ -35,16 +36,15 @@ extension ServerClient {
             retry: true, expectedRevision: context.revision
         )
         try checkUploadSession(context.revision)
-        guard let objectURL = URL(string: response.url, relativeTo: context.baseURL)?.absoluteURL,
-              objectURL.path == "/api/workspace/uploads/object",
-              objectURL.fragment == nil,
-              let components = URLComponents(url: objectURL, resolvingAgainstBaseURL: false),
-              components.queryItems?.count == 1,
-              components.queryItems?.first?.name == "key",
-              components.queryItems?.first?.value == response.key,
-              !response.key.isEmpty,
-              response.maxFileSizeBytes >= size,
-              response.quotaBytes >= 0, response.usedBytes >= 0 else {
+        let objectURL: URL
+        do {
+            objectURL = try ClientCoreServer.uploadReservationTarget(
+                baseURL: context.baseURL, raw: response.url, key: response.key, size: size,
+                maxSize: response.maxFileSizeBytes, quota: response.quotaBytes, used: response.usedBytes
+            )
+        } catch ClientCoreAttachmentError.invalidTarget {
+            throw ServerError.badRequest("Invalid attachment request")
+        } catch {
             throw ServerError.serverError("Invalid upload reservation")
         }
         return ServerUploadReservation(

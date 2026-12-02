@@ -1,5 +1,5 @@
-github.com/Life-USTC/client-core v0.9.0 h1:GW/ev4gmAp+NJvx3tU+Qa+MrLe2BS9WaMEPMgzY+fQM=
-github.com/Life-USTC/client-core v0.9.0/go.mod h1:f61hKy5tVJKe16xwmS56z2cPvO7ej/uVQRdIZzTrhQQ=
+github.com/Life-USTC/client-core v0.11.0 h1:XKrpit5HE+JmjCkHYTChAQcXLZ9WljcUoeTHjH2z1SA=
+github.com/Life-USTC/client-core v0.11.0/go.mod h1:f61hKy5tVJKe16xwmS56z2cPvO7ej/uVQRdIZzTrhQQ=
 github.com/PuerkitoBio/goquery v1.14.0 h1:kfHPaR71dOh6TD4SS4g2bjN1MTYx8nUdLzb1xcJbiTU=
 github.com/PuerkitoBio/goquery v1.14.0/go.mod h1:XUxFiysSccNd2XFo0qKyhEzGlshiP21eN+7JgWvXWQc=
 github.com/RaveNoX/go-jsoncommentstrip v1.0.0/go.mod h1:78ihd09MekBnJnxpICcwzCMzGrKSKYe4AqU6PDYYpjk=

@@ -6,6 +6,11 @@ public struct ClientCoreHTTPResponse: Sendable {
     public let body: Data
 }
 
+public enum ClientCoreAttachmentError: Error {
+    case invalidTarget
+    case invalidReservation
+}
+
 public enum ClientCoreServer {
     public static func request(
         baseURL: URL, operationID: String, path: [String: String], queryItems: [URLQueryItem]
@@ -43,16 +48,70 @@ public enum ClientCoreServer {
         }
     }
 
-    public static func sendOAuthForm(
-        _ fields: [String: [String]], baseURL: URL, session: URLSession
+    public static func exchangeAuthorizationCode(
+        baseURL: URL, session: URLSession, clientID: String, redirectURI: String, code: String, verifier: String
     ) async throws -> ClientCoreHTTPResponse {
-        let data = try JSONEncoder().encode(fields)
-        return try await NativeConnection.run(session: session) { call in
-            let response = try bindingResult {
-                LifeCoreMobileNativeCallServerOAuthForm(call, baseURL.absoluteString, data, $0)
-            }
+        try await sendOAuth(session: session) { call, error in
+            LifeCoreMobileNativeCallServerOAuthCode(
+                call, baseURL.absoluteString, clientID, redirectURI, code, verifier, error
+            )
+        }
+    }
+
+    public static func refreshOAuthToken(
+        baseURL: URL, session: URLSession, clientID: String, refreshToken: String
+    ) async throws -> ClientCoreHTTPResponse {
+        try await sendOAuth(session: session) { call, error in
+            LifeCoreMobileNativeCallServerOAuthRefresh(call, baseURL.absoluteString, clientID, refreshToken, error)
+        }
+    }
+
+    private static func sendOAuth(
+        session: URLSession,
+        _ operation: @escaping @Sendable
+            (LifeCoreMobileNativeCall, AutoreleasingUnsafeMutablePointer<NSError?>) -> LifeCoreMobileNativeResponse?
+    ) async throws -> ClientCoreHTTPResponse {
+        try await NativeConnection.run(session: session) { call in
+            let response = try bindingResult { operation(call, $0) }
             return ClientCoreHTTPResponse(statusCode: response.status(), body: response.body() ?? Data())
         }
+    }
+
+    public static func bearerAuthorization(_ accessToken: String) -> String {
+        LifeCoreMobileServerBearerAuthorization(accessToken)
+    }
+
+    public static func authorizationRetry(
+        statusCode: Int, canRetry: Bool, hasRefreshToken: Bool, tokenUnchanged: Bool
+    ) -> (retry: Bool, refresh: Bool) {
+        let plan = LifeCoreMobileServerAuthorizationRetry(statusCode, canRetry, hasRefreshToken, tokenUnchanged)
+        return (plan?.retry() ?? false, plan?.refresh() ?? false)
+    }
+
+    public static func isRejectedOAuthGrant(_ response: ClientCoreHTTPResponse) -> Bool {
+        LifeCoreMobileServerOAuthGrantRejected(response.statusCode, response.body)
+    }
+
+    public static func attachmentAllowed(baseURL: URL, targetURL: URL, method: String) -> Bool {
+        LifeCoreMobileServerAttachmentAllowed(baseURL.absoluteString, targetURL.absoluteString, method)
+    }
+
+    public static func uploadReservationTarget(
+        baseURL: URL, raw: String, key: String, size: Int, maxSize: Int, quota: Int, used: Int
+    ) throws -> URL {
+        let target: LifeCoreMobileNativeUploadTarget
+        do {
+            target = try bindingResult {
+                LifeCoreMobileServerUploadTarget(
+                    baseURL.absoluteString, raw, key, Int64(size), Int64(maxSize), Int64(quota), Int64(used), $0
+                )
+            }
+        } catch {
+            throw ClientCoreAttachmentError.invalidReservation
+        }
+        guard !target.invalidAttachmentTarget() else { throw ClientCoreAttachmentError.invalidTarget }
+        guard let url = URL(string: target.value()) else { throw ClientCoreAttachmentError.invalidReservation }
+        return url
     }
 
     public static func oauthVerifier() throws -> String {

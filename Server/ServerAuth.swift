@@ -120,13 +120,10 @@ final class ServerAuth: NSObject, ASWebAuthenticationPresentationContextProvidin
         code: String, codeVerifier: String, client: ServerClient,
         expectedRevision: UUID
     ) async throws {
-        let response = try await client.postOAuthForm([
-            "grant_type": ["authorization_code"],
-            "code": [code],
-            "redirect_uri": [Self.redirectURI],
-            "client_id": [Self.clientID],
-            "code_verifier": [codeVerifier],
-        ], expectedRevision: expectedRevision)
+        let response = try await client.exchangeAuthorizationCode(
+            clientID: Self.clientID, redirectURI: Self.redirectURI, code: code,
+            verifier: codeVerifier, expectedRevision: expectedRevision
+        )
         guard response.statusCode == 200 else {
             logger.error(
                 "Token exchange failed (\(response.statusCode))"

@@ -137,11 +137,7 @@ func NativeCallServerRequest(c *NativeCall, method, target string, headersJSON, 
 	return readNativeResponse(server.Do(c.ctx, c.http, method, target, reader, headers))
 }
 
-func NativeCallServerOAuthForm(c *NativeCall, baseURL string, valuesJSON []byte) (*NativeResponse, error) {
-	values := url.Values{}
-	if err := json.Unmarshal(valuesJSON, &values); err != nil {
-		return nil, err
-	}
+func nativeCallServerOAuth(c *NativeCall, baseURL string, values url.Values) (*NativeResponse, error) {
 	target, err := server.OAuthTokenEndpoint(baseURL)
 	if err != nil {
 		return nil, err
