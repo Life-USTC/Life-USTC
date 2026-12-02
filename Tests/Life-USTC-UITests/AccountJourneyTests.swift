@@ -127,33 +127,15 @@ final class AccountJourneyTests: XCTestCase {
             return
         }
         done.tap()
+        XCTAssertTrue(browser.waitForNonExistence(timeout: 30), "The website sheet should close")
         let management = app.navigationBars["Account Management"]
-        let deadline = ProcessInfo.processInfo.systemUptime + 10
+        XCTAssertTrue(management.waitForExistence(timeout: 10))
+        let page = app.buttons.matching(identifier: pageID).firstMatch
         waitUntil {
-            guard let snapshot = try? self.app.snapshot(),
-                  ProcessInfo.processInfo.systemUptime <= deadline else { return false }
-            var pending = snapshot.children
-            var hasManagement = false
-            var hasPage = false
-            while let element = pending.popLast() {
-                // Inspect one captured hierarchy; absence is not a live query.
-                if element.elementType == .other && element.identifier.hasPrefix("BrowserView") {
-                    return false
-                }
-                if element.elementType == .navigationBar
-                    && (element.identifier == "Account Management" || element.label == "Account Management") {
-                    hasManagement = true
-                }
-                if element.elementType == .button && element.identifier == pageID {
-                    hasPage = element.isEnabled && !element.frame.isEmpty
-                        && element.frame.intersects(applicationFrame)
-                }
-                pending.append(contentsOf: element.children)
-            }
-            return hasManagement && hasPage && ProcessInfo.processInfo.systemUptime <= deadline
+            guard page.exists && page.isEnabled else { return false }
+            let frame = page.frame
+            return !frame.isEmpty && frame.intersects(applicationFrame)
         }
-        // The composite wait above already includes this exact presence check.
-        XCTAssertTrue(management.exists)
     }
 
     @MainActor
