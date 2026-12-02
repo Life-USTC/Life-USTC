@@ -114,7 +114,7 @@ jobs:
           xcodebuild test \
             -project Life-USTC.xcodeproj \
             -scheme Life-USTC-Tests \
-            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID" \
+            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
             -clonedSourcePackagesDirPath SourcePackages \
             -resultBundlePath TestResults/unit.xcresult \
             -quiet
@@ -125,7 +125,7 @@ jobs:
           xcodebuild test \
             -project Life-USTC.xcodeproj \
             -scheme Life-USTC-UITests \
-            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID" \
+            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
             -skip-testing:Life-USTC-UITests/Life_USTC_ScreenshotTests \
             -clonedSourcePackagesDirPath SourcePackages \
             -resultBundlePath TestResults/ui.xcresult \
