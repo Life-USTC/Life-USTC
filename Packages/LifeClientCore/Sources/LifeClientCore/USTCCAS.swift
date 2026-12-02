@@ -4,6 +4,8 @@ import LifeCore
 /// The existing native CAS and service-session protocol profile.
 /// Networking, cookies, WebKit and login decisions remain in the caller.
 public enum USTCCAS {
+    public static var autofillScript: String { LifeCoreMobileUSTCNativeCASAutofillScript() }
+
     public static var loginURL: URL { URL(string: LifeCoreMobileUSTCCASLoginURL())! }
     public static var legacyLoginURL: URL { URL(string: LifeCoreMobileUSTCLegacyCASLoginURL())! }
     public static var cookieURL: URL { URL(string: LifeCoreMobileUSTCNativeCASCookieURL())! }

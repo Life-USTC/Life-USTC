@@ -7,6 +7,7 @@
 
 import Foundation
 import KeychainAccess
+import LifeClientCore
 
 extension Notification.Name {
     static let serverSessionDidChange = Notification.Name("serverSessionDidChange")
@@ -23,16 +24,6 @@ private final class UITestTokenStore: TokenStore, @unchecked Sendable {
 #endif
 
 private let logger = AppLogger.logger(for: "ServerClient")
-
-private final class ServerBinaryTaskDelegate: NSObject, URLSessionTaskDelegate {
-    func urlSession(
-        _ session: URLSession, task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
-        completionHandler(nil)
-    }
-}
 
 // MARK: - Token Store Protocol
 
@@ -291,7 +282,7 @@ final class ServerClient: @unchecked Sendable {
             guard expectedRevision == revision else { throw CancellationError() }
             return (baseURL, session, revision, tokenStore.accessToken)
         }
-        var urlRequest = endpoint.buildURLRequest(baseURL: configuration.0)
+        var urlRequest = try endpoint.buildURLRequest(baseURL: configuration.0)
 
         if !configuration.3.isEmpty {
             urlRequest.setValue(
@@ -312,19 +303,17 @@ final class ServerClient: @unchecked Sendable {
             "\(urlRequest.httpMethod ?? "GET") \(urlRequest.url?.absoluteString ?? "")"
         )
 
-        let data: Data
-        let response: URLResponse
+        let httpResponse: ClientCoreHTTPResponse
         do {
-            (data, response) = try await configuration.1.data(for: urlRequest)
+            httpResponse = try await ClientCoreServer.send(urlRequest, session: configuration.1)
         } catch {
+            try Task.checkCancellation()
             logger.error("Network error: \(error.localizedDescription)")
             throw ServerError.networkError(error)
         }
 
         guard configuration.2 == sessionRevision else { throw CancellationError() }
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw ServerError.networkError(URLError(.badServerResponse))
-        }
+        let data = httpResponse.body
 
         logger.debug(
             "← \(httpResponse.statusCode) (\(data.count) bytes) \(urlRequest.url?.path ?? "")"
@@ -399,10 +388,9 @@ final class ServerClient: @unchecked Sendable {
         authorized.setValue(nil, forHTTPHeaderField: "Cookie")
         authorized.httpShouldHandleCookies = false
         authorized.cachePolicy = .reloadIgnoringLocalCacheData
-        let data: Data
-        let response: URLResponse
+        let response: ClientCoreHTTPResponse
         do {
-            (data, response) = try await configuration.1.data(for: authorized, delegate: ServerBinaryTaskDelegate())
+            response = try await ClientCoreServer.send(authorized, session: configuration.1, followsRedirects: false)
         } catch {
             guard expectedRevision == sessionRevision else { throw CancellationError() }
             try Task.checkCancellation()
@@ -410,11 +398,8 @@ final class ServerClient: @unchecked Sendable {
         }
         try Task.checkCancellation()
         guard expectedRevision == sessionRevision else { throw CancellationError() }
-        guard let response = response as? HTTPURLResponse else {
-            throw ServerError.networkError(URLError(.badServerResponse))
-        }
         switch response.statusCode {
-        case 200...299: return data
+        case 200...299: return response.body
         case 401:
             let refresh = try configLock.withLock {
                 guard expectedRevision == revision else { throw CancellationError() }
@@ -436,26 +421,6 @@ final class ServerClient: @unchecked Sendable {
     /// Fire a request that returns no meaningful body (e.g. DELETE).
     func requestVoid(_ endpoint: ServerEndpoint) async throws {
         let _: SuccessResponse = try await request(endpoint)
-    }
-
-    // MARK: - Form Encoding
-
-    /// Encodes key-value pairs for application/x-www-form-urlencoded.
-    static func formEncode(_ params: [(String, String)]) -> Data {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        return params
-            .map { key, value in
-                let k =
-                    key.addingPercentEncoding(
-                        withAllowedCharacters: allowed) ?? key
-                let v =
-                    value.addingPercentEncoding(
-                        withAllowedCharacters: allowed) ?? value
-                return "\(k)=\(v)"
-            }
-            .joined(separator: "&")
-            .data(using: .utf8)!
     }
 
     // MARK: - Token Refresh
@@ -481,32 +446,22 @@ final class ServerClient: @unchecked Sendable {
     }
 
     private func performTokenRefresh(expectedRevision: UUID) async throws {
-        let configuration = configLock.withLock { (baseURL, session, revision, refreshToken) }
-        guard expectedRevision == configuration.2 else { throw CancellationError() }
-        let url = configuration.0.appendingPathComponent("api/auth/oauth2/token")
-        var urlRequest = URLRequest(url: url)
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue(
-            "application/x-www-form-urlencoded",
-            forHTTPHeaderField: "Content-Type"
-        )
-
-        let bodyParams: [(String, String)] = [
-            ("grant_type", "refresh_token"),
-            ("refresh_token", configuration.3),
-            ("client_id", ServerAuth.clientID),
-        ]
-        urlRequest.httpBody = Self.formEncode(bodyParams)
+        let token = try configLock.withLock {
+            guard expectedRevision == revision else { throw CancellationError() }
+            return refreshToken
+        }
 
         logger.info("Refreshing access token")
 
-        let (data, response) = try await configuration.1.data(for: urlRequest)
+        let httpResponse = try await postOAuthForm([
+            "grant_type": ["refresh_token"],
+            "refresh_token": [token],
+            "client_id": [ServerAuth.clientID],
+        ], expectedRevision: expectedRevision)
+        let data = httpResponse.body
 
         guard expectedRevision == sessionRevision else { throw CancellationError() }
 
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw ServerError.networkError(URLError(.badServerResponse))
-        }
         guard httpResponse.statusCode == 200 else {
             logger.error("Token refresh failed (\(httpResponse.statusCode))")
             let errorResponse = try? decoder.decode(ServerErrorResponse.self, from: data)
@@ -527,6 +482,16 @@ final class ServerClient: @unchecked Sendable {
             }
         }
         logger.info("Token refresh succeeded")
+    }
+
+    func postOAuthForm(_ values: [String: [String]], expectedRevision: UUID) async throws -> ClientCoreHTTPResponse {
+        let configuration = try configLock.withLock {
+            guard expectedRevision == revision else { throw CancellationError() }
+            return (baseURL, session)
+        }
+        return try await ClientCoreServer.sendOAuthForm(
+            values, baseURL: configuration.0, session: configuration.1
+        )
     }
 
     // MARK: - Session

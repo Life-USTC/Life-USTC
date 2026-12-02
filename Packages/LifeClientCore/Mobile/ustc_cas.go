@@ -2,6 +2,8 @@ package mobile
 
 import "github.com/Life-USTC/client-core/ustc"
 
+func USTCNativeCASAutofillScript() string { return ustc.NativeCASAutofillScript() }
+
 func USTCCASLoginURL() string                  { return ustc.CASLoginURL }
 func USTCLegacyCASLoginURL() string            { return ustc.LegacyCASLoginURL }
 func USTCNativeCASCookieURL() string           { return ustc.NativeCASCookieURL }

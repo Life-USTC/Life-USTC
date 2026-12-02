@@ -17,7 +17,7 @@ final class ServerCampusTests: XCTestCase {
         client = nil
     }
 
-    func testPublicCampusEndpointsUseCanonicalLocationsAndCatalogSearchScope() {
+    func testPublicCampusEndpointsUseCanonicalLocationsAndCatalogSearchScope() throws {
         let cases: [(ServerEndpoint, String, [String: String])] = [
             (.campusLinks(locale: "en-us"), "/api/catalog/links", ["locale": "en-us"]),
             (.campusWeather(.main), "/api/catalog/weather", ["locationKey": "ustc-main"]),
@@ -27,22 +27,22 @@ final class ServerCampusTests: XCTestCase {
             (.roomMap(code: "ＧＴ-101"), "/api/catalog/rooms/ＧＴ-101/map", [:]),
         ]
         for (endpoint, path, query) in cases {
-            let request = endpoint.buildURLRequest(baseURL: client.baseURL)
+            let request = try endpoint.buildURLRequest(baseURL: client.baseURL)
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.url?.path, path)
             XCTAssertEqual(queryItems(request), query)
         }
     }
 
-    func testBusRoutesAndNextCarryExplicitStopsVersionAndDayWithoutAmbientPreferences() {
+    func testBusRoutesAndNextCarryExplicitStopsVersionAndDayWithoutAmbientPreferences() throws {
         let query = ServerBusNextQuery(originCampusId: 2, destinationCampusId: 3, dayType: "sunday", includeDeparted: true,
                                        versionKey: "past-version", atTime: "2035-09-15T10:30:00+08:00", locale: "en-us")
-        let next = ServerEndpoint.busNext(query).buildURLRequest(baseURL: client.baseURL)
+        let next = try ServerEndpoint.busNext(query).buildURLRequest(baseURL: client.baseURL)
         XCTAssertEqual(next.url?.path, "/api/catalog/bus/next")
         XCTAssertEqual(queryItems(next), ["originCampusId": "2", "destinationCampusId": "3", "dayType": "sunday",
                                          "includeDeparted": "true", "limit": "50", "versionKey": "past-version",
                                          "atTime": "2035-09-15T10:30:00+08:00", "locale": "en-us"])
-        let routes = ServerEndpoint.busRoutes(origin: 2, destination: 3, versionKey: nil, locale: "zh-cn")
+        let routes = try ServerEndpoint.busRoutes(origin: 2, destination: 3, versionKey: nil, locale: "zh-cn")
             .buildURLRequest(baseURL: client.baseURL)
         XCTAssertEqual(queryItems(routes), ["originCampusId": "2", "destinationCampusId": "3", "locale": "zh-cn"])
     }

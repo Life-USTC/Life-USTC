@@ -116,7 +116,7 @@ extension ServerClient {
         let context = authorizationContext
         if let expectedRevision, expectedRevision != context.revision { throw CancellationError() }
         try checkUploadSession(context.revision)
-        let request = ServerEndpoint.downloadUpload(id: id).buildURLRequest(baseURL: context.baseURL)
+        let request = try ServerEndpoint.downloadUpload(id: id).buildURLRequest(baseURL: context.baseURL)
         let data = try await requestBinary(request, expectedRevision: context.revision)
         try checkUploadSession(context.revision)
         let directory = FileManager.default.temporaryDirectory

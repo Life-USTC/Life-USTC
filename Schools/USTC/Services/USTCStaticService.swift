@@ -15,6 +15,7 @@ private let logger = AppLogger.logger(for: "USTCStatic")
 struct USTCStaticService {
     let session: URLSession
     let baseURL: URL
+    private var connection: ClientCoreSchool { ClientCoreSchool(session: session) }
 
     init(
         session: URLSession = .shared,
@@ -33,9 +34,7 @@ struct USTCStaticService {
     }
 
     func fetchSemestersData() async throws -> Data {
-        let url = baseURL.appendingPathComponent(USTCStatic.semestersPath)
-        let (data, _) = try await session.data(from: url)
-        return data
+        try await connection.fetchStaticSemesters(baseURL: baseURL)
     }
 
     // MARK: - Course List
@@ -48,30 +47,23 @@ struct USTCStaticService {
 
     /// Requires CAS login before establishing the graduate app session.
     func establishGraduateAppSession() async throws {
-        _ = try await session.data(from: USTCCAS.graduateAppSessionURL)
-        _ = try await session.data(from: USTCCAS.graduateAppCASLoginURL)
+        try await connection.establishGraduateAppSession()
     }
 
     /// Requires the graduate app login cookies to be established on the session.
     func fetchGraduateCourseIDs(semesterId: String) async throws -> [Int] {
-        let (data, _) = try await session.data(from: USTCStatic.graduateAppCoursesURL)
-        let courses = try USTCStatic.parseGraduateAppCourses(data)
-        let courseListData = try await fetchCourseListData(semesterId: semesterId)
-        return try courses.matchCourseIDs(in: courseListData)
+        try await connection.fetchGraduateCourseIDs(baseURL: baseURL, semesterID: semesterId)
     }
 
     private func fetchCourseListData(semesterId: String) async throws -> Data {
-        let url = baseURL.appendingPathComponent(USTCStatic.courseListPath(semesterID: semesterId))
-        let (data, _) = try await session.data(from: url)
-        return data
+        try await connection.fetchStaticCourseList(baseURL: baseURL, semesterID: semesterId)
     }
 
     // MARK: - Course Detail
 
     /// Fetch full course detail including lectures.
     func fetchCourse(semesterId: String, courseId: Int) async throws -> USTCStaticCourse {
-        let url = baseURL.appendingPathComponent(USTCStatic.coursePath(semesterID: semesterId, courseID: courseId))
-        let (data, _) = try await session.data(from: url)
+        let data = try await connection.fetchStaticCourse(baseURL: baseURL, semesterID: semesterId, courseID: courseId)
         return try USTCStatic.parseCourse(data)
     }
 }
