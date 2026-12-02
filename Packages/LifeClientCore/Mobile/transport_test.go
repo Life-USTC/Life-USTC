@@ -13,6 +13,20 @@ func (f testNativeTransport) Send(request *NativeRequest) *NativeResponse {
 	return f(request)
 }
 
+func TestNativeResponseOwnsItsBuffers(t *testing.T) {
+	headers, body := []byte(`{"Content-Type":["application/json"]}`), []byte(`{"value":"retained"}`)
+	response := NewNativeResponse(http.StatusOK, "https://server.example/path", headers, body)
+	clear(headers)
+	clear(body)
+	gotHeaders, err := decodeNativeHeaders(response.Headers())
+	if err != nil || gotHeaders.Get("Content-Type") != "application/json" {
+		t.Fatalf("response headers %q, error %v", response.Headers(), err)
+	}
+	if got := string(response.Body()); got != `{"value":"retained"}` {
+		t.Fatalf("response body %q", got)
+	}
+}
+
 func TestNativeTransportPreservesRequestAndLeavesRedirectsToPlatform(t *testing.T) {
 	var requests int
 	call := NewNativeCall(testNativeTransport(func(req *NativeRequest) *NativeResponse {

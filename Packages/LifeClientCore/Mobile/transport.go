@@ -35,7 +35,9 @@ type NativeResponse struct {
 }
 
 func NewNativeResponse(status int, target string, headers, body []byte) *NativeResponse {
-	return &NativeResponse{status: status, target: target, headers: headers, body: body}
+	// Gomobile borrows NSData storage for the duration of the call. The
+	// returned response lives longer than that storage.
+	return &NativeResponse{status: status, target: target, headers: bytes.Clone(headers), body: bytes.Clone(body)}
 }
 
 func NewNativeFailure(message string) *NativeResponse {
@@ -160,7 +162,9 @@ func readNativeResponse(response *http.Response, err error) (*NativeResponse, er
 	if err != nil {
 		return nil, err
 	}
-	return NewNativeResponse(response.StatusCode, response.Request.URL.String(), headers, body), nil
+	return &NativeResponse{
+		status: response.StatusCode, target: response.Request.URL.String(), headers: headers, body: body,
+	}, nil
 }
 
 func decodeNativeHeaders(data []byte) (http.Header, error) {
