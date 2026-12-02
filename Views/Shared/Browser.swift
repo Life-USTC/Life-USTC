@@ -129,7 +129,7 @@ final class Coordinator: NSObject, WKNavigationDelegate {
         webView.callAsyncJavaScript(
             statusScript + "\n" + USTCCAS.autofillScript,
             arguments: ["username": username, "password": password],
-            in: nil, contentWorld: .page, completionHandler: nil
+            in: nil, in: .page, completionHandler: nil
         )
     }
 }
