@@ -54,8 +54,9 @@ final class ServerCampusTests: XCTestCase {
         XCTAssertTrue(body["preferredOriginCampusId"] is NSNull)
         XCTAssertTrue(body["preferredDestinationCampusId"] is NSNull)
         XCTAssertEqual(body["showDepartedTrips"] as? Bool, false)
-        XCTAssertEqual(ServerEndpoint.setBusPreferences(preference).path, "/api/workspace/bus-preferences")
-        XCTAssertEqual(ServerEndpoint.setBusPreferences(preference).method, "POST")
+        let request = try ServerEndpoint.setBusPreferences(preference).buildURLRequest(baseURL: client.baseURL)
+        XCTAssertEqual(request.url?.path, "/api/workspace/bus-preferences")
+        XCTAssertEqual(request.httpMethod, "POST")
     }
 
     func testPinUsesJsonBatchAndReturnsTheServerEvictionOrder() async throws {

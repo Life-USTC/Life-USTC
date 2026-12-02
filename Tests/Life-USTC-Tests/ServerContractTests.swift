@@ -20,7 +20,7 @@ final class ServerContractTests: XCTestCase {
         super.tearDown()
     }
 
-    func testExistingEndpointsUseCurrentDomains() {
+    func testExistingEndpointsUseCurrentDomains() throws {
         let endpoints: [(ServerEndpoint, String)] = [
             (.me, "/api/account/profile"),
             (.overview, "/api/workspace/overview"),
@@ -31,7 +31,8 @@ final class ServerContractTests: XCTestCase {
             (.metadata, "/api/catalog/metadata"),
         ]
         for (endpoint, expectedPath) in endpoints {
-            XCTAssertEqual(endpoint.path, expectedPath)
+            let request = try endpoint.buildURLRequest(baseURL: client.baseURL)
+            XCTAssertEqual(request.url?.path, expectedPath)
         }
     }
 
