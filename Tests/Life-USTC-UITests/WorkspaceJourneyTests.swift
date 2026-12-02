@@ -217,8 +217,17 @@ final class WorkspaceJourneyTests: XCTestCase {
     @MainActor
     func testSubscribedExamsRetainUnknownDatesAndLinkUsingSectionJWID() throws {
         app.launch()
+        let examsPath = "/api/workspace/exams"
+        let examsPage = app.navigationBars["Exams"]
         open("home_exams")
-        waitForRequest("GET", "/api/workspace/exams", query: ["includeDateUnknown": "true"])
+        if !examsPage.waitForExistence(timeout: 3) {
+            let examsLink = app.buttons["home_exams"]
+            if examsLink.exists && examsLink.isEnabled && examsLink.isHittable
+                && !examsPage.exists && requestCount("GET", examsPath) == 0 {
+                examsLink.tap()
+            }
+        }
+        waitForRequest("GET", examsPath, query: ["includeDateUnknown": "true"])
         XCTAssertTrue(app.buttons["workspace.exam.\(WorkspaceLearningHTTPState.datedExamID)"].waitForExistence(timeout: 10))
         capture("Exams")
         open("workspace.exam.\(WorkspaceLearningHTTPState.undatedExamID)")
@@ -328,14 +337,20 @@ final class WorkspaceJourneyTests: XCTestCase {
 
     @MainActor
     private func setDueDate(_ enabled: Bool) {
-        if app.keyboards.firstMatch.exists {
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
             let title = app.textFields["todo.title"]
             let notes = app.descendants(matching: .any).matching(identifier: "todo.notes").firstMatch
             let savedTitle = title.value as? String
             let savedNotes = notes.value as? String
-            title.tap()
-            title.typeText("\n")
-            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+            let hideKeyboard = keyboard.buttons["Hide keyboard"]
+            if hideKeyboard.exists && hideKeyboard.isHittable {
+                hideKeyboard.tap()
+            } else {
+                title.tap()
+                title.typeText("\n")
+            }
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
             XCTAssertEqual(title.value as? String, savedTitle)
             XCTAssertEqual(notes.value as? String, savedNotes)
         }

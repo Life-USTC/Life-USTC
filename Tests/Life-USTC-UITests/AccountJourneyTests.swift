@@ -46,13 +46,23 @@ final class AccountJourneyTests: XCTestCase {
                      ("danger", "/account/settings/danger")]
         let applicationFrame = app.frame
         XCTAssertFalse(applicationFrame.isEmpty)
+        let browser = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "BrowserView")).firstMatch
         for (id, path) in pages {
             let previousReads = requestCount("GET", "/api/account/profile")
-            try open("account_web_\(id)")
+            let pageID = "account_web_\(id)"
+            try open(pageID)
+            if !browser.waitForExistence(timeout: 3) {
+                let button = app.buttons.matching(identifier: pageID).firstMatch
+                if button.exists && button.isEnabled && button.isHittable
+                    && requestCount("GET", path) == 0 && !browser.exists {
+                    button.tap()
+                }
+                XCTAssertTrue(browser.waitForExistence(timeout: 7), "Website sheet did not open for \(pageID)")
+            }
             waitForRequest("GET", path, timeout: 45)
             let request = try XCTUnwrap(fixture.requests.last { $0.path == path })
             XCTAssertNil(request.headers["authorization"], "Website must authenticate its own session")
-            closeWebsite(returningTo: "account_web_\(id)", applicationFrame: applicationFrame)
+            closeWebsite(browser, returningTo: pageID, applicationFrame: applicationFrame)
             waitUntil { self.requestCount("GET", "/api/account/profile") > previousReads }
         }
         back()
@@ -106,8 +116,7 @@ final class AccountJourneyTests: XCTestCase {
     }
 
     @MainActor
-    private func closeWebsite(returningTo pageID: String, applicationFrame: CGRect) {
-        let browser = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "BrowserView")).firstMatch
+    private func closeWebsite(_ browser: XCUIElement, returningTo pageID: String, applicationFrame: CGRect) {
         let done = browser.buttons.matching(NSPredicate(format: "identifier == %@ AND label IN %@ AND enabled == true", "Close", ["Done", "Close", "完成", "关闭"])).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 10))
         XCTAssertTrue(browser.waitForExistence(timeout: 10))
