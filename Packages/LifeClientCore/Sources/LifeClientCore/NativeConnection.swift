@@ -241,14 +241,20 @@ private final class NativeConnection: @unchecked Sendable {
         else { throw URLError(.unknown) }
         return try await withTaskCancellationHandler {
             try Task.checkCancellation()
-            let result: T = try await withCheckedThrowingContinuation { continuation in
+            let result: Result<T, Error> = await withCheckedContinuation { continuation in
                 // The synchronous Go call waits on native URLSession callbacks.
                 DispatchQueue.global(qos: .userInitiated).async {
-                    continuation.resume(with: Result { try operation(connection.call) })
+                    do {
+                        continuation.resume(returning: .success(try operation(connection.call)))
+                    } catch {
+                        // Go receives a readable transport error. Native callers
+                        // retain the URLSession error's domain and code.
+                        continuation.resume(returning: .failure(connection.transport.error ?? error))
+                    }
                 }
             }
             try Task.checkCancellation()
-            return result
+            return try result.get()
         } onCancel: {
             connection.call.cancel()
             connection.transport.cancel()
@@ -273,6 +279,7 @@ private final class SessionTransport: NSObject, LifeCoreMobileNativeTransportPro
     private let lock = NSLock()
     private var cancelled = false
     private var activeTask: URLSessionDataTask?
+    private var lastError: Error?
 
     init(session: URLSession, followsRedirects: Bool, acceptsCookies: Bool, cachePolicy: URLRequest.CachePolicy) {
         self.session = session
@@ -288,7 +295,10 @@ private final class SessionTransport: NSObject, LifeCoreMobileNativeTransportPro
         }
     }
 
+    var error: Error? { lock.withLock { lastError } }
+
     func send(_ value: LifeCoreMobileNativeRequest?) -> LifeCoreMobileNativeResponse? {
+        lock.withLock { lastError = nil }
         guard let value, let url = URL(string: value.target()) else {
             return LifeCoreMobileNewNativeFailure(URLError(.badURL).localizedDescription)
         }
@@ -313,6 +323,7 @@ private final class SessionTransport: NSObject, LifeCoreMobileNativeTransportPro
         let task = session.dataTask(with: request) { data, response, error in
             defer { result.ready.signal() }
             if let error {
+                result.error = error
                 result.response = LifeCoreMobileNewNativeFailure(error.localizedDescription)
             } else if let response = response as? HTTPURLResponse, let finalURL = response.url {
                 var headers: [String: [String]] = [:]
@@ -325,7 +336,9 @@ private final class SessionTransport: NSObject, LifeCoreMobileNativeTransportPro
                     response.statusCode, finalURL.absoluteString, try? JSONEncoder().encode(headers), data
                 )
             } else {
-                result.response = LifeCoreMobileNewNativeFailure(URLError(.badServerResponse).localizedDescription)
+                let error = URLError(.badServerResponse)
+                result.error = error
+                result.response = LifeCoreMobileNewNativeFailure(error.localizedDescription)
             }
         }
         if let delegate { task.delegate = delegate }
@@ -340,7 +353,10 @@ private final class SessionTransport: NSObject, LifeCoreMobileNativeTransportPro
             return LifeCoreMobileNewNativeFailure(URLError(.cancelled).localizedDescription)
         }
         result.ready.wait()
-        lock.withLock { activeTask = nil }
+        lock.withLock {
+            activeTask = nil
+            lastError = result.error
+        }
         return result.response
     }
 }
@@ -349,4 +365,5 @@ private final class TransferResult: @unchecked Sendable {
     // The URLSession callback writes once and signals before the Go caller reads.
     let ready = DispatchSemaphore(value: 0)
     var response: LifeCoreMobileNativeResponse?
+    var error: Error?
 }
