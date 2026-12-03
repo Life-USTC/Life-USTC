@@ -131,6 +131,17 @@ jobs:
             -resultBundlePath TestResults/ui.xcresult \
             -quiet
 
+      - name: Summarize native test results
+        if: always()
+        run: |
+          for result in TestResults/*.xcresult; do
+            [[ -d "$result" ]] || continue
+            echo "::group::Test summary: $result"
+            xcrun xcresulttool get test-results summary --path "$result" \
+              | tee "${result%.xcresult}-summary.json"
+            echo "::endgroup::"
+          done
+
       - name: Upload Test Results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
