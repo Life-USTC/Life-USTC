@@ -174,7 +174,7 @@ struct YoungEventDetailView: View {
 
     private func organizationLink(_ organization: ServerYoungOrganizationReference) -> some View {
         NavigationLink {
-            YoungOrganizerDetailView(organizerId: organization.sourceId)
+            YoungOrganizerDetailView(organizerId: organization.organizerId)
         } label: {
             Label(
                 organization.name ?? YoungFormatting.localizedFormat("Organization name pending (%@)", organization.sourceId),

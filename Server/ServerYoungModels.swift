@@ -109,6 +109,12 @@ struct ServerYoungOrganizationReference: Codable, Identifiable, Hashable {
     let name: String?
 
     var id: String { sourceId }
+
+    var organizerId: String {
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
+        let encodedID = sourceId.addingPercentEncoding(withAllowedCharacters: allowed) ?? sourceId
+        return "school:\(encodedID)"
+    }
 }
 
 struct ServerYoungSeriesActivity: Codable, Identifiable, Hashable {

@@ -160,7 +160,7 @@ final class YoungCampusHTTPState {
                 "location": "GH304",
                 "seriesParent": seriesReference,
             ]) { _, new in new }
-        case "/api/catalog/young-organizers/\(Self.schoolChapterID)":
+        case "/api/catalog/young-organizers/\(canonicalID)":
             return [
                 "id": canonicalID, "sourceId": Self.schoolChapterID,
                 "name": Self.schoolChapterName, "normalizedName": Self.schoolChapterName,

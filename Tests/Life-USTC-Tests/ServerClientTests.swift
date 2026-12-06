@@ -316,6 +316,11 @@ final class ServerClientTests: XCTestCase {
         let series = try await client.fetchYoungEvent(youngId: seriesID)
         XCTAssertEqual(series.primaryOrganizerName, chapterName)
         XCTAssertEqual(series.organizingUnit?.sourceId, chapterID)
+        XCTAssertEqual(series.organizingUnit?.organizerId, "school:\(chapterID)")
+        XCTAssertEqual(
+            ServerYoungOrganizationReference(sourceId: "opaque/id,学院", name: nil).organizerId,
+            "school:opaque%2Fid%2C%E5%AD%A6%E9%99%A2"
+        )
         XCTAssertEqual(series.sponsors?.first?.sourceId, "211134")
         XCTAssertEqual(series.organizers?.count, 2)
         XCTAssertNil(series.organizers?.last?.name)

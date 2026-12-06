@@ -197,7 +197,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         assertText("Sponsoring organizations")
         assertText("Delivery organizations")
         openText(YoungCampusHTTPState.schoolChapterName)
-        waitForRequest("GET", "/api/catalog/young-organizers/\(YoungCampusHTTPState.schoolChapterID)")
+        waitForRequest("GET", "/api/catalog/young-organizers/school:\(YoungCampusHTTPState.schoolChapterID)")
         waitForRequest("GET", "/api/catalog/young-events", query: [
             "organizerId": "school:\(YoungCampusHTTPState.schoolChapterID)",
         ])
