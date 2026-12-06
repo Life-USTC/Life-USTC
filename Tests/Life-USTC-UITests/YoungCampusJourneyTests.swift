@@ -196,7 +196,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         assertText("Organizing unit")
         assertText("Sponsoring organizations")
         assertText("Delivery organizations")
-        openText(YoungCampusHTTPState.schoolChapterName)
+        open("young.organization.unit.\(YoungCampusHTTPState.schoolChapterID)")
         waitForRequest("GET", "/api/catalog/young-organizers/school:\(YoungCampusHTTPState.schoolChapterID)")
         waitForRequest("GET", "/api/catalog/young-events", query: [
             "organizerId": "school:\(YoungCampusHTTPState.schoolChapterID)",
@@ -204,10 +204,10 @@ final class YoungCampusJourneyTests: XCTestCase {
         assertText(YoungCampusHTTPState.schoolSeriesName)
         XCTAssertFalse(app.staticTexts["Organizer updates"].exists)
         back()
-        openText(YoungCampusHTTPState.schoolSessionName)
+        open("young.series.\(YoungCampusHTTPState.schoolSessionID)")
         waitForRequest("GET", "/api/catalog/young-events/\(YoungCampusHTTPState.schoolSessionID)")
         assertText("GH304")
-        openText(YoungCampusHTTPState.schoolSeriesName)
+        open("young.series.\(YoungCampusHTTPState.schoolSeriesID)")
         assertText("Series sessions")
     }
 

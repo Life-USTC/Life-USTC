@@ -62,7 +62,7 @@ struct YoungEventDetailView: View {
 
                     if let unit = event.organizingUnit {
                         Section("Organizing unit") {
-                            organizationLink(unit)
+                            organizationLink(unit, role: "unit")
                         }
                     } else if let organizerId = event.organizerId, let organizer = event.organizer {
                         Section("Organizer") {
@@ -75,12 +75,12 @@ struct YoungEventDetailView: View {
                     }
                     if let sponsors = event.sponsors, !sponsors.isEmpty {
                         Section("Sponsoring organizations") {
-                            ForEach(sponsors) { organizationLink($0) }
+                            ForEach(sponsors) { organizationLink($0, role: "sponsor") }
                         }
                     }
                     if let organizers = event.organizers, !organizers.isEmpty {
                         Section("Delivery organizations") {
-                            ForEach(organizers) { organizationLink($0) }
+                            ForEach(organizers) { organizationLink($0, role: "organizer") }
                         }
                     }
                     if let series = event.seriesParent {
@@ -172,7 +172,7 @@ struct YoungEventDetailView: View {
 
     }
 
-    private func organizationLink(_ organization: ServerYoungOrganizationReference) -> some View {
+    private func organizationLink(_ organization: ServerYoungOrganizationReference, role: String) -> some View {
         NavigationLink {
             YoungOrganizerDetailView(organizerId: organization.organizerId)
         } label: {
@@ -181,6 +181,7 @@ struct YoungEventDetailView: View {
                 systemImage: "person.2"
             )
         }
+        .accessibilityIdentifier("young.organization.\(role).\(organization.sourceId)")
     }
 
     private func seriesActivityLink(_ activity: ServerYoungSeriesActivity) -> some View {
@@ -201,6 +202,7 @@ struct YoungEventDetailView: View {
                 }
             }
         }
+        .accessibilityIdentifier("young.series.\(activity.youngId)")
     }
 
     private func load() async {
