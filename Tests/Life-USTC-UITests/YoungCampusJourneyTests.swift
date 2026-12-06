@@ -64,10 +64,8 @@ final class YoungCampusJourneyTests: XCTestCase {
         let dateRangeReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: nativeDateRange)
         XCTAssertEqual(XCTWaiter.wait(for: [dateRangeReady], timeout: 10), .completed)
         XCTAssertEqual(dateRange.value as? String, "0")
-        // Drag the native thumb once, keeping the identified Toggle as the state oracle.
-        let offPosition = nativeDateRange.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
-        let onPosition = nativeDateRange.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
-        offPosition.press(forDuration: 0.05, thenDragTo: onPosition)
+        // Tap the off-position thumb once and read the resulting value from the identified Toggle.
+        nativeDateRange.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         waitUntil { dateRange.value as? String == "1" }
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10))
         try chooseFilter("active", value: "In source signup list")
