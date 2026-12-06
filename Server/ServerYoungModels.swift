@@ -104,6 +104,23 @@ struct ServerCalendarConflictInterval: Codable, Hashable {
     let endAt: Date
 }
 
+struct ServerYoungOrganizationReference: Codable, Identifiable, Hashable {
+    let sourceId: String
+    let name: String?
+
+    var id: String { sourceId }
+}
+
+struct ServerYoungSeriesActivity: Codable, Identifiable, Hashable {
+    let youngId: String
+    let name: String
+    let startAt: Date?
+    let endAt: Date?
+    let location: String?
+
+    var id: String { youngId }
+}
+
 struct ServerYoungEvent: Codable, Identifiable, Hashable {
     let youngId: String
     let name: String
@@ -111,6 +128,11 @@ struct ServerYoungEvent: Codable, Identifiable, Hashable {
     let department: String?
     let organizer: String?
     let organizerId: String?
+    let organizingUnit: ServerYoungOrganizationReference?
+    let sponsors: [ServerYoungOrganizationReference]?
+    let organizers: [ServerYoungOrganizationReference]?
+    let seriesParent: ServerYoungSeriesActivity?
+    let seriesSessions: [ServerYoungSeriesActivity]?
     let status: String?
     let activityStatusCode: String?
     let signupStatusCode: String?
@@ -168,6 +190,11 @@ struct ServerYoungEvent: Codable, Identifiable, Hashable {
 
     var id: String { youngId }
 
+    var primaryOrganizerName: String? {
+        if let organizingUnit { return organizingUnit.name ?? organizingUnit.sourceId }
+        return organizer
+    }
+
     var officialSignupURL: URL? {
         URL(string: "https://young.ustc.edu.cn")
     }
@@ -201,6 +228,7 @@ struct ServerYoungEventsPage: Codable {
 
 struct ServerYoungOrganizer: Codable, Identifiable, Hashable {
     let id: String
+    let sourceId: String?
     let name: String
     let normalizedName: String
     let totalCount: Int?

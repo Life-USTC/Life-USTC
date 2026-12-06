@@ -187,6 +187,31 @@ final class YoungCampusJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testSchoolOrganizationAndSeriesNavigation() {
+        fixture.enableYoungSchoolSeriesFixture()
+        app.launch()
+        openYoung()
+        open("activities_list")
+        openText(YoungCampusHTTPState.schoolSeriesName)
+        assertText("Organizing unit")
+        assertText("Sponsoring organizations")
+        assertText("Delivery organizations")
+        openText(YoungCampusHTTPState.schoolChapterName)
+        waitForRequest("GET", "/api/catalog/young-organizers/\(YoungCampusHTTPState.schoolChapterID)")
+        waitForRequest("GET", "/api/catalog/young-events", query: [
+            "organizerId": "school:\(YoungCampusHTTPState.schoolChapterID)",
+        ])
+        assertText(YoungCampusHTTPState.schoolSeriesName)
+        XCTAssertFalse(app.staticTexts["Organizer updates"].exists)
+        back()
+        openText(YoungCampusHTTPState.schoolSessionName)
+        waitForRequest("GET", "/api/catalog/young-events/\(YoungCampusHTTPState.schoolSessionID)")
+        assertText("GH304")
+        openText(YoungCampusHTTPState.schoolSeriesName)
+        assertText("Series sessions")
+    }
+
+    @MainActor
     func testPublicationRendersCanonicalImageOrderTableAndUsefulAttribution() throws {
         app.launch()
         selectDiscover()

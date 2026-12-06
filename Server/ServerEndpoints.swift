@@ -435,7 +435,7 @@ enum ServerEndpoint {
             let items = query.queryItems(page: page, pageSize: pageSize)
             return items.isEmpty ? nil : items
         case .listYoungOrganizers(let search, let page, let pageSize):
-            var items: [URLQueryItem] = []
+            var items: [URLQueryItem] = [.init(name: "scope", value: "school")]
             if let search { items.append(.init(name: "search", value: search)) }
             if let page { items.append(.init(name: "page", value: "\(page)")) }
             if let pageSize { items.append(.init(name: "pageSize", value: "\(pageSize)")) }
