@@ -64,10 +64,8 @@ final class YoungCampusJourneyTests: XCTestCase {
         let dateRangeReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: nativeDateRange)
         XCTAssertEqual(XCTWaiter.wait(for: [dateRangeReady], timeout: 10), .completed)
         XCTAssertEqual(dateRange.value as? String, "0")
-        // Drag the native thumb once, keeping the identified Toggle as the state oracle.
-        let offPosition = nativeDateRange.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
-        let onPosition = nativeDateRange.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
-        offPosition.press(forDuration: 0.05, thenDragTo: onPosition)
+        // Tap the off-position thumb once and read the resulting value from the identified Toggle.
+        nativeDateRange.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         waitUntil { dateRange.value as? String == "1" }
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10))
         try chooseFilter("active", value: "In source signup list")
@@ -184,6 +182,31 @@ final class YoungCampusJourneyTests: XCTestCase {
         assertText("1 in source signup list")
         XCTAssertFalse(app.staticTexts["1 open"].exists)
         captureM6("YoungOrganizer")
+    }
+
+    @MainActor
+    func testSchoolOrganizationAndSeriesNavigation() {
+        fixture.enableYoungSchoolSeriesFixture()
+        app.launch()
+        openYoung()
+        open("activities_list")
+        openText(YoungCampusHTTPState.schoolSeriesName)
+        assertText("Organizing unit")
+        assertText("Sponsoring organizations")
+        assertText("Delivery organizations")
+        open("young.organization.unit.\(YoungCampusHTTPState.schoolChapterID)", tapVisibleRowCenter: true)
+        waitForRequest("GET", "/api/catalog/young-organizers/school:\(YoungCampusHTTPState.schoolChapterID)")
+        waitForRequest("GET", "/api/catalog/young-events", query: [
+            "organizerId": "school:\(YoungCampusHTTPState.schoolChapterID)",
+        ])
+        assertText(YoungCampusHTTPState.schoolSeriesName)
+        XCTAssertFalse(app.staticTexts["Organizer updates"].exists)
+        back()
+        open("young.series.\(YoungCampusHTTPState.schoolSessionID)", tapVisibleRowCenter: true)
+        waitForRequest("GET", "/api/catalog/young-events/\(YoungCampusHTTPState.schoolSessionID)")
+        assertText("GH304")
+        open("young.series.\(YoungCampusHTTPState.schoolSeriesID)", tapVisibleRowCenter: true)
+        assertText("Series sessions")
     }
 
     @MainActor
@@ -365,7 +388,7 @@ final class YoungCampusJourneyTests: XCTestCase {
                               file: StaticString = #filePath, line: UInt = #line) throws {
         let pickerID = "young.filters.\(field)"
         let picker = app.buttons[pickerID]
-        let form = app.collectionViews.containing(.button, identifier: pickerID).firstMatch
+        let form = app.collectionViews["young.filters.form"]
         open(pickerID, scrollContainer: form, file: file, line: line)
         let option: XCUIElement
         if let optionID {
@@ -407,14 +430,17 @@ final class YoungCampusJourneyTests: XCTestCase {
     }
 
     @MainActor
-    private func reveal(_ element: XCUIElement, within scrollContainer: XCUIElement? = nil) {
+    private func reveal(_ element: XCUIElement, within scrollContainer: XCUIElement? = nil,
+                        clearOfNavigation: Bool = false) {
         _ = element.waitForExistence(timeout: 2)
         let scrollTarget = scrollContainer ?? app!
         func isRevealed() -> Bool {
             guard element.exists && element.isHittable else { return false }
             // A partially clipped menu picker can report hittable while its edge
             // tap fails to open the menu. Reveal the whole row inside its form.
-            return scrollContainer.map { $0.frame.contains(element.frame) } ?? true
+            return scrollContainer.map {
+                rowViewport($0, clearOfNavigation: clearOfNavigation).contains(element.frame)
+            } ?? true
         }
         for _ in 0..<8 {
             if isRevealed() { return }
@@ -427,22 +453,41 @@ final class YoungCampusJourneyTests: XCTestCase {
     }
 
     @MainActor
-    private func open(_ id: String, scrollContainer: XCUIElement? = nil,
+    private func rowViewport(_ container: XCUIElement, clearOfNavigation: Bool) -> CGRect {
+        guard clearOfNavigation else { return container.frame }
+        let frame = container.frame.intersection(app.frame.insetBy(dx: 0, dy: 40))
+        let navigation = app.navigationBars.firstMatch
+        let tabBar = app.tabBars.firstMatch
+        let top = navigation.exists ? max(frame.minY, navigation.frame.maxY) : frame.minY
+        let bottom = tabBar.exists && tabBar.frame.midY > app.frame.midY
+            ? min(frame.maxY, tabBar.frame.minY - 8) : frame.maxY
+        return CGRect(x: frame.minX, y: top, width: frame.width, height: max(0, bottom - top))
+    }
+
+    @MainActor
+    private func open(_ id: String, scrollContainer: XCUIElement? = nil, tapVisibleRowCenter: Bool = false,
                       file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[id]
-        if let scrollContainer {
-            XCTAssertTrue(scrollContainer.exists, "Missing scroll container: \(id)", file: file, line: line)
+        let container = tapVisibleRowCenter ? app.collectionViews.firstMatch : scrollContainer
+        if let container {
+            XCTAssertTrue(container.exists, "Missing scroll container: \(id)", file: file, line: line)
         }
-        reveal(button, within: scrollContainer)
+        reveal(button, within: container, clearOfNavigation: tapVisibleRowCenter)
         XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing control: \(id)", file: file, line: line)
-        if let scrollContainer {
-            XCTAssertTrue(scrollContainer.frame.contains(button.frame), "Clipped control: \(id)", file: file, line: line)
-        }
         let enabledButton = app.buttons.matching(identifier: id)
             .matching(NSPredicate(format: "enabled == true")).firstMatch
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: enabledButton)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Unavailable control: \(id)", file: file, line: line)
-        button.tap()
+        if let container {
+            XCTAssertTrue(rowViewport(container, clearOfNavigation: tapVisibleRowCenter).contains(button.frame),
+                          "Clipped control: \(id)", file: file, line: line)
+        }
+        if tapVisibleRowCenter {
+            // The default accessibility hit point can land in the navigation bar.
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else {
+            button.tap()
+        }
     }
 
     @MainActor

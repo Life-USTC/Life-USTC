@@ -16,6 +16,13 @@ final class YoungCampusHTTPState {
     private var remindDeadline = false
     private var remindStart = true
     private var notificationRead = false
+    var showSchoolSeries = false
+    static let schoolSeriesID = "63ab7ffc32913e3cbfedeaeb2b34c10a"
+    static let schoolSessionID = "ae8f22a08186a65fca237f044f4162d4"
+    static let schoolChapterID = "2abed35ac3624b5181ff363f1dcfa55d"
+    static let schoolSeriesName = "吉协高新分社 2026 春周常排练"
+    static let schoolSessionName = "周常排练 3.16-3.22"
+    static let schoolChapterName = "学生吉他协会高新园区分社"
 
     init() {
         fixtures = try! JSONSerialization.jsonObject(with: Data(Self.fixtureJSON.utf8)) as! [String: Any]
@@ -27,6 +34,9 @@ final class YoungCampusHTTPState {
         let signedIn = request.headers["authorization"] == "Bearer \(ServerJourneyHTTPFixture.token)"
         if path.hasPrefix("/api/workspace/young-") && !signedIn {
             return (401, ["error": "Sign in required"])
+        }
+        if showSchoolSeries, request.method == "GET", let payload = schoolSeriesPayload(for: request) {
+            return (200, payload)
         }
         switch (request.method, path) {
         case ("GET", "/api/catalog/young-events"):
@@ -114,6 +124,49 @@ final class YoungCampusHTTPState {
                    let data = Data(base64Encoded: base64) { return (200, data) }
                 return (200, fixture)
             }
+            return nil
+        }
+    }
+
+    private func schoolSeriesPayload(for request: ServerJourneyHTTPFixture.Request) -> [String: Any]? {
+        let school = ["sourceId": Self.schoolChapterID, "name": Self.schoolChapterName]
+        let seriesReference = ["youngId": Self.schoolSeriesID, "name": Self.schoolSeriesName]
+        let canonicalID = "school:\(Self.schoolChapterID)"
+        let series = eventRecord.merging([
+            "youngId": Self.schoolSeriesID,
+            "name": Self.schoolSeriesName,
+            "organizingUnit": school,
+            "sponsors": [["sourceId": "211134", "name": "中国科学技术大学"]],
+            "organizers": [["sourceId": "2100021", "name": NSNull()]],
+        ]) { _, new in new }
+        switch request.path {
+        case "/api/catalog/young-events":
+            let original = fixtures["GET \(request.path)"] as! [String: Any]
+            let filtered = request.query["organizerId"]
+            let rows = filtered == nil || filtered == canonicalID ? [series] : []
+            return page(rows, request: request).merging(["meta": original["meta"]!]) { _, new in new }
+        case "/api/catalog/young-events/\(Self.schoolSeriesID)":
+            return series.merging([
+                "seriesSessions": [[
+                    "youngId": Self.schoolSessionID,
+                    "name": Self.schoolSessionName,
+                    "location": "GH304",
+                ]],
+            ]) { _, new in new }
+        case "/api/catalog/young-events/\(Self.schoolSessionID)":
+            return series.merging([
+                "youngId": Self.schoolSessionID,
+                "name": Self.schoolSessionName,
+                "location": "GH304",
+                "seriesParent": seriesReference,
+            ]) { _, new in new }
+        case "/api/catalog/young-organizers/\(canonicalID)":
+            return [
+                "id": canonicalID, "sourceId": Self.schoolChapterID,
+                "name": Self.schoolChapterName, "normalizedName": Self.schoolChapterName,
+                "totalCount": 1, "activeCount": 1, "upcomingCount": 1, "historyCount": 0,
+            ]
+        default:
             return nil
         }
     }

@@ -60,13 +60,37 @@ struct YoungEventDetailView: View {
                         detailFields(event)
                     }
 
-                    if let organizerId = event.organizerId, let organizer = event.organizer {
+                    if let unit = event.organizingUnit {
+                        Section("Organizing unit") {
+                            organizationLink(unit, role: "unit")
+                        }
+                    } else if let organizerId = event.organizerId, let organizer = event.organizer {
                         Section("Organizer") {
                             NavigationLink {
                                 YoungOrganizerDetailView(organizerId: organizerId)
                             } label: {
                                 Label(organizer, systemImage: "person.2")
                             }
+                        }
+                    }
+                    if let sponsors = event.sponsors, !sponsors.isEmpty {
+                        Section("Sponsoring organizations") {
+                            ForEach(sponsors) { organizationLink($0, role: "sponsor") }
+                        }
+                    }
+                    if let organizers = event.organizers, !organizers.isEmpty {
+                        Section("Delivery organizations") {
+                            ForEach(organizers) { organizationLink($0, role: "organizer") }
+                        }
+                    }
+                    if let series = event.seriesParent {
+                        Section("Activity series") {
+                            seriesActivityLink(series)
+                        }
+                    }
+                    if let sessions = event.seriesSessions, !sessions.isEmpty {
+                        Section("Series sessions") {
+                            ForEach(sessions) { seriesActivityLink($0) }
                         }
                     }
 
@@ -135,7 +159,7 @@ struct YoungEventDetailView: View {
         if let location = event.location, !location.isEmpty {
             LabeledContent("Location", value: location)
         }
-        if let department = event.department, !department.isEmpty {
+        if event.organizingUnit == nil, let department = event.department, !department.isEmpty {
             LabeledContent("Department", value: department)
         }
         if let hours = event.hours {
@@ -146,6 +170,39 @@ struct YoungEventDetailView: View {
             LabeledContent("Status", value: status)
         }
 
+    }
+
+    private func organizationLink(_ organization: ServerYoungOrganizationReference, role: String) -> some View {
+        NavigationLink {
+            YoungOrganizerDetailView(organizerId: organization.organizerId)
+        } label: {
+            Label(
+                organization.name ?? YoungFormatting.localizedFormat("Organization name pending (%@)", organization.sourceId),
+                systemImage: "person.2"
+            )
+        }
+        .accessibilityIdentifier("young.organization.\(role).\(organization.sourceId)")
+    }
+
+    private func seriesActivityLink(_ activity: ServerYoungSeriesActivity) -> some View {
+        NavigationLink {
+            YoungEventDetailView(youngId: activity.youngId)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(activity.name)
+                if activity.startAt != nil || activity.endAt != nil {
+                    Text(YoungFormatting.dateRange(activity.startAt, activity.endAt, includeYear: true))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let location = activity.location, !location.isEmpty {
+                    Text(location)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .accessibilityIdentifier("young.series.\(activity.youngId)")
     }
 
     private func load() async {
@@ -178,10 +235,9 @@ private final class YoungOrganizerDetailModel {
         isLoading = true
         error = nil
         do {
-            async let organizerRequest = ServerClient.shared.fetchYoungOrganizer(organizerId: id)
-            async let eventsRequest = ServerClient.shared.fetchYoungEventsPage(.init(organizerID: id))
-            let organizer = try await organizerRequest
-            let page = try await eventsRequest
+            let organizer = try await ServerClient.shared.fetchYoungOrganizer(organizerId: id)
+            guard requestGeneration == generation, !Task.isCancelled else { return }
+            let page = try await ServerClient.shared.fetchYoungEventsPage(.init(organizerID: organizer.id))
             guard requestGeneration == generation, !Task.isCancelled else { return }
             self.organizer = organizer
             events = page.data
@@ -238,8 +294,10 @@ struct YoungOrganizerDetailView: View {
                         .padding(.vertical, 4)
                     }
 
-                    Section("Organizer updates") {
-                        YoungOrganizerFollowPanel(organizerId: organizer.id)
+                    if organizer.sourceId == nil {
+                        Section("Organizer updates") {
+                            YoungOrganizerFollowPanel(organizerId: organizer.id)
+                        }
                     }
 
                     if model.unknownDateCount > 0 {
@@ -291,7 +349,7 @@ struct YoungOrganizerDetailView: View {
         .navigationTitle(Text(model.organizer?.name ?? "Organizer".localized))
         .accountToolbar()
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ServerContentShareButton(route: .organizer(organizerId)) }
+        .toolbar { ServerContentShareButton(route: .organizer(model.organizer?.id ?? organizerId)) }
         .task(id: organizerId) { await model.load(id: organizerId) }
         .refreshable { await model.load(id: organizerId) }
     }

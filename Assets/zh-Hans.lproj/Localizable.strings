@@ -341,6 +341,12 @@
 "The source no longer lists this activity; retained for discussion and history." = "源网站已不再列出此活动；它仍会保留用于讨论和历史记录。";
 "Catalog freshness" = "目录更新时间";
 "Organizer" = "主办方";
+"Organizing unit" = "组织方";
+"Sponsoring organizations" = "主办单位";
+"Delivery organizations" = "承办单位";
+"Organization name pending (%@)" = "名称待确认 (%@)";
+"Activity series" = "所属系列";
+"Series sessions" = "子活动";
 "Reminder and calendar" = "提醒和日历";
 "Registration" = "报名";
 "Registration is completed on the official Young website." = "报名请在第二课堂官方网站完成。";
