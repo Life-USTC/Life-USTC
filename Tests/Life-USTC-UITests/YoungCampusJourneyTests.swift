@@ -388,7 +388,7 @@ final class YoungCampusJourneyTests: XCTestCase {
                               file: StaticString = #filePath, line: UInt = #line) throws {
         let pickerID = "young.filters.\(field)"
         let picker = app.buttons[pickerID]
-        let form = app.collectionViews.containing(.button, identifier: pickerID).firstMatch
+        let form = app.collectionViews["young.filters.form"]
         open(pickerID, scrollContainer: form, file: file, line: line)
         let option: XCUIElement
         if let optionID {
