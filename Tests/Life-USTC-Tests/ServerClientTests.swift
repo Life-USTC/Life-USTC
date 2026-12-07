@@ -35,24 +35,24 @@ final class ServerClientTests: XCTestCase {
 
     // MARK: - Request Building
 
-    func testEndpointBuildURLRequest_me() {
-        let request = ServerEndpoint.me.buildURLRequest(
+    func testEndpointBuildURLRequest_me() throws {
+        let request = try ServerEndpoint.me.buildURLRequest(
             baseURL: URL(string: "https://test.example.com")!
         )
         XCTAssertEqual(request.url?.path, "/api/account/profile")
         XCTAssertEqual(request.httpMethod, "GET")
     }
 
-    func testEndpointBuildURLRequest_listTodos() {
-        let request = ServerEndpoint.listTodos.buildURLRequest(
+    func testEndpointBuildURLRequest_listTodos() throws {
+        let request = try ServerEndpoint.listTodos.buildURLRequest(
             baseURL: URL(string: "https://test.example.com")!
         )
         XCTAssertEqual(request.url?.path, "/api/workspace/todos")
         XCTAssertEqual(request.httpMethod, "GET")
     }
 
-    func testEndpointBuildURLRequest_busScheduleWithQuery() {
-        let request = ServerEndpoint.busSchedule(
+    func testEndpointBuildURLRequest_busScheduleWithQuery() throws {
+        let request = try ServerEndpoint.busSchedule(
             versionKey: "2026-autumn"
         ).buildURLRequest(baseURL: URL(string: "https://test.example.com")!)
 
@@ -66,8 +66,8 @@ final class ServerClientTests: XCTestCase {
         XCTAssertEqual(queryDict["versionKey"], "2026-autumn")
     }
 
-    func testEndpointBuildURLRequest_youngEventUsesYoungIdAndPublicPath() {
-        let request = ServerEndpoint.getYoungEvent(youngId: "event/中文")
+    func testEndpointBuildURLRequest_youngEventUsesYoungIdAndPublicPath() throws {
+        let request = try ServerEndpoint.getYoungEvent(youngId: "event/中文")
             .buildURLRequest(baseURL: URL(string: "https://test.example.com")!)
 
         let components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
@@ -78,8 +78,8 @@ final class ServerClientTests: XCTestCase {
         XCTAssertEqual(request.httpMethod, "GET")
     }
 
-    func testEndpointBuildURLRequest_youngCalendarUsesShanghaiRangeAndPagination() {
-        let request = ServerEndpoint.listYoungEvents(
+    func testEndpointBuildURLRequest_youngCalendarUsesShanghaiRangeAndPagination() throws {
+        let request = try ServerEndpoint.listYoungEvents(
             query: .init(dateFrom: "2026-09-14", dateTo: "2026-09-20", timeBasis: .activity),
             page: 2,
             pageSize: 100
@@ -95,8 +95,8 @@ final class ServerClientTests: XCTestCase {
         XCTAssertEqual(query["pageSize"], "100")
     }
 
-    func testEndpointBuildURLRequest_youngUnknownDateFilter() {
-        let request = ServerEndpoint.listYoungEvents(
+    func testEndpointBuildURLRequest_youngUnknownDateFilter() throws {
+        let request = try ServerEndpoint.listYoungEvents(
             query: .init(organizerID: "org-42", dateUnknown: true, timeBasis: .registration),
             page: 1,
             pageSize: 100
@@ -111,8 +111,8 @@ final class ServerClientTests: XCTestCase {
         XCTAssertNil(query["dateTo"])
     }
 
-    func testEndpointBuildURLRequest_youngSharedProjectionPreservesFalseAndOpaqueFilters() {
-        let request = ServerEndpoint.listYoungEvents(
+    func testEndpointBuildURLRequest_youngSharedProjectionPreservesFalseAndOpaqueFilters() throws {
+        let request = try ServerEndpoint.listYoungEvents(
             query: .init(search: "  Science & Art+夏  ", category: "Campus workshop", module: "智",
                          activityLevel: "校级", organizerID: "org/1?tag=a&b=中", active: false,
                          dateUnknown: false, timeBasis: .registration),
@@ -128,8 +128,8 @@ final class ServerClientTests: XCTestCase {
                                "dateUnknown": "false", "timeBasis": "registration", "page": "2", "pageSize": "100"])
     }
 
-    func testEndpointBuildURLRequest_youngCommentUsesYoungId() {
-        let request = ServerEndpoint.listComments(
+    func testEndpointBuildURLRequest_youngCommentUsesYoungId() throws {
+        let request = try ServerEndpoint.listComments(
             targetType: "young-event",
             targetId: nil,
             youngId: "young-42",
@@ -146,8 +146,8 @@ final class ServerClientTests: XCTestCase {
         XCTAssertEqual(query["youngId"], "young-42")
     }
 
-    func testEndpointBuildURLRequest_commentMutationsUseCommentPathAndMethods() {
-        let update = ServerEndpoint.updateComment(
+    func testEndpointBuildURLRequest_commentMutationsUseCommentPathAndMethods() throws {
+        let update = try ServerEndpoint.updateComment(
             id: "comment/中文",
             UpdateCommentRequest(body: "Updated", visibility: "public", isAnonymous: false)
         ).buildURLRequest(baseURL: URL(string: "https://test.example.com")!)
@@ -157,7 +157,7 @@ final class ServerClientTests: XCTestCase {
             "/api/community/comments/comment%2F%E4%B8%AD%E6%96%87"
         )
 
-        let delete = ServerEndpoint.deleteComment(id: "comment-42")
+        let delete = try ServerEndpoint.deleteComment(id: "comment-42")
             .buildURLRequest(baseURL: URL(string: "https://test.example.com")!)
         XCTAssertEqual(delete.httpMethod, "DELETE")
         XCTAssertEqual(delete.url?.path, "/api/community/comments/comment-42")
@@ -174,8 +174,8 @@ final class ServerClientTests: XCTestCase {
         XCTAssertNil(object["attachmentIds"])
     }
 
-    func testEndpointBuildURLRequest_commentRepliesUsesOpaqueCursor() {
-        let request = ServerEndpoint.listCommentReplies(
+    func testEndpointBuildURLRequest_commentRepliesUsesOpaqueCursor() throws {
+        let request = try ServerEndpoint.listCommentReplies(
             id: "comment/中文",
             cursor: "cursor+/=",
             pageSize: 20

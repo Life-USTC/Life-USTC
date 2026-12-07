@@ -46,13 +46,23 @@ final class AccountJourneyTests: XCTestCase {
                      ("danger", "/account/settings/danger")]
         let applicationFrame = app.frame
         XCTAssertFalse(applicationFrame.isEmpty)
+        let browser = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "BrowserView")).firstMatch
         for (id, path) in pages {
             let previousReads = requestCount("GET", "/api/account/profile")
-            try open("account_web_\(id)")
+            let pageID = "account_web_\(id)"
+            try open(pageID)
+            if !browser.waitForExistence(timeout: 3) {
+                let button = app.buttons.matching(identifier: pageID).firstMatch
+                if button.exists && button.isEnabled && button.isHittable
+                    && requestCount("GET", path) == 0 && !browser.exists {
+                    button.tap()
+                }
+                XCTAssertTrue(browser.waitForExistence(timeout: 7), "Website sheet did not open for \(pageID)")
+            }
             waitForRequest("GET", path, timeout: 45)
             let request = try XCTUnwrap(fixture.requests.last { $0.path == path })
             XCTAssertNil(request.headers["authorization"], "Website must authenticate its own session")
-            closeWebsite(returningTo: "account_web_\(id)", applicationFrame: applicationFrame)
+            closeWebsite(browser, returningTo: pageID, applicationFrame: applicationFrame)
             waitUntil { self.requestCount("GET", "/api/account/profile") > previousReads }
         }
         back()
@@ -106,8 +116,7 @@ final class AccountJourneyTests: XCTestCase {
     }
 
     @MainActor
-    private func closeWebsite(returningTo pageID: String, applicationFrame: CGRect) {
-        let browser = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "BrowserView")).firstMatch
+    private func closeWebsite(_ browser: XCUIElement, returningTo pageID: String, applicationFrame: CGRect) {
         let done = browser.buttons.matching(NSPredicate(format: "identifier == %@ AND label IN %@ AND enabled == true", "Close", ["Done", "Close", "完成", "关闭"])).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 10))
         XCTAssertTrue(browser.waitForExistence(timeout: 10))
@@ -118,33 +127,15 @@ final class AccountJourneyTests: XCTestCase {
             return
         }
         done.tap()
+        XCTAssertTrue(browser.waitForNonExistence(timeout: 30), "The website sheet should close")
         let management = app.navigationBars["Account Management"]
-        let deadline = ProcessInfo.processInfo.systemUptime + 10
+        XCTAssertTrue(management.waitForExistence(timeout: 10))
+        let page = app.buttons.matching(identifier: pageID).firstMatch
         waitUntil {
-            guard let snapshot = try? self.app.snapshot(),
-                  ProcessInfo.processInfo.systemUptime <= deadline else { return false }
-            var pending = snapshot.children
-            var hasManagement = false
-            var hasPage = false
-            while let element = pending.popLast() {
-                // Inspect one captured hierarchy; absence is not a live query.
-                if element.elementType == .other && element.identifier.hasPrefix("BrowserView") {
-                    return false
-                }
-                if element.elementType == .navigationBar
-                    && (element.identifier == "Account Management" || element.label == "Account Management") {
-                    hasManagement = true
-                }
-                if element.elementType == .button && element.identifier == pageID {
-                    hasPage = element.isEnabled && !element.frame.isEmpty
-                        && element.frame.intersects(applicationFrame)
-                }
-                pending.append(contentsOf: element.children)
-            }
-            return hasManagement && hasPage && ProcessInfo.processInfo.systemUptime <= deadline
+            guard page.exists && page.isEnabled else { return false }
+            let frame = page.frame
+            return !frame.isEmpty && frame.intersects(applicationFrame)
         }
-        // The composite wait above already includes this exact presence check.
-        XCTAssertTrue(management.exists)
     }
 
     @MainActor

@@ -148,185 +148,176 @@ enum ServerEndpoint {
 
     // MARK: - Properties
 
-    var method: String {
-        switch self {
-        case .me, .clientActivity, .getPublicUser, .getDescription, .getComment, .listHomeworkAudit, .downloadUpload,
-            .currentSemester, .listSemesters, .catalogMetadata,
-            .listCourses, .getCourse, .courseSectionHistory, .teacherSectionHistory,
-            .listSections, .getSection, .getSectionSchedules,
-            .listTeachers, .getTeacher,
-            .querySchedules,
-            .getSubscriptions, .listCalendarEvents,
-            .listYoungEvents, .getYoungEvent, .listYoungOrganizers,
-            .getYoungOrganizer, .listYoungEventSubscriptions,
-            .getYoungEventSubscription, .listYoungOrganizerSubscriptions,
-            .getYoungOrganizerSubscription, .listYoungNotifications,
-            .overview, .actionableOverview, .listSubscribedExams, .listTodosPage,
-            .listHomeworks, .listSubscribedHomeworks, .getHomework, .listTodos,
-            .listComments, .listCommentReplies,
-            .busSchedule, .busRoutes, .busNext, .busPreferences,
-            .campusLinks, .linkPins, .campusWeather, .roomMap, .campusSearch,
-            .listPublications, .getPublication, .listPublicationSources, .metadata, .listUploads:
-            return "GET"
-        case .matchCodes, .importSubscriptions, .querySubscriptionCodes, .appendMatchedSubscriptions, .createHomework,
-            .createTodo, .createComment, .addCommentReaction,
-            .markYoungNotificationRead, .createUpload, .completeUpload, .upsertDescription,
-            .setLinkPins, .setBusPreferences:
-            return "POST"
-        case .updateYoungEventSubscription, .updateYoungOrganizerSubscription, .setHomeworkCompletion:
-            return "PUT"
-        case .updateHomework, .renameUpload,
-            .updateTodo, .updateComment, .appendSubscriptions, .setSubscriptionKind:
-            return "PATCH"
-        case .deleteHomework, .deleteTodo, .deleteComment, .removeCommentReaction, .removeSubscriptions, .deleteUpload:
-            return "DELETE"
-        }
-    }
-
-    var path: String {
+    private var operation: (id: String, path: [String: String]) {
         switch self {
         case .me:
-            return "/api/account/profile"
+            return ("account_profile_get", [:])
         case .clientActivity:
-            return "/api/account/client-activity"
+            return ("account_client_activity_list", [:])
         case .getPublicUser(let identifier):
-            return "/api/community/users/\(Self.pathSegment(identifier))"
-        case .getDescription, .upsertDescription:
-            return "/api/community/descriptions"
+            return ("community_user_get", ["identifier": identifier])
+        case .getDescription:
+            return ("getDescription", [:])
+        case .upsertDescription:
+            return ("upsertDescription", [:])
         case .listSemesters:
-            return "/api/catalog/semesters"
+            return ("listSemesters", [:])
         case .catalogMetadata:
-            return "/api/catalog/metadata"
+            return ("getMetadata", [:])
         case .currentSemester:
-            return "/api/catalog/semesters/current"
+            return ("getCurrentSemester", [:])
         case .listCourses:
-            return "/api/catalog/courses"
+            return ("listCourses", [:])
         case .getCourse(let jwId):
-            return "/api/catalog/courses/\(Self.pathSegment(jwId))"
+            return ("getCourse", ["jwId": jwId])
         case .courseSectionHistory(let jwId, _, _):
-            return "/api/catalog/courses/\(jwId)/sections"
+            return ("get-api-catalog-courses-jwId-sections", ["jwId": String(jwId)])
         case .teacherSectionHistory(let id, _, _):
-            return "/api/catalog/teachers/\(id)/sections"
+            return ("get-api-catalog-teachers-id-sections", ["id": String(id)])
         case .listSections:
-            return "/api/catalog/sections"
+            return ("listSections", [:])
         case .getSection(let jwId):
-            return "/api/catalog/sections/\(Self.pathSegment(jwId))"
+            return ("getSection", ["jwId": jwId])
         case .getSectionSchedules(let jwId, _, _):
-            return "/api/catalog/sections/\(Self.pathSegment(jwId))/schedules"
+            return ("getSectionSchedules", ["jwId": jwId])
         case .matchCodes:
-            return "/api/catalog/sections/match-codes"
+            return ("matchSectionCodes", [:])
         case .listTeachers:
-            return "/api/catalog/teachers"
+            return ("listTeachers", [:])
         case .getTeacher(let id):
-            return "/api/catalog/teachers/\(id)"
+            return ("getTeacher", ["id": String(id)])
         case .querySchedules:
-            return "/api/catalog/schedules"
+            return ("listSchedules", [:])
         case .getSubscriptions:
-            return "/api/workspace/subscriptions/current"
-        case .appendSubscriptions, .removeSubscriptions:
-            return "/api/workspace/subscriptions"
+            return ("getCurrentCalendarSubscription", [:])
+        case .appendSubscriptions:
+            return ("appendCalendarSubscriptionSections", [:])
+        case .removeSubscriptions:
+            return ("delete-api-workspace-subscriptions", [:])
         case .setSubscriptionKind(let jwId, _):
-            return "/api/workspace/subscriptions/\(jwId)"
+            return ("patch-api-workspace-subscriptions-jwId", ["jwId": String(jwId)])
         case .importSubscriptions:
-            return "/api/workspace/subscriptions/import-codes"
+            return ("post-api-workspace-subscriptions-import-codes", [:])
         case .querySubscriptionCodes:
-            return "/api/workspace/subscriptions/query"
+            return ("queryCalendarSubscriptionSections", [:])
         case .appendMatchedSubscriptions:
-            return "/api/workspace/subscriptions/batch"
+            return ("batchUpdateCalendarSubscription", [:])
         case .listCalendarEvents:
-            return "/api/workspace/calendar/events"
+            return ("get-api-workspace-calendar-events", [:])
         case .listYoungEvents:
-            return "/api/catalog/young-events"
+            return ("get-api-catalog-young-events", [:])
         case .getYoungEvent(let youngId):
-            return "/api/catalog/young-events/\(Self.pathSegment(youngId))"
+            return ("get-api-catalog-young-events-youngId", ["youngId": youngId])
         case .listYoungOrganizers:
-            return "/api/catalog/young-organizers"
+            return ("get-api-catalog-young-organizers", [:])
         case .getYoungOrganizer(let organizerId):
-            return "/api/catalog/young-organizers/\(Self.pathSegment(organizerId))"
+            return ("get-api-catalog-young-organizers-organizerId", ["organizerId": organizerId])
         case .listYoungEventSubscriptions:
-            return "/api/workspace/young-event-subscriptions"
-        case .getYoungEventSubscription(let youngId),
-             .updateYoungEventSubscription(let youngId, _):
-            return "/api/workspace/young-event-subscriptions/\(Self.pathSegment(youngId))"
+            return ("get-api-workspace-young-event-subscriptions", [:])
+        case .getYoungEventSubscription(let youngId):
+            return ("get-api-workspace-young-event-subscriptions-youngId", ["youngId": youngId])
+        case .updateYoungEventSubscription(let youngId, _):
+            return ("put-api-workspace-young-event-subscriptions-youngId", ["youngId": youngId])
         case .listYoungOrganizerSubscriptions:
-            return "/api/workspace/young-organizer-subscriptions"
-        case .getYoungOrganizerSubscription(let organizerId),
-             .updateYoungOrganizerSubscription(let organizerId, _):
-            return "/api/workspace/young-organizer-subscriptions/\(Self.pathSegment(organizerId))"
+            return ("get-api-workspace-young-organizer-subscriptions", [:])
+        case .getYoungOrganizerSubscription(let organizerId):
+            return ("get-api-workspace-young-organizer-subscriptions-organizerId", ["organizerId": organizerId])
+        case .updateYoungOrganizerSubscription(let organizerId, _):
+            return ("put-api-workspace-young-organizer-subscriptions-organizerId", ["organizerId": organizerId])
         case .listYoungNotifications:
-            return "/api/workspace/young-notifications"
+            return ("get-api-workspace-young-notifications", [:])
         case .markYoungNotificationRead(let id):
-            return "/api/workspace/young-notifications/\(Self.pathSegment(id))/read"
+            return ("post-api-workspace-young-notifications-id-read", ["id": id])
         case .overview:
-            return "/api/workspace/overview"
+            return ("workspace_overview_get", [:])
         case .actionableOverview:
-            return "/api/workspace/overview/actionable"
+            return ("get-api-workspace-overview-actionable", [:])
         case .listSubscribedExams:
-            return "/api/workspace/exams"
-        case .listHomeworks, .createHomework:
-            return "/api/community/section-homeworks"
+            return ("workspace_exam_list", [:])
+        case .listHomeworks:
+            return ("community_section_homework_list", [:])
+        case .createHomework:
+            return ("community_section_homework_create", [:])
         case .listSubscribedHomeworks:
-            return "/api/workspace/homeworks"
+            return ("getSubscribedHomeworks", [:])
         case .getHomework(let id):
-            return "/api/community/section-homeworks/\(Self.pathSegment(id))"
+            return ("get-api-community-section-homeworks-id", ["id": id])
         case .listHomeworkAudit:
-            return "/api/community/section-homeworks/audit"
+            return ("get-api-community-section-homeworks-audit", [:])
         case .updateHomework(let id, _):
-            return "/api/community/section-homeworks/\(Self.pathSegment(id))"
+            return ("community_section_homework_update", ["id": id])
         case .deleteHomework(let id):
-            return "/api/community/section-homeworks/\(Self.pathSegment(id))"
+            return ("community_section_homework_delete", ["id": id])
         case .setHomeworkCompletion(let id, _):
-            return "/api/workspace/homeworks/\(Self.pathSegment(id))/completion"
-        case .listTodos, .listTodosPage, .createTodo:
-            return "/api/workspace/todos"
+            return ("setHomeworkCompletion", ["id": id])
+        case .listTodos:
+            return ("listTodos", [:])
+        case .listTodosPage:
+            return ("listTodos", [:])
+        case .createTodo:
+            return ("createTodo", [:])
         case .updateTodo(let id, _):
-            return "/api/workspace/todos/\(Self.pathSegment(id))"
+            return ("updateTodo", ["id": id])
         case .deleteTodo(let id):
-            return "/api/workspace/todos/\(Self.pathSegment(id))"
-        case .listComments, .createComment:
-            return "/api/community/comments"
-        case .getComment(let id), .updateComment(let id, _), .deleteComment(let id):
-            return "/api/community/comments/\(Self.pathSegment(id))"
+            return ("deleteTodo", ["id": id])
+        case .listComments:
+            return ("listComments", [:])
+        case .createComment:
+            return ("createComment", [:])
+        case .getComment(let id):
+            return ("getComment", ["id": id])
+        case .updateComment(let id, _):
+            return ("updateComment", ["id": id])
+        case .deleteComment(let id):
+            return ("deleteComment", ["id": id])
         case .listCommentReplies(let id, _, _):
-            return "/api/community/comments/\(Self.pathSegment(id))/replies"
-        case .addCommentReaction(let id, _), .removeCommentReaction(let id, _):
-            return "/api/community/comments/\(Self.pathSegment(id))/reactions"
+            return ("get-api-community-comments-id-replies", ["id": id])
+        case .addCommentReaction(let id, _):
+            return ("addCommentReaction", ["id": id])
+        case .removeCommentReaction(let id, _):
+            return ("removeCommentReaction", ["id": id])
         case .busSchedule:
-            return "/api/catalog/bus"
+            return ("catalog_bus_timetable_get", [:])
         case .busRoutes:
-            return "/api/catalog/bus/routes"
+            return ("catalog_bus_route_search", [:])
         case .busNext:
-            return "/api/catalog/bus/next"
-        case .busPreferences, .setBusPreferences:
-            return "/api/workspace/bus-preferences"
+            return ("catalog_bus_departure_next", [:])
+        case .busPreferences:
+            return ("workspace_bus_preferences_get", [:])
+        case .setBusPreferences:
+            return ("workspace_bus_preferences_set", [:])
         case .campusLinks:
-            return "/api/catalog/links"
+            return ("catalog_link_list", [:])
         case .linkPins:
-            return "/api/workspace/link-pins"
+            return ("workspace_link_pin_list", [:])
         case .setLinkPins:
-            return "/api/workspace/link-pins/batch"
+            return ("workspace_link_pin_batch_set", [:])
         case .campusWeather:
-            return "/api/catalog/weather"
+            return ("catalog_weather_get", [:])
         case .roomMap(let code):
-            return "/api/catalog/rooms/\(Self.pathSegment(code))/map"
+            return ("catalog_rooms_map", ["code": code])
         case .campusSearch:
-            return "/api/search"
+            return ("get-api-search", [:])
         case .listPublications:
-            return "/api/publications"
+            return ("get-api-publications", [:])
         case .getPublication(let id):
-            return "/api/publications/\(Self.pathSegment(id))"
+            return ("get-api-publications-id", ["id": id])
         case .listPublicationSources:
-            return "/api/publications/sources"
+            return ("get-api-publications-sources", [:])
         case .metadata:
-            return "/api/catalog/metadata"
-        case .listUploads, .createUpload:
-            return "/api/workspace/uploads"
+            return ("getMetadata", [:])
+        case .listUploads:
+            return ("listUploads", [:])
+        case .createUpload:
+            return ("createUpload", [:])
         case .completeUpload:
-            return "/api/workspace/uploads/complete"
-        case .renameUpload(let id, _), .deleteUpload(let id):
-            return "/api/workspace/uploads/\(Self.pathSegment(id))"
+            return ("completeUpload", [:])
+        case .renameUpload(let id, _):
+            return ("updateUpload", ["id": id])
+        case .deleteUpload(let id):
+            return ("deleteUpload", ["id": id])
         case .downloadUpload(let id):
-            return "/api/workspace/uploads/\(Self.pathSegment(id))/download"
+            return ("downloadUpload", ["id": id])
         }
     }
 
@@ -542,24 +533,10 @@ enum ServerEndpoint {
 
     // MARK: - Build URLRequest
 
-    func buildURLRequest(baseURL: URL) -> URLRequest {
-        var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
-        let basePath = components.percentEncodedPath.hasSuffix("/")
-            ? String(components.percentEncodedPath.dropLast())
-            : components.percentEncodedPath
-        components.percentEncodedPath = basePath + path
-        components.queryItems = queryItems
-        // The server decodes query parameters as form data, where a bare plus means a space.
-        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-
-        var request = URLRequest(url: components.url!)
-        request.httpMethod = method
-        return request
-    }
-
-    private static func pathSegment(_ value: String) -> String {
-        let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
-        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+    func buildURLRequest(baseURL: URL) throws -> URLRequest {
+        try ClientCoreServer.request(
+            baseURL: baseURL, operationID: operation.id, path: operation.path, queryItems: queryItems ?? []
+        )
     }
 }
 

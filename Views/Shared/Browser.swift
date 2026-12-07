@@ -107,70 +107,30 @@ final class Coordinator: NSObject, WKNavigationDelegate {
     }
 
     func injectCASCredentials(into webView: WKWebView) {
-        let escapedUsername = username.replacingOccurrences(of: "'", with: "\\'")
-        let escapedPassword = password.replacingOccurrences(of: "'", with: "\\'")
-        let script = """
-            (function() {
-                function fillForm() {
-                    const usernameInput = document.querySelector('input[id="nameInput"]') || document.querySelector('input[name="username"], input[name="user"]');
-                    const passwordInput = document.querySelector('input[type="password"]');
-                    const submitBtn = document.querySelector('button[id="submitBtn"], button[type="submit"], input[type="submit"]');
-
-                    if (!(usernameInput && passwordInput)) {
-                        setTimeout(fillForm, 500);
-                        return;
-                    }
-
-                    usernameInput.value = '\(escapedUsername)';
-                    passwordInput.value = '\(escapedPassword)';
-
-                    usernameInput.dispatchEvent(new Event('input', { bubbles: true }));
-                    usernameInput.dispatchEvent(new Event('change', { bubbles: true }));
-                    passwordInput.dispatchEvent(new Event('input', { bubbles: true }));
-                    passwordInput.dispatchEvent(new Event('change', { bubbles: true }));
-
-                    (function() {
-                        if (document.getElementById('life-ustc-autofill-banner')) return;
-                        const banner = document.createElement('div');
-                        banner.id = 'life-ustc-autofill-banner';
-                        banner.textContent = 'Life@USTC Autofill Active';
-                        banner.setAttribute('role', 'status');
-                        banner.style.background = '#0B7285';
-                        banner.style.color = 'white';
-                        banner.style.fontFamily = 'system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif';
-                        banner.style.fontSize = '12px';
-                        banner.style.padding = '6px 10px';
-                        banner.style.borderRadius = '6px';
-                        banner.style.display = 'inline-block';
-                        banner.style.margin = '8px 0';
-                        const container = (usernameInput && usernameInput.closest('form')) || document.querySelector('form') || document.body;
-                        container.prepend(banner);
-                    })();
-
-                    if (!window.LIFE_USTC_AUTOSUBMIT_TRIGGERED && usernameInput.value && passwordInput.value) {
-                        window.LIFE_USTC_AUTOSUBMIT_TRIGGERED = true;
-                        const formEl = (usernameInput && usernameInput.closest('form')) || document.querySelector('form');
-                        setTimeout(function() {
-                            if (submitBtn) {
-                                submitBtn.click();
-                            } else if (formEl && typeof formEl.requestSubmit === 'function') {
-                                formEl.requestSubmit();
-                            } else if (formEl) {
-                                formEl.submit();
-                            }
-                        }, 200);
-                    }
-                }
-
-                if (document.readyState === 'complete') {
-                    setTimeout(fillForm, 300);
-                } else {
-                    window.addEventListener('load', function() { setTimeout(fillForm, 300); });
-                }
-            })();
+        let statusScript = """
+            function showAutofillStatus(usernameInput) {
+                if (document.getElementById('life-ustc-autofill-banner')) return;
+                const banner = document.createElement('div');
+                banner.id = 'life-ustc-autofill-banner';
+                banner.textContent = 'Life@USTC Autofill Active';
+                banner.setAttribute('role', 'status');
+                banner.style.background = '#0B7285';
+                banner.style.color = 'white';
+                banner.style.fontFamily = 'system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif';
+                banner.style.fontSize = '12px';
+                banner.style.padding = '6px 10px';
+                banner.style.borderRadius = '6px';
+                banner.style.display = 'inline-block';
+                banner.style.margin = '8px 0';
+                const container = (usernameInput && usernameInput.closest('form')) || document.querySelector('form') || document.body;
+                container.prepend(banner);
+            }
             """
-
-        webView.evaluateJavaScript(script, completionHandler: nil)
+        webView.callAsyncJavaScript(
+            statusScript + "\n" + USTCCAS.autofillScript,
+            arguments: ["username": username, "password": password],
+            in: nil, in: .page, completionHandler: nil
+        )
     }
 }
 

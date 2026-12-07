@@ -18,6 +18,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  GOCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-cache
+  GOMODCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-mod-cache
+
 jobs:
   determine_action:
     name: Release gate
@@ -56,6 +60,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: Packages/LifeClientCore/Mobile/go.mod
+          cache-dependency-path: Packages/LifeClientCore/Mobile/go.sum
+
+      - name: Build Client Core bindings
+        run: scripts/prepare-client-core.sh
+
+      - name: Test Client Core bindings on macOS
+        if: matrix.family == 'iPhone'
+        run: |
+          go -C Packages/LifeClientCore/Mobile test -race -count=1 ./...
+          go -C Packages/LifeClientCore/Mobile vet ./...
+          swift test --package-path Packages/LifeClientCore
+
       - name: Test server screenshot exporter
         run: python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'
 
@@ -79,6 +99,15 @@ jobs:
           TEST_DEVICE_ID=$(xcrun simctl create "Life-USTC CI $TEST_DEVICE" "$TEST_DEVICE")
           echo "TEST_DEVICE_ID=$TEST_DEVICE_ID" >> "$GITHUB_ENV"
           xcrun simctl list devices available
+
+      - name: Test Client Core bindings on iOS
+        if: matrix.family == 'iPhone'
+        working-directory: Packages/LifeClientCore
+        run: |
+          mkdir -p ../../TestResults
+          xcodebuild test -scheme LifeClientCore \
+            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
+            -resultBundlePath ../../TestResults/client-core.xcresult -quiet
 
       - name: Run Unit Tests
         run: |
@@ -177,6 +206,15 @@ jobs:
       build_number: ${{ steps.get_build_number.outputs.build_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: Packages/LifeClientCore/Mobile/go.mod
+          cache-dependency-path: Packages/LifeClientCore/Mobile/go.sum
+
+      - name: Build Client Core bindings
+        run: scripts/prepare-client-core.sh
 
       - name: Cache Swift packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
