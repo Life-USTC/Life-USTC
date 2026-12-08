@@ -145,7 +145,7 @@ final class YoungCampusHTTPState {
             let filtered = request.query["organizerId"]
             let rows = filtered == nil || filtered == canonicalID ? [series] : []
             return page(rows, request: request).merging(["meta": original["meta"]!]) { _, new in new }
-        case "/api/catalog/young-events/\(Self.schoolSeriesID)":
+        case "/api/catalog/young-events/by-id/\(Self.schoolSeriesID)":
             return series.merging([
                 "seriesSessions": [[
                     "youngId": Self.schoolSessionID,
@@ -153,7 +153,7 @@ final class YoungCampusHTTPState {
                     "location": "GH304",
                 ]],
             ]) { _, new in new }
-        case "/api/catalog/young-events/\(Self.schoolSessionID)":
+        case "/api/catalog/young-events/by-id/\(Self.schoolSessionID)":
             return series.merging([
                 "youngId": Self.schoolSessionID,
                 "name": Self.schoolSessionName,
@@ -172,7 +172,7 @@ final class YoungCampusHTTPState {
     }
 
     private var eventRecord: [String: Any] {
-        fixtures["GET /api/catalog/young-events/\(Self.eventID)"] as! [String: Any]
+        fixtures["GET /api/catalog/young-events/by-id/\(Self.eventID)"] as! [String: Any]
     }
 
     private var eventState: [String: Any] {
@@ -240,7 +240,7 @@ final class YoungCampusHTTPState {
       }
     }
   },
-  "GET /api/catalog/young-events/fixture-young-m4": {
+  "GET /api/catalog/young-events/by-id/fixture-young-m4": {
     "youngId": "fixture-young-m4",
     "name": "Science Communication Workshop",
     "category": "Campus workshop",

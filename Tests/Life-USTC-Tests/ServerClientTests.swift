@@ -73,7 +73,7 @@ final class ServerClientTests: XCTestCase {
         let components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
         XCTAssertEqual(
             components.percentEncodedPath,
-            "/api/catalog/young-events/event%2F%E4%B8%AD%E6%96%87"
+            "/api/catalog/young-events/by-id/event%2F%E4%B8%AD%E6%96%87"
         )
         XCTAssertEqual(request.httpMethod, "GET")
     }
@@ -270,10 +270,9 @@ final class ServerClientTests: XCTestCase {
             "sourceMissing": false,
             "lastSeenAt": "2026-09-15T00:00:00+08:00",
             "createdAt": NSNull(),
-            "rawJson": [:],
         ])
 
-        let event: ServerYoungEvent = try await client.request(.getYoungEvent(youngId: "young-42"))
+        let event = try await client.fetchYoungEvent(youngId: "young-42")
         XCTAssertEqual(event.onlineMeetingInfo, "800-414-186")
         XCTAssertEqual(event.allowedAttachmentTypes, ["pdf"])
         XCTAssertEqual(event.requiresSignupInfo, true)
@@ -284,6 +283,31 @@ final class ServerClientTests: XCTestCase {
         XCTAssertEqual(event.primaryOrganizerName, "Volunteer Center")
         XCTAssertEqual(event.hours, 2.5)
         XCTAssertTrue(event.isActive)
+    }
+
+    func testFetchYoungEventFallsBackForOlderServer() async throws {
+        let structuredPath = "/api/catalog/young-events/by-id/young-42"
+        let legacyPath = "/api/catalog/young-events/young-42"
+        var paths: [String] = []
+        MockURLProtocol.requestHandler = { request in
+            let url = try XCTUnwrap(request.url)
+            paths.append(url.path)
+            let legacy = url.path == legacyPath
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: url, statusCode: legacy ? 200 : 404, httpVersion: nil, headerFields: nil)
+            )
+            let body: [String: Any] = legacy ? [
+                "youngId": "young-42", "name": "Campus Volunteer Day", "isActive": true,
+                "upstreamOrganizerIds": [], "upstreamSponsorIds": [], "tagIds": [],
+                "signupDepartmentIds": [], "allowedAttachmentTypes": [],
+                "location": "East Campus", "rawJson": [:],
+            ] : ["error": "Not found"]
+            return (response, try JSONSerialization.data(withJSONObject: body))
+        }
+
+        let event = try await client.fetchYoungEvent(youngId: "young-42")
+        XCTAssertEqual(event.location, "East Campus")
+        XCTAssertEqual(paths, [structuredPath, legacyPath])
     }
 
     func testDecodeGuitarSeriesOrganizationRolesAndSessions() async throws {

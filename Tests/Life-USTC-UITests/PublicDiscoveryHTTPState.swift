@@ -50,7 +50,7 @@ final class PublicDiscoveryHTTPState {
             ]
             return (200, page(rows, request: request))
         }
-        let prefix = "/api/catalog/young-events/"
+        let prefix = "/api/catalog/young-events/by-id/"
         if request.path.hasPrefix(prefix),
            let event = events.first(where: { $0["youngId"] as? String == String(request.path.dropFirst(prefix.count)) }) {
             return (200, event)
