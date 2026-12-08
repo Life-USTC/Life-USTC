@@ -63,7 +63,11 @@ extension ServerClient {
     }
 
     func fetchYoungEvent(youngId: String) async throws -> ServerYoungEvent {
-        try await request(.getYoungEvent(youngId: youngId))
+        do {
+            return try await request(.getYoungEvent(youngId: youngId))
+        } catch ServerError.notFound {
+            return try await request(.getYoungEvent(youngId: youngId, legacy: true))
+        }
     }
 
     func fetchYoungOrganizers(search: String? = nil) async throws -> [ServerYoungOrganizer] {

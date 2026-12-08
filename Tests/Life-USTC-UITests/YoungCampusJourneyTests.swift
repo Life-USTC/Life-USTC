@@ -203,7 +203,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Organizer updates"].exists)
         back()
         open("young.series.\(YoungCampusHTTPState.schoolSessionID)", tapVisibleRowCenter: true)
-        waitForRequest("GET", "/api/catalog/young-events/\(YoungCampusHTTPState.schoolSessionID)")
+        waitForRequest("GET", "/api/catalog/young-events/by-id/\(YoungCampusHTTPState.schoolSessionID)")
         assertText("GH304")
         open("young.series.\(YoungCampusHTTPState.schoolSeriesID)", tapVisibleRowCenter: true)
         assertText("Series sessions")
