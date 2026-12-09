@@ -86,7 +86,13 @@ final class WorkspaceJourneyTests: XCTestCase {
         capture("Todos")
         open("todo.create")
         replaceText("todo.title", old: "", new: "Prepare native journey notes")
-        replaceText("todo.notes", old: "", new: "Created through the app")
+        let notes = "Created through the app"
+        let notesField = app.textFields["todo.notes"]
+        XCTAssertTrue(notesField.waitForExistence(timeout: 10))
+        notesField.tap()
+        // The focused multiline field can report a different accessibility value on iPad.
+        // The saved fixture request below verifies the exact text the editor submitted.
+        notesField.typeText(notes)
         capture("TodoEditor")
         setDueDate(true)
         open("todo.save")
@@ -94,7 +100,7 @@ final class WorkspaceJourneyTests: XCTestCase {
         let created = try XCTUnwrap(fixture.workspaceTodos.first { $0["title"] as? String == "Prepare native journey notes" })
         let id = try XCTUnwrap(created["id"] as? String)
         XCTAssertNotNil(created["dueAt"] as? String)
-        XCTAssertEqual(created["content"] as? String, "Created through the app")
+        XCTAssertEqual(created["content"] as? String, notes)
         XCTAssertTrue(app.buttons["todo.edit.\(id)"].waitForExistence(timeout: 10))
         back()
         open("workspace_event_todo_due:\(id)")
