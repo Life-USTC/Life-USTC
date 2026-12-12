@@ -26,6 +26,16 @@ enum ProductCalendar {
         return start ..< addingDays(1, to: start)
     }
 
+    /// All-day events float with the device. Preserve the campus day, not its GMT offset.
+    static func dayForExport(containing date: Date, in timeZone: TimeZone) -> DateInterval? {
+        var destination = calendar
+        destination.timeZone = timeZone
+        var components = calendar.dateComponents([.year, .month, .day], from: date)
+        components.hour = 12
+        guard let noon = destination.date(from: components) else { return nil }
+        return destination.dateInterval(of: .day, for: noon)
+    }
+
     static func weekRange(containing date: Date) -> Range<Date> {
         let day = dayStart(date)
         let start = addingDays(1 - calendar.component(.weekday, from: day), to: day)

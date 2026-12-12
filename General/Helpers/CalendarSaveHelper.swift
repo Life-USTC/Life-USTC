@@ -55,6 +55,9 @@ enum CalendarSaveHelper {
             // Save all events
             for event in events {
                 event.calendar = calendar
+                if event.isAllDay, calendar.supportedEventAvailabilities.contains(.free) {
+                    event.availability = .free
+                }
                 try eventStore.save(
                     event,
                     span: .thisEvent,

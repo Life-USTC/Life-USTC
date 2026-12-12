@@ -250,7 +250,7 @@ final class ServerDataProviderTests: XCTestCase {
         XCTAssertFalse(overnight.isFinished(at: midnight.addingTimeInterval(1800)))
         XCTAssertTrue(overnight.isFinished(at: midnight.addingTimeInterval(3600)))
         let timedEvent = EKEvent(eventStore: store)
-        CalendarEventFactory.applySchedule(of: overnight, to: timedEvent)
+        try CalendarEventFactory.applySchedule(of: overnight, to: timedEvent)
         XCTAssertFalse(timedEvent.isAllDay)
         XCTAssertEqual(timedEvent.startDate, overnight.publishedStart)
         XCTAssertEqual(timedEvent.endDate, overnight.publishedEnd)
@@ -264,11 +264,14 @@ final class ServerDataProviderTests: XCTestCase {
         for exam in exams.dropFirst() {
             let day = ProductCalendar.dayRange(containing: exam.startDate)
             let event = EKEvent(eventStore: store)
-            CalendarEventFactory.applySchedule(of: exam, to: event)
+            try CalendarEventFactory.applySchedule(of: exam, to: event)
             XCTAssertTrue(event.isAllDay)
-            XCTAssertEqual(event.availability, .free)
-            XCTAssertEqual(event.startDate, day.lowerBound)
-            XCTAssertEqual(event.endDate, day.upperBound)
+            XCTAssertNil(event.timeZone)
+            let fields: Set<Calendar.Component> = [.year, .month, .day]
+            let campusDate = ProductCalendar.calendar.dateComponents(fields, from: exam.startDate)
+            let local = Calendar(identifier: .gregorian)
+            XCTAssertEqual(local.dateComponents(fields, from: try XCTUnwrap(event.startDate)), campusDate)
+            XCTAssertEqual(local.dateComponents(fields, from: try XCTUnwrap(event.endDate)), campusDate)
             XCTAssertEqual(event.notes, exam.clock.displayText)
             XCTAssertFalse(exam.clock.displayText.contains("00:00"))
             if !exam.hasEndTime {

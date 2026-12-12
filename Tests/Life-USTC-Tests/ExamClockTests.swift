@@ -38,6 +38,19 @@ final class ExamClockTests: XCTestCase {
         XCTAssertFalse(endOnly.displayText.contains("00:00"))
     }
 
+    func testAllDayExportKeepsTheCampusDateAcrossTimeZonesAndDST() throws {
+        let formatter = ISO8601DateFormatter()
+        let pacific = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let utc = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let start = try XCTUnwrap(formatter.date(from: "2027-03-14T00:00:00+08:00"))
+        let local = try XCTUnwrap(ProductCalendar.dayForExport(containing: start, in: pacific))
+        XCTAssertEqual(local.start, formatter.date(from: "2027-03-14T00:00:00-08:00"))
+        XCTAssertEqual(local.end, formatter.date(from: "2027-03-15T00:00:00-07:00"))
+        XCTAssertEqual(ProductCalendar.dayForExport(containing: start, in: utc)?.start,
+                       formatter.date(from: "2027-03-14T00:00:00Z"))
+        XCTAssertEqual(ProductCalendar.dayForExport(containing: start, in: ProductCalendar.timeZone)?.start, start)
+    }
+
     func testMalformedClocksStayUnknown() {
         for invalid in [-1, 60, 1260, 2400, Int.max] {
             let exam = ExamClock(start: invalid, end: invalid)
