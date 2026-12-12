@@ -117,6 +117,8 @@ class ScreenshotExporterTests(unittest.TestCase):
             ([first], "Incomplete coverage"),
             ([first, (field + "2", "66.0...100.0/100.0")], "Discontinuous coverage"),
             ([first, (field + "3", "55.0...100.0/100.0")], "Discontinuous coverage"),
+            ([first, (field + "2", "55.0...90.0/90.0")], "Inconsistent field height"),
+            ([first, (field + "2", "55.0...120.0/120.0")], "Inconsistent field height"),
             ([first, (field + "2", "55.0...inf/inf")], "Invalid geometry"),
             ([first, (field + "2", "invalid")], "Invalid geometry"),
             ([first, first], "Duplicate geometry"),
@@ -127,6 +129,16 @@ class ScreenshotExporterTests(unittest.TestCase):
                 _, _, errors = exporter.collect_screenshots(
                     self.attachments, self.output, exporter.catalog_identity_coverage(), "catalog-identity-")
                 self.assertIn(expected_error, " ".join(errors))
+
+    def test_identity_allows_floating_point_noise_from_native_frame_subtraction(self):
+        field = "catalog-identity-en-CourseDetail-Field1-Part"
+        self.manifest([self.identity_record("en", [
+            (field + "1", "0.0...60.0/120.0"),
+            (field + "2", "54.0...119.99999999999989/119.99999999999989"),
+        ])])
+        _, _, errors = exporter.collect_screenshots(
+            self.attachments, self.output, exporter.catalog_identity_coverage(), "catalog-identity-")
+        self.assertEqual(errors, [])
 
     def test_identity_rejects_a_missing_final_png_with_preserved_geometry(self):
         field = "catalog-identity-en-CourseDetail-Field1-Part"

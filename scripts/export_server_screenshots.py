@@ -96,8 +96,13 @@ def verify_catalog_segments(attachments, manifest, screenshots):
         fields.setdefault(field, []).append((int(part), start, end, height))
     errors.extend(f"Missing PNG for {name}" for _, name in geometry)
     for field, segments in fields.items():
+        segments.sort()
+        initial_height = segments[0][3]
         covered = 0
-        for expected, (part, start, end, height) in enumerate(sorted(segments), 1):
+        for expected, (part, start, end, height) in enumerate(segments, 1):
+            # Native frame subtraction can introduce a few ULPs of noise after scrolling.
+            if not math.isclose(height, initial_height, rel_tol=0, abs_tol=1e-9):
+                errors.append(f"Inconsistent field height for {field} at part {part}")
             if part != expected or not start <= covered < end:
                 errors.append(f"Discontinuous coverage for {field} at part {part}")
             covered = end
