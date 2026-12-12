@@ -295,7 +295,7 @@ struct YoungEventRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(event.name)
                         .font(.headline)
-                    if let organizer = event.organizer, !organizer.isEmpty {
+                    if let organizer = event.primaryOrganizerName, !organizer.isEmpty {
                         Text(organizer)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)

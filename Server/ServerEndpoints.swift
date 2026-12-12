@@ -62,7 +62,7 @@ enum ServerEndpoint {
 
     // Second Classroom (public catalog)
     case listYoungEvents(query: YoungEventQuery, page: Int?, pageSize: Int?)
-    case getYoungEvent(youngId: String)
+    case getYoungEvent(youngId: String, legacy: Bool = false)
     case listYoungOrganizers(search: String?, page: Int?, pageSize: Int?)
     case getYoungOrganizer(organizerId: String)
 
@@ -237,8 +237,10 @@ enum ServerEndpoint {
             return "/api/workspace/calendar/events"
         case .listYoungEvents:
             return "/api/catalog/young-events"
-        case .getYoungEvent(let youngId):
-            return "/api/catalog/young-events/\(Self.pathSegment(youngId))"
+        case .getYoungEvent(let youngId, let legacy):
+            let catalog = "/api/catalog/young-events"
+            let resource = legacy ? catalog : "\(catalog)/by-id"
+            return "\(resource)/\(Self.pathSegment(youngId))"
         case .listYoungOrganizers:
             return "/api/catalog/young-organizers"
         case .getYoungOrganizer(let organizerId):
@@ -435,7 +437,7 @@ enum ServerEndpoint {
             let items = query.queryItems(page: page, pageSize: pageSize)
             return items.isEmpty ? nil : items
         case .listYoungOrganizers(let search, let page, let pageSize):
-            var items: [URLQueryItem] = []
+            var items: [URLQueryItem] = [.init(name: "scope", value: "school")]
             if let search { items.append(.init(name: "search", value: search)) }
             if let page { items.append(.init(name: "page", value: "\(page)")) }
             if let pageSize { items.append(.init(name: "pageSize", value: "\(pageSize)")) }

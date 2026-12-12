@@ -249,6 +249,7 @@ struct ServerCatalogView: View {
             }
         }
         .navigationTitle("Catalog")
+        .accountToolbar()
         .searchable(
             text: $model.search,
             placement: .navigationBarDrawer(displayMode: .always),
@@ -315,5 +316,7 @@ struct ServerSectionRow: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }

@@ -131,13 +131,19 @@ final class WorkspaceJourneyTests: XCTestCase {
         waitForRequest("GET", "/api/workspace/calendar/events",
                        query: ["dateFrom": tomorrow, "dateTo": tomorrow])
         let originalCalendarReads = requestCount("GET", "/api/workspace/calendar/events")
-        selectTab("Home", index: 0)
+        selectTab("Workspace", index: 0)
         open("home_todos")
         XCTAssertTrue(app.buttons["todo.edit.\(todoID)"].waitForExistence(timeout: 10))
         capture("Todos")
         open("todo.create")
         replaceText("todo.title", old: "", new: "Prepare native journey notes")
-        replaceText("todo.notes", old: "", new: "Created through the app")
+        let notes = "Created through the app"
+        let notesField = app.textFields["todo.notes"]
+        XCTAssertTrue(notesField.waitForExistence(timeout: 10))
+        notesField.tap()
+        // The focused multiline field can report a different accessibility value on iPad.
+        // The saved fixture request below verifies the exact text the editor submitted.
+        notesField.typeText(notes)
         capture("TodoEditor")
         setDueDate(true)
         open("todo.save")
@@ -145,7 +151,7 @@ final class WorkspaceJourneyTests: XCTestCase {
         let created = try XCTUnwrap(fixture.workspaceTodos.first { $0["title"] as? String == "Prepare native journey notes" })
         let id = try XCTUnwrap(created["id"] as? String)
         XCTAssertNotNil(created["dueAt"] as? String)
-        XCTAssertEqual(created["content"] as? String, "Created through the app")
+        XCTAssertEqual(created["content"] as? String, notes)
         XCTAssertTrue(app.buttons["todo.edit.\(id)"].waitForExistence(timeout: 10))
         back()
         open("workspace_event_todo_due:\(id)")
@@ -305,12 +311,13 @@ final class WorkspaceJourneyTests: XCTestCase {
         let request = try XCTUnwrap(fixture.requests.first { $0.path == "/api/workspace/calendar/events" })
         XCTAssertTrue(request.headers["accept-language"]?.lowercased().hasPrefix("en") == true,
                       "The real URLSession calendar request should carry the app locale")
-        selectTab("Account", index: 3)
+        PrimaryNavigation.openAccount("settings", in: app)
         open("settings_server_account")
         open("Sign Out")
+        PrimaryNavigation.openAccount("settings", in: app)
         XCTAssertTrue(app.buttons["Sign In"].waitForExistence(timeout: 10))
         let privateReads = fixture.requests.filter { $0.path.hasPrefix("/api/workspace/") }.count
-        selectTab("Home", index: 0)
+        selectTab("Workspace", index: 0)
         open("home_todos")
         XCTAssertTrue(app.staticTexts["Sign In Required"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["todo.edit.\(todoID)"].exists)
@@ -420,25 +427,14 @@ final class WorkspaceJourneyTests: XCTestCase {
 
     @MainActor
     private func back() {
-        let button = app.navigationBars.buttons.matching(NSPredicate(format: "NOT (label IN %@)", sidebarLabels)).firstMatch
+        let button = app.navigationBars.buttons.matching(NSPredicate(format: "NOT (label IN %@) AND NOT (identifier IN %@)", sidebarLabels, ["account_menu", "account_destination_done"])).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10))
         button.tap()
     }
 
     @MainActor
     private func selectTab(_ name: String, index: Int) {
-        if app.tabBars.firstMatch.exists {
-            app.tabBars.firstMatch.buttons.element(boundBy: index).tap()
-        } else {
-            let tab = app.buttons["Tab.\(name)"]
-            if !tab.isHittable {
-                let toggle = app.buttons.matching(NSPredicate(format: "label IN %@", sidebarLabels)).firstMatch
-                XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-                toggle.tap()
-            }
-            XCTAssertTrue(tab.isHittable)
-            tab.tap()
-        }
+        PrimaryNavigation.select(name, index: index, in: app)
     }
 
     private func requestCount(_ method: String, _ path: String) -> Int {

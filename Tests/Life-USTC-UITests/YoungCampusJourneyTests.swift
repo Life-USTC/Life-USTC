@@ -38,7 +38,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         fixture.enablePublicDiscoveryFixture()
         app.launch()
         openYoung()
-        open("Activities")
+        open("activities_list")
         assertText("Campus workshop · 智 · 校级")
         assertText("Campus workshop · 未来模块 · 国际级")
         let search = app.searchFields.firstMatch
@@ -56,11 +56,16 @@ final class YoungCampusJourneyTests: XCTestCase {
         try chooseFilter("module", value: "智")
         try chooseFilter("activityLevel", value: "校级")
         try chooseFilter("timeBasis", value: "Registration window")
-        let dateRange = switchControl("young.filters.dateRange")
-        let dateRangeReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: dateRange)
+        let dateRange = app.switches["young.filters.dateRange"]
+        reveal(dateRange)
+        XCTAssertTrue(dateRange.waitForExistence(timeout: 10), "Missing switch: young.filters.dateRange")
+        let nativeDateRange = dateRange.switches.element
+        XCTAssertTrue(nativeDateRange.exists, "Missing native date-range switch")
+        let dateRangeReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: nativeDateRange)
         XCTAssertEqual(XCTWaiter.wait(for: [dateRangeReady], timeout: 10), .completed)
         XCTAssertEqual(dateRange.value as? String, "0")
-        dateRange.tap()
+        // Tap the off-position thumb once and read the resulting value from the identified Toggle.
+        nativeDateRange.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         waitUntil { dateRange.value as? String == "1" }
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10))
         try chooseFilter("active", value: "In source signup list")
@@ -129,7 +134,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         fixture.enablePublicDiscoveryFixture()
         app.launch()
         openYoung()
-        open("Activities")
+        open("activities_list")
         fixture.failNextRequest(method: "GET", path: "/api/catalog/young-organizers")
         open("young.filters")
         assertText("Workspace fixture unavailable")
@@ -154,7 +159,7 @@ final class YoungCampusJourneyTests: XCTestCase {
     func testActivityFactsPrioritizeOfficialSignupAndLabelSourceListAccurately() throws {
         app.launch()
         openYoung()
-        open("Activities")
+        open("activities_list")
         openText("Science Communication Workshop")
         assertText("Activity time")
         assertText("Registration starts soon")
@@ -171,11 +176,37 @@ final class YoungCampusJourneyTests: XCTestCase {
         captureM6("YoungDetailParticipation")
         back()
         back()
+        PrimaryNavigation.select("Workspace", index: 0, in: app)
         open("Followed Organizers")
         openText("Student Science Association")
         assertText("1 in source signup list")
         XCTAssertFalse(app.staticTexts["1 open"].exists)
         captureM6("YoungOrganizer")
+    }
+
+    @MainActor
+    func testSchoolOrganizationAndSeriesNavigation() {
+        fixture.enableYoungSchoolSeriesFixture()
+        app.launch()
+        openYoung()
+        open("activities_list")
+        openText(YoungCampusHTTPState.schoolSeriesName)
+        assertText("Organizing unit")
+        assertText("Sponsoring organizations")
+        assertText("Delivery organizations")
+        open("young.organization.unit.\(YoungCampusHTTPState.schoolChapterID)", tapVisibleRowCenter: true)
+        waitForRequest("GET", "/api/catalog/young-organizers/school:\(YoungCampusHTTPState.schoolChapterID)")
+        waitForRequest("GET", "/api/catalog/young-events", query: [
+            "organizerId": "school:\(YoungCampusHTTPState.schoolChapterID)",
+        ])
+        assertText(YoungCampusHTTPState.schoolSeriesName)
+        XCTAssertFalse(app.staticTexts["Organizer updates"].exists)
+        back()
+        open("young.series.\(YoungCampusHTTPState.schoolSessionID)", tapVisibleRowCenter: true)
+        waitForRequest("GET", "/api/catalog/young-events/by-id/\(YoungCampusHTTPState.schoolSessionID)")
+        assertText("GH304")
+        open("young.series.\(YoungCampusHTTPState.schoolSeriesID)", tapVisibleRowCenter: true)
+        assertText("Series sessions")
     }
 
     @MainActor
@@ -220,7 +251,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         app.launch()
         openYoung()
         capture("Young")
-        open("Activities")
+        open("activities_list")
         waitForRequest("GET", "/api/catalog/young-events")
         assertText("Registration starts soon")
         capture("YoungActivities")
@@ -244,6 +275,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         capture("YoungReminder")
         back()
         back()
+        PrimaryNavigation.select("Workspace", index: 0, in: app)
         open("My Activities")
         assertText("Science Communication Workshop")
         assertText("Deadline")
@@ -254,6 +286,7 @@ final class YoungCampusJourneyTests: XCTestCase {
     func testUnreadReminderRefreshAndOrganizerUnfollow() throws {
         app.launch()
         openYoung()
+        PrimaryNavigation.select("Workspace", index: 0, in: app)
         open("Notifications")
         open("Unread only")
         let notifications = "/api/workspace/young-notifications"
@@ -269,6 +302,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         waitForRequest("POST", "\(notifications)/\(YoungCampusHTTPState.notificationID)/read")
         assertText("No unread reminders")
         back()
+        PrimaryNavigation.select("Workspace", index: 0, in: app)
         open("Followed Organizers")
         openText("Student Science Association")
         let followPath = "/api/workspace/young-organizer-subscriptions/\(YoungCampusHTTPState.organizerID)"
@@ -344,16 +378,18 @@ final class YoungCampusJourneyTests: XCTestCase {
 
     @MainActor
     private func openYoung() {
-        selectDiscover()
-        open("Second Classroom")
+        PrimaryNavigation.select("Activities", index: 3, in: app)
+        XCTAssertTrue(app.buttons["activities_list"].waitForExistence(timeout: 10))
     }
 
     @MainActor
     private func chooseFilter(_ field: String, value: String,
                               optionID: String? = nil,
                               file: StaticString = #filePath, line: UInt = #line) throws {
-        let picker = app.buttons["young.filters.\(field)"]
-        open("young.filters.\(field)", file: file, line: line)
+        let pickerID = "young.filters.\(field)"
+        let picker = app.buttons[pickerID]
+        let form = app.collectionViews["young.filters.form"]
+        open(pickerID, scrollContainer: form, file: file, line: line)
         let option: XCUIElement
         if let optionID {
             option = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", optionID, value)).element
@@ -382,18 +418,7 @@ final class YoungCampusJourneyTests: XCTestCase {
 
     @MainActor
     private func selectDiscover() {
-        if app.tabBars.firstMatch.exists {
-            app.tabBars.firstMatch.buttons.element(boundBy: 2).tap()
-        } else {
-            let tab = app.buttons["Tab.Discover"]
-            if !tab.isHittable {
-                let toggle = app.buttons.matching(NSPredicate(format: "label IN %@", sidebarLabels)).firstMatch
-                XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-                toggle.tap()
-            }
-            XCTAssertTrue(tab.waitForExistence(timeout: 10))
-            tab.tap()
-        }
+        PrimaryNavigation.select("Campus", index: 2, in: app)
     }
 
     @MainActor
@@ -405,28 +430,64 @@ final class YoungCampusJourneyTests: XCTestCase {
     }
 
     @MainActor
-    private func reveal(_ element: XCUIElement) {
+    private func reveal(_ element: XCUIElement, within scrollContainer: XCUIElement? = nil,
+                        clearOfNavigation: Bool = false) {
         _ = element.waitForExistence(timeout: 2)
-        for _ in 0..<8 {
-            if element.exists && element.isHittable { return }
-            app.swipeUp()
+        let scrollTarget = scrollContainer ?? app!
+        func isRevealed() -> Bool {
+            guard element.exists && element.isHittable else { return false }
+            // A partially clipped menu picker can report hittable while its edge
+            // tap fails to open the menu. Reveal the whole row inside its form.
+            return scrollContainer.map {
+                rowViewport($0, clearOfNavigation: clearOfNavigation).contains(element.frame)
+            } ?? true
         }
         for _ in 0..<8 {
-            if element.exists && element.isHittable { return }
-            app.swipeDown()
+            if isRevealed() { return }
+            scrollTarget.swipeUp()
+        }
+        for _ in 0..<8 {
+            if isRevealed() { return }
+            scrollTarget.swipeDown()
         }
     }
 
     @MainActor
-    private func open(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+    private func rowViewport(_ container: XCUIElement, clearOfNavigation: Bool) -> CGRect {
+        guard clearOfNavigation else { return container.frame }
+        let frame = container.frame.intersection(app.frame.insetBy(dx: 0, dy: 40))
+        let navigation = app.navigationBars.firstMatch
+        let tabBar = app.tabBars.firstMatch
+        let top = navigation.exists ? max(frame.minY, navigation.frame.maxY) : frame.minY
+        let bottom = tabBar.exists && tabBar.frame.midY > app.frame.midY
+            ? min(frame.maxY, tabBar.frame.minY - 8) : frame.maxY
+        return CGRect(x: frame.minX, y: top, width: frame.width, height: max(0, bottom - top))
+    }
+
+    @MainActor
+    private func open(_ id: String, scrollContainer: XCUIElement? = nil, tapVisibleRowCenter: Bool = false,
+                      file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[id]
-        reveal(button)
+        let container = tapVisibleRowCenter ? app.collectionViews.firstMatch : scrollContainer
+        if let container {
+            XCTAssertTrue(container.exists, "Missing scroll container: \(id)", file: file, line: line)
+        }
+        reveal(button, within: container, clearOfNavigation: tapVisibleRowCenter)
         XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing control: \(id)", file: file, line: line)
         let enabledButton = app.buttons.matching(identifier: id)
             .matching(NSPredicate(format: "enabled == true")).firstMatch
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: enabledButton)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Unavailable control: \(id)", file: file, line: line)
-        button.tap()
+        if let container {
+            XCTAssertTrue(rowViewport(container, clearOfNavigation: tapVisibleRowCenter).contains(button.frame),
+                          "Clipped control: \(id)", file: file, line: line)
+        }
+        if tapVisibleRowCenter {
+            // The default accessibility hit point can land in the navigation bar.
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else {
+            button.tap()
+        }
     }
 
     @MainActor
@@ -462,7 +523,7 @@ final class YoungCampusJourneyTests: XCTestCase {
 
     @MainActor
     private func back() {
-        let button = app.navigationBars.buttons.matching(NSPredicate(format: "NOT (label IN %@)", sidebarLabels)).firstMatch
+        let button = app.navigationBars.buttons.matching(NSPredicate(format: "NOT (label IN %@) AND NOT (identifier IN %@)", sidebarLabels, ["account_menu", "account_destination_done"])).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10))
         button.tap()
     }
