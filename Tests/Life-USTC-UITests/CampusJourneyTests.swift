@@ -166,16 +166,22 @@ final class CampusJourneyTests: XCTestCase {
         XCTAssertEqual(requestCount("POST", "/api/workspace/bus-preferences"), 0)
         fixture.failNextRequest(method: "POST", path: "/api/workspace/bus-preferences")
         open("bus_save_preferences")
-        assertText("Workspace fixture unavailable")
+        let errorMessage = assertText("Workspace fixture unavailable")
+        let path = "/api/workspace/bus-preferences"
+        XCTAssertEqual(requestCount("POST", path), 1)
+        let failed = try XCTUnwrap(fixture.requests.last { $0.method == "POST" && $0.path == path })
         open("Retry")
-        waitUntil { self.requestCount("POST", "/api/workspace/bus-preferences") == 2 }
-        let saved = try XCTUnwrap(fixture.requests.last { $0.method == "POST" && $0.path == "/api/workspace/bus-preferences" })
+        waitUntil { self.requestCount("POST", path) == 2 }
+        let saved = try XCTUnwrap(fixture.requests.last { $0.method == "POST" && $0.path == path })
+        XCTAssertEqual(saved.jsonBody as NSDictionary, failed.jsonBody as NSDictionary)
         XCTAssertEqual(saved.jsonBody["preferredOriginCampusId"] as? Int, 1)
         XCTAssertEqual(saved.jsonBody["preferredDestinationCampusId"] as? Int, 2)
         XCTAssertEqual(saved.jsonBody["showDepartedTrips"] as? Bool, true)
         let button = app.buttons["bus_save_preferences"]
         let finished = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == false"), object: button)
-        XCTAssertEqual(XCTWaiter.wait(for: [finished], timeout: 10), .completed)
+        let cleared = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: errorMessage)
+        XCTAssertEqual(XCTWaiter.wait(for: [finished, cleared], timeout: 10), .completed)
         app.terminate()
         launchDiscover()
         open("discover_bus")
@@ -185,6 +191,7 @@ final class CampusJourneyTests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertEqual(requestCount("POST", path), 2)
     }
 
     @MainActor
@@ -227,10 +234,8 @@ final class CampusJourneyTests: XCTestCase {
         app.launchEnvironment["UI_TEST_SERVER_ACCESS_TOKEN"] = nil
         launchDiscover()
         open("discover_bus")
-        open("bus_origin")
-        open("East Campus")
-        open("bus_destination")
-        open("Gaoxin Campus")
+        selectBusCampus("bus_origin", field: "From", campus: "East Campus")
+        selectBusCampus("bus_destination", field: "To", campus: "Gaoxin Campus")
         assertText("23:00")
         open("bus_reverse")
         waitForRequest("GET", "/api/catalog/bus/next", query: ["originCampusId": "2", "destinationCampusId": "1"])
@@ -294,19 +299,52 @@ final class CampusJourneyTests: XCTestCase {
     }
 
     @MainActor
+    private func selectBusCampus(
+        _ id: String, field: String, campus: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let picker = app.buttons.matching(identifier: id).firstMatch
+        guard app.openJourneyButton(picker, named: id, file: file, line: line) else { return }
+
+        // The selected value can contain the same campus name as the menu option.
+        let options = app.buttons.matching(NSPredicate(format: "label == %@", campus))
+        let option = options.firstMatch
+        guard option.waitForExistence(timeout: 10), options.count == 1 else {
+            XCTFail("Expected one campus option: \(campus)", file: file, line: line)
+            return
+        }
+        let ready = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: option)
+        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed else {
+            XCTFail("Unavailable campus option: \(campus)", file: file, line: line)
+            return
+        }
+        option.tap()
+
+        let selected = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "\(field), \(campus)"), object: picker)
+        let dismissed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: option)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected, dismissed], timeout: 10), .completed,
+                       "Picker did not settle on \(campus)", file: file, line: line)
+    }
+
+    @MainActor
     private func open(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons.matching(identifier: id).firstMatch
         app.openJourneyButton(button, named: id, file: file, line: line)
     }
 
     @MainActor
-    private func assertText(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+    @discardableResult
+    private func assertText(_ text: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let element = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         for _ in 0..<6 {
             if element.exists && element.isHittable { break }
             app.swipeUp()
         }
         XCTAssertTrue(element.waitForExistence(timeout: 10), "Missing text: \(text)", file: file, line: line)
+        return element
     }
 
     @MainActor
