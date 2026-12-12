@@ -39,8 +39,8 @@ final class YoungWorkspaceModelTests: XCTestCase {
         let writes = MockURLProtocol.capturedRequests.filter { $0.httpMethod == "PUT" }
         XCTAssertEqual(writes.count, 2)
         XCTAssertEqual(writes.map { $0.url?.path }, Array(repeating: "/api/workspace/young-event-subscriptions/event", count: 2))
-        let firstBody = try body(writes[0])
-        let retryBody = try body(writes[1])
+        let firstBody = try RequestBody.json(writes[0])
+        let retryBody = try RequestBody.json(writes[1])
         XCTAssertEqual(firstBody as NSDictionary, retryBody as NSDictionary)
         XCTAssertEqual(retryBody["subscribed"] as? Bool, false)
     }
@@ -191,22 +191,6 @@ final class YoungWorkspaceModelTests: XCTestCase {
 
     private func page(_ data: [[String: Any]], page: Int = 1, totalPages: Int = 1) -> [String: Any] {
         ["data": data, "pagination": ["page": page, "pageSize": 100, "total": data.count * totalPages, "totalPages": totalPages]]
-    }
-
-    private func body(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                data.append(contentsOf: buffer.prefix(count))
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
     private func response(_ request: URLRequest, _ object: [String: Any], status: Int = 200) throws -> (HTTPURLResponse, Data) {

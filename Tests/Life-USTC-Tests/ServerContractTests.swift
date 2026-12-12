@@ -117,7 +117,7 @@ final class ServerContractTests: XCTestCase {
         let request = try XCTUnwrap(MockURLProtocol.capturedRequests.first)
         XCTAssertEqual(request.url?.path, "/api/workspace/subscriptions/import-codes")
         XCTAssertEqual(request.httpMethod, "POST")
-        let body = try requestBody(request)
+        let body = try RequestBody.json(request)
         XCTAssertEqual(body["codes"] as? [String], ["MATH001.01", "UNKNOWN"])
         XCTAssertEqual(body["semesterId"] as? Int, 1)
         XCTAssertNil(body["sectionIds"])
@@ -133,7 +133,7 @@ final class ServerContractTests: XCTestCase {
         let request = try XCTUnwrap(MockURLProtocol.capturedRequests.first)
         XCTAssertEqual(request.url?.path, "/api/workspace/homeworks/homework-1/completion")
         XCTAssertEqual(request.httpMethod, "PUT")
-        XCTAssertEqual(try requestBody(request)["completed"] as? Bool, true)
+        XCTAssertEqual(try RequestBody.json(request)["completed"] as? Bool, true)
         XCTAssertTrue(response.completed)
     }
 
@@ -189,22 +189,5 @@ final class ServerContractTests: XCTestCase {
             "workspace.todo:read", "workspace.todo:write", "workspace.calendar:read",
         ]).isSubset(of: scopes))
         XCTAssertFalse(scopes.contains { $0.hasPrefix("admin.") })
-    }
-
-    private func requestBody(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                XCTAssertGreaterThanOrEqual(count, 0)
-                if count <= 0 { break }
-                data.append(contentsOf: buffer.prefix(count))
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }

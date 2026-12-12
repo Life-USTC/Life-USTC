@@ -40,7 +40,7 @@ final class SubscriptionImportTests: XCTestCase {
             XCTAssertEqual(request.url?.path, "/api/workspace/subscriptions/query")
             XCTAssertEqual(request.url?.query, "locale=en-us")
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer subscription-owner")
-            let body = try self.body(request)
+            let body = try RequestBody.json(request)
             XCTAssertEqual(body["codes"] as? [String], ["math101", "UNKNOWN.01"])
             XCTAssertEqual(body["semesterId"] as? Int, 2)
             XCTAssertNil(body["sectionIds"])
@@ -132,7 +132,7 @@ final class SubscriptionImportTests: XCTestCase {
         MockURLProtocol.requestHandler = { request in
             XCTAssertEqual(request.httpMethod, "POST")
             XCTAssertEqual(request.url?.path, "/api/workspace/subscriptions/batch")
-            let body = try self.body(request)
+            let body = try RequestBody.json(request)
             XCTAssertEqual(body["action"] as? String, "add")
             XCTAssertEqual(body["sectionIds"] as? [Int], [7])
             XCTAssertEqual(Set(body.keys), ["action", "sectionIds"])
@@ -308,22 +308,6 @@ final class SubscriptionImportTests: XCTestCase {
     private func response(_ request: URLRequest, _ body: [String: Any]) throws -> (HTTPURLResponse, Data) {
         (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
          try JSONSerialization.data(withJSONObject: body))
-    }
-
-    private func body(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                data.append(buffer, count: count)
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }
 

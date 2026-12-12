@@ -66,7 +66,7 @@ final class ServerCampusTests: XCTestCase {
         XCTAssertEqual(request.url?.path, "/api/workspace/link-pins/batch")
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
-        let items = try body(request)["items"] as? [[String: String]]
+        let items = try RequestBody.json(request)["items"] as? [[String: String]]
         XCTAssertEqual(items, [["slug": "new", "action": "pin"]])
         XCTAssertEqual(result.pinnedSlugs, ["b", "c", "d", "new"])
     }
@@ -168,7 +168,7 @@ final class ServerCampusTests: XCTestCase {
         MockURLProtocol.requestHandler = { request in
             if request.url?.path == "/api/catalog/bus" { return try self.response(request, self.timetable()) }
             if request.httpMethod == "POST" {
-                XCTAssertEqual(try self.body(request)["showDepartedTrips"] as? Bool, false)
+                XCTAssertEqual(try RequestBody.json(request)["showDepartedTrips"] as? Bool, false)
                 return try self.response(request, ["preference": self.preference(origin: 2, showDeparted: false)])
             }
             return try self.response(request, ["preference": self.preference(origin: 2, showDeparted: true)])
@@ -377,23 +377,6 @@ final class ServerCampusTests: XCTestCase {
     }
     private func queryItems(_ request: URLRequest) -> [String: String] {
         Dictionary(uniqueKeysWithValues: (URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-    }
-    private func body(_ request: URLRequest) throws -> [String: Any] {
-        let data: Data
-        if let body = request.httpBody { data = body }
-        else if let stream = request.httpBodyStream {
-            stream.open()
-            defer { stream.close() }
-            var bytes = Data()
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                bytes.append(buffer, count: count)
-            }
-            data = bytes
-        } else { data = Data() }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
     private func response(_ request: URLRequest, _ object: [String: Any], status: Int = 200) throws -> (HTTPURLResponse, Data) {
         (HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!,
