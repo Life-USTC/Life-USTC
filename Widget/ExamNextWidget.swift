@@ -48,7 +48,7 @@ struct ExamNextWidgetEntryView: View {
     @Query(sort: \Exam.startDate, order: .forward) var _exams: [Exam]
 
     var exam: Exam? {
-        _exams.filter { !$0.isFinished }.first
+        _exams.first { !$0.isFinished }
     }
 
     var body: some View {

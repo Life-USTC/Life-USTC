@@ -577,6 +577,12 @@
 "Sign in to view exams for your subscriptions." = "登录以查看订阅教学班的考试。";
 "No Exams" = "暂无考试";
 "No exams are published for these subscriptions." = "订阅教学班尚未公布考试。";
+"%@ – %@ (next day)" = "%@ – 次日 %@";
+"Starts %@" = "%@ 开始";
+"Started" = "已开始";
+"In progress" = "进行中";
+"Exam room" = "考场";
+"Teaching section" = "教学班";
 "Upcoming exams" = "待进行考试";
 "Past exams" = "历史考试";
 "Exam batch" = "考试批次";

@@ -120,15 +120,39 @@ final class WorkspaceExamsModelTests: XCTestCase {
         let lateToday = try XCTUnwrap(ISO8601DateFormatter().date(from: "2035-09-15T23:59:59+08:00"))
         XCTAssertFalse(unknown.isPast(at: lateToday))
         XCTAssertFalse(dayOnly.isPast(at: lateToday))
-        XCTAssertTrue(dayOnly.isPast(at: lateToday.addingTimeInterval(1)))
+        XCTAssertFalse(dayOnly.isPast(at: lateToday.addingTimeInterval(0.998)))
+        XCTAssertTrue(dayOnly.isPast(at: lateToday.addingTimeInterval(0.999)))
         XCTAssertFalse(timed.isPast(at: beforeEnd))
         XCTAssertTrue(timed.isPast(at: atEnd))
     }
 
+    @MainActor
+    func testOvernightAndIncompleteExamsMoveGroupsAtTheirExactShanghaiBoundaries() async throws {
+        let model = ServerWorkspaceExamsModel(client: client)
+        MockURLProtocol.stubJSON(page([
+            exam(801, semesterID: 7, startDate: "2026-09-01", examDate: "2027-01-08", startTime: 1400, endTime: 1600),
+            exam(802, semesterID: 7, startDate: "2026-09-01", examDate: "2027-01-08", startTime: 2300, endTime: 100),
+            exam(803, semesterID: 7, startDate: "2026-09-01", examDate: "2027-01-08", startTime: 1400),
+            exam(804, semesterID: 7, startDate: "2026-09-01", startTime: 1400, endTime: 1600)
+        ]))
+        await model.load()
+        let midnight = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-01-09T00:00:00+08:00"))
+        let ordinaryEnd = midnight.addingTimeInterval(-8 * 3600)
+        XCTAssertEqual(model.groups(at: ordinaryEnd.addingTimeInterval(-1)).upcoming.map(\.id), [801, 802, 803])
+        XCTAssertEqual(model.groups(at: ordinaryEnd).past.map(\.id), [801])
+        XCTAssertEqual(model.groups(at: midnight.addingTimeInterval(-0.001)).upcoming.map(\.id), [802])
+        XCTAssertEqual(model.groups(at: midnight.addingTimeInterval(1800)).upcoming.map(\.id), [802])
+        let ended = model.groups(at: midnight.addingTimeInterval(3600))
+        XCTAssertEqual(ended.past.map(\.id), [801, 802, 803])
+        XCTAssertEqual(ended.undated.map(\.id), [804])
+        XCTAssertTrue(ended.upcoming.isEmpty)
+    }
+
     private func exam(_ id: Int, semesterID: Int, startDate: String,
-                      examDate: String? = nil, endTime: Int? = nil) -> [String: Any] {
+                      examDate: String? = nil, startTime: Int? = nil, endTime: Int? = nil) -> [String: Any] {
         ["id": id, "jwId": id + 1000, "sectionId": 7,
          "examDate": examDate.map { "\($0)T00:00:00+08:00" } as Any? ?? NSNull(),
+         "startTime": startTime as Any? ?? NSNull(),
          "endTime": endTime as Any? ?? NSNull(),
          "examRooms": [],
          "section": ["id": 7, "jwId": 42, "code": "MATH101.01", "courseId": 3,

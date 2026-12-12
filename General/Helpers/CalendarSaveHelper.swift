@@ -22,7 +22,9 @@ enum CalendarSaveHelper {
             events = try context.fetch(FetchDescriptor<Lecture>()).map { EKEvent($0, in: store) }
         case .exams:
             title = "Exams".localized
-            events = try context.fetch(FetchDescriptor<Exam>()).map { CalendarEventFactory.fromExam($0, in: store) }
+            events = try context.fetch(FetchDescriptor<Exam>()).map {
+                try CalendarEventFactory.fromExam($0, in: store)
+            }
         }
         try await export.replace(itemCount: events.count, authorize: {
             switch EKEventStore.authorizationStatus(for: .event) {
@@ -66,6 +68,9 @@ enum CalendarSaveHelper {
 
         for event in events {
             event.calendar = calendar
+            if event.isAllDay, calendar.supportedEventAvailabilities.contains(.free) {
+                event.availability = .free
+            }
             try store.save(event, span: .thisEvent, commit: false)
         }
         for event in oldEvents {

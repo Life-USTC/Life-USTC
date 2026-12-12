@@ -28,23 +28,17 @@ extension USTCSchool {
     static func updateExamFromUSTC() async throws {
         func parseDate(from: String) -> (startTime: Date, endTime: Date)? {
             let dateFormatter = DateFormatter()
+            dateFormatter.calendar = ProductCalendar.calendar
+            dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+            dateFormatter.timeZone = ProductCalendar.timeZone
             dateFormatter.dateFormat = "yyyy-MM-dd"
 
-            guard let baseDate = dateFormatter.date(from: String(from.prefix(10))) else { return nil }
-
-            let times = String(from.suffix(11)).matches(of: try! Regex("[0-9]+"))
-                .map { Double($0.0)! }
-
-            if times.count != 4 { return nil }
-
-            let startTime = baseDate.addingTimeInterval(
-                times[0] * 60 * 60 + times[1] * 60
-            )
-            let endTime = baseDate.addingTimeInterval(
-                times[2] * 60 * 60 + times[3] * 60
-            )
-
-            return (startTime, endTime)
+            guard let day = dateFormatter.date(from: String(from.prefix(10))) else { return nil }
+            let parts = from.suffix(11).split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+            guard parts.count == 4 else { return nil }
+            let clock = ExamClock(start: parts[0] * 100 + parts[1], end: parts[2] * 100 + parts[3])
+            guard let start = clock.startDate(on: day), let end = clock.endDate(on: day) else { return nil }
+            return (start, end)
         }
 
         @LoginClient(.ustcAAS) var ustcAASClient: USTCAASClient
@@ -70,6 +64,8 @@ extension USTCSchool {
                 update: { exam in
                     exam.startDate = parsed.startTime
                     exam.endDate = parsed.endTime
+                    exam.hasStartTime = true
+                    exam.hasEndTime = true
                     exam.classRoomName = examData.roomName
                     exam.classRoomBuildingName = examData.buildingName
                     exam.classRoomDistrict = examData.district

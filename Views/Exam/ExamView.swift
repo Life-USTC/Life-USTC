@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ExamView: View {
-    var exam: Exam
+    let exam: Exam
 
     var examColor: Color {
         exam.daysLeft <= 7 ? .red.opacity(0.8) : exam.color.opacity(0.8)
@@ -14,30 +14,28 @@ struct ExamView: View {
                     .font(.headline)
                     .fontWeight(.bold)
                     .lineLimit(1)
-                Text("\(exam.startDate, format: .dateTime.day().month()) @ **\(exam.classRoomName)**")
-                    .lineLimit(1)
-                    .font(.footnote)
-                    .foregroundColor(.gray.opacity(0.8))
+                HStack(spacing: 4) {
+                    Text(exam.startDate, format: .dateTime.day().month())
+                    if !exam.classRoomName.isEmpty {
+                        Text("·")
+                        Text(exam.classRoomName).bold()
+                    }
+                }
+                .lineLimit(1)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
 
             Spacer()
 
             VStack(alignment: .trailing) {
-                Group {
-                    if exam.isFinished {
-                        Text("Finished")
-                            .foregroundColor(.gray)
-                    } else {
-                        Text(exam.startDate, style: .relative)
-                            .foregroundColor(examColor)
-                    }
-                }
-                .font(.subheadline)
-                .fontWeight(.heavy)
+                ExamStatusLabel(exam: exam)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(exam.isFinished ? Color.secondary : examColor)
 
-                Text(exam.startDate ... exam.endDate)
-                    .font(.caption)
-                    .foregroundColor(.gray.opacity(0.8))
+                Text(exam.clock.displayText)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.leading, 15)
@@ -52,8 +50,28 @@ struct ExamView: View {
                     .fill(examColor.opacity(0.05))
             }
         }
+        .environment(\.calendar, ProductCalendar.calendar)
+        .environment(\.timeZone, ProductCalendar.timeZone)
         .if(exam.isFinished) {
             $0.grayscale(1.0)
+        }
+    }
+}
+
+struct ExamStatusLabel: View {
+    let exam: Exam
+
+    var body: some View {
+        if exam.isFinished {
+            Text("Finished")
+        } else if let start = exam.publishedStart {
+            if start > .now {
+                Text(start, style: .relative)
+            } else if exam.hasEndTime {
+                Text("In progress")
+            } else {
+                Text("Started")
+            }
         }
     }
 }

@@ -1,9 +1,9 @@
 import SwiftUI
 
 struct ExamDayWidget: View {
-    let exam: Exam!
+    let exam: Exam?
 
-    var mainView: some View {
+    private func mainView(_ exam: Exam) -> some View {
         VStack(alignment: .leading) {
             HStack {
                 ExamTitleView()
@@ -22,15 +22,14 @@ struct ExamDayWidget: View {
 
             Spacer()
 
-            Text(exam.startDate, style: .relative)
+            ExamStatusLabel(exam: exam)
                 .foregroundColor(exam.daysLeft <= 7 ? .red.opacity(0.8) : .blue.opacity(0.8))
                 .font(.title3)
                 .fontWeight(.semibold)
 
-            HStack {
-                Text(exam.startDate, format: .dateTime.hour().minute())
-                Spacer()
+            VStack(alignment: .leading, spacing: 2) {
                 Text(exam.startDate, format: .dateTime.day().month())
+                Text(exam.clock.displayText).monospacedDigit()
             }
             .font(.subheadline)
             .fontWeight(.regular)
@@ -43,8 +42,8 @@ struct ExamDayWidget: View {
 
     var body: some View {
         Group {
-            if exam != nil {
-                mainView
+            if let exam {
+                mainView(exam)
             } else {
                 ContentUnavailableView(
                     "No More Exam!",
@@ -52,6 +51,7 @@ struct ExamDayWidget: View {
                 )
             }
         }
-        .dynamicTypeSize(.medium)
+        .environment(\.calendar, ProductCalendar.calendar)
+        .environment(\.timeZone, ProductCalendar.timeZone)
     }
 }
