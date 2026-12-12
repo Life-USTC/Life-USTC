@@ -1,3 +1,4 @@
+import EventKit
 import SwiftData
 import XCTest
 @testable import Life_USTC
@@ -222,6 +223,59 @@ final class ServerDataProviderTests: XCTestCase {
         XCTAssertEqual(MockURLProtocol.capturedRequests.map { $0.url!.path }, [
             "/api/workspace/subscriptions/current", "/api/catalog/sections/42",
         ])
+    }
+
+    @MainActor
+    func testCachedExamClocksSurviveStorageAndCalendarExport() async throws {
+        let reader = try makeContext()
+        var detail = section(42, date: "2026-10-23", weekIndex: nil)
+        detail["exams"] = [
+            ["id": 801, "examDate": "2027-01-08", "startTime": 2300, "endTime": 100],
+            ["id": 802, "examDate": "2027-01-09", "startTime": 1400],
+            ["id": 803, "examDate": "2027-01-10"],
+            ["id": 804, "examDate": "2027-01-11", "endTime": 900],
+            ["id": 805, "startTime": 900, "endTime": 1100]
+        ] as [[String: Any]]
+        stubSections([42: detail])
+        try await ServerDataProvider.updateExams(client: makeClient(), context: ModelContext(reader.container))
+        let exams = try reader.fetch(FetchDescriptor<Exam>(sortBy: [SortDescriptor(\.startDate)]))
+        XCTAssertEqual(exams.count, 4, "An undated exam must stay out of the dated widget cache")
+        guard exams.count == 4 else { return }
+
+        let midnight = date("2027-01-09T00:00:00+08:00")
+        let store = EKEventStore()
+        let overnight = exams[0]
+        XCTAssertEqual(overnight.publishedStart, midnight.addingTimeInterval(-3600))
+        XCTAssertEqual(overnight.publishedEnd, midnight.addingTimeInterval(3600))
+        XCTAssertFalse(overnight.isFinished(at: midnight.addingTimeInterval(1800)))
+        XCTAssertTrue(overnight.isFinished(at: midnight.addingTimeInterval(3600)))
+        let timedEvent = EKEvent(eventStore: store)
+        CalendarEventFactory.applySchedule(of: overnight, to: timedEvent)
+        XCTAssertFalse(timedEvent.isAllDay)
+        XCTAssertEqual(timedEvent.startDate, overnight.publishedStart)
+        XCTAssertEqual(timedEvent.endDate, overnight.publishedEnd)
+
+        XCTAssertEqual(exams[1].publishedStart, date("2027-01-09T14:00:00+08:00"))
+        XCTAssertNil(exams[1].publishedEnd)
+        XCTAssertNil(exams[2].publishedStart)
+        XCTAssertNil(exams[2].publishedEnd)
+        XCTAssertNil(exams[3].publishedStart)
+        XCTAssertEqual(exams[3].publishedEnd, date("2027-01-11T09:00:00+08:00"))
+        for exam in exams.dropFirst() {
+            let day = ProductCalendar.dayRange(containing: exam.startDate)
+            let event = EKEvent(eventStore: store)
+            CalendarEventFactory.applySchedule(of: exam, to: event)
+            XCTAssertTrue(event.isAllDay)
+            XCTAssertEqual(event.availability, .free)
+            XCTAssertEqual(event.startDate, day.lowerBound)
+            XCTAssertEqual(event.endDate, day.upperBound)
+            XCTAssertEqual(event.notes, exam.clock.displayText)
+            XCTAssertFalse(exam.clock.displayText.contains("00:00"))
+            if !exam.hasEndTime {
+                XCTAssertFalse(exam.isFinished(at: day.upperBound.addingTimeInterval(-0.002)))
+                XCTAssertTrue(exam.isFinished(at: day.upperBound.addingTimeInterval(-0.001)))
+            }
+        }
     }
 
     @MainActor

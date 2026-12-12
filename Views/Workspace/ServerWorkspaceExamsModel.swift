@@ -1,16 +1,11 @@
 import SwiftUI
 
 extension ServerWorkspaceExam {
+    var clock: ExamClock { ExamClock(start: startTime, end: endTime) }
+
     func isPast(at date: Date) -> Bool {
         guard let examDate else { return false }
-        let examDay = YoungCalendarDate.dayStart(examDate)
-        let today = YoungCalendarDate.dayStart(date)
-        if examDay != today { return examDay < today }
-        guard let endTime,
-              let end = YoungCalendarDate.calendar.date(bySettingHour: endTime / 100,
-                                                        minute: endTime % 100, second: 0, of: examDay)
-        else { return false }
-        return end <= date
+        return clock.completion(on: examDate) <= date
     }
 }
 
@@ -31,6 +26,26 @@ final class ServerWorkspaceExamsModel {
     var exams: [ServerWorkspaceExam] {
         guard ownsSnapshot else { return [] }
         return snapshot.filter { semesterID == nil || $0.section.semesterId == semesterID }
+    }
+
+    struct Groups {
+        var upcoming: [ServerWorkspaceExam] = []
+        var undated: [ServerWorkspaceExam] = []
+        var past: [ServerWorkspaceExam] = []
+    }
+
+    func groups(at date: Date) -> Groups {
+        var groups = Groups()
+        for exam in exams {
+            if exam.examDate == nil {
+                groups.undated.append(exam)
+            } else if exam.isPast(at: date) {
+                groups.past.append(exam)
+            } else {
+                groups.upcoming.append(exam)
+            }
+        }
+        return groups
     }
 
     var semesters: [ServerSemester] {

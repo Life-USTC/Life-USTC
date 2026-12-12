@@ -5,7 +5,6 @@
 //  Created by TiankaiMa on 2023/1/11.
 //
 
-import EventKit
 import SwiftData
 import SwiftUI
 
@@ -15,8 +14,12 @@ final class Exam {
     var courseName: String
 
     var typeName: String
+    // SwiftData sorts on the campus day when there is no start time.
+    // endDate is the completion boundary used by both widgets.
     var startDate: Date
     var endDate: Date
+    var hasStartTime = true
+    var hasEndTime = true
     var classRoomName: String
     var classRoomBuildingName: String
     var classRoomDistrict: String
@@ -32,6 +35,8 @@ final class Exam {
         typeName: String,
         startDate: Date,
         endDate: Date,
+        hasStartTime: Bool = true,
+        hasEndTime: Bool = true,
         classRoomName: String,
         classRoomBuildingName: String,
         classRoomDistrict: String,
@@ -42,6 +47,8 @@ final class Exam {
         self.typeName = typeName
         self.startDate = startDate
         self.endDate = endDate
+        self.hasStartTime = hasStartTime
+        self.hasEndTime = hasEndTime
         self.classRoomName = classRoomName
         self.classRoomBuildingName = classRoomBuildingName
         self.classRoomDistrict = classRoomDistrict
@@ -58,16 +65,20 @@ extension Exam: Comparable {
 extension Exam {
     /// Full location string combining district, building, and room
     var detailLocation: String {
-        "\(classRoomDistrict) \(classRoomBuildingName) \(classRoomName)"
+        [classRoomDistrict, classRoomBuildingName, classRoomName].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
-    /// Returns true if the exam end time has passed
-    var isFinished: Bool { endDate <= Date() }
+    var publishedStart: Date? { hasStartTime ? startDate : nil }
+    var publishedEnd: Date? { hasEndTime ? endDate : nil }
+    var clock: ExamClock { ExamClock(startDate: publishedStart, endDate: publishedEnd) }
 
-    /// Number of days until the exam starts (can be negative if in the past)
+    func isFinished(at now: Date) -> Bool { endDate <= now }
+    var isFinished: Bool { isFinished(at: .now) }
+
     var daysLeft: Int {
-        Calendar.current.dateComponents([.day], from: .now, to: startDate).day
-            ?? 0
+        ProductCalendar.calendar.dateComponents(
+            [.day], from: ProductCalendar.dayStart(.now), to: ProductCalendar.dayStart(startDate)
+        ).day ?? 0
     }
 }
 

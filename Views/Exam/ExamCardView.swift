@@ -31,22 +31,6 @@ struct ExamCardView: View {
         }
     }
 
-    var timeInfoView: some View {
-        Group {
-            if exam.isFinished {
-                Text("Finished")
-                    .fontWeight(.bold)
-                    .foregroundColor(.gray)
-            } else {
-                Text(exam.startDate, style: .relative)
-                    .fontWeight(.bold)
-                    .foregroundColor(
-                        exam.daysLeft <= 7 ? .red : .accentColor
-                    )
-            }
-        }
-    }
-
     var detailView: some View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 3) {
@@ -59,14 +43,16 @@ struct ExamCardView: View {
                     Image(systemName: "calendar.badge.clock")
                     VStack(alignment: .leading) {
                         Text(exam.startDate, style: .date)
-                        Text(exam.startDate ... exam.endDate)
+                        Text(exam.clock.displayText).monospacedDigit()
                     }
                     Spacer()
                 }
             }
             .font(.footnote)
 
-            timeInfoView
+            ExamStatusLabel(exam: exam)
+                .fontWeight(.bold)
+                .foregroundStyle(exam.isFinished ? Color.secondary : (exam.daysLeft <= 7 ? .red : .accentColor))
         }
     }
 
@@ -75,5 +61,7 @@ struct ExamCardView: View {
             basicInfoView
             detailView
         }
+        .environment(\.calendar, ProductCalendar.calendar)
+        .environment(\.timeZone, ProductCalendar.timeZone)
     }
 }

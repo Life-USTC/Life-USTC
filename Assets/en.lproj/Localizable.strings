@@ -177,6 +177,13 @@
 "Sign in to view exams for your subscriptions." = "Sign in to view exams for your subscriptions.";
 "No Exams" = "No Exams";
 "No exams are published for these subscriptions." = "No exams are published for these subscriptions.";
+"%@ – %@ (next day)" = "%@ – %@ (next day)";
+"Starts %@" = "Starts %@";
+"Ends %@" = "Ends %@";
+"Started" = "Started";
+"In progress" = "In progress";
+"Exam room" = "Exam room";
+"Teaching section" = "Teaching section";
 "Upcoming exams" = "Upcoming exams";
 "Past exams" = "Past exams";
 "Exam batch" = "Exam batch";

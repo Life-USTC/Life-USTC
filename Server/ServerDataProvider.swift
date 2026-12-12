@@ -138,19 +138,15 @@ enum ServerDataProvider {
                 // Undated exams cannot be represented as an instant in the
                 // local calendar cache; do not invent a date for them.
                 guard let dateString = entry.examDate, let examDate = parseDate(dateString) else { continue }
-                let start = entry.startTime ?? 0
-                let end = entry.endTime ?? 0
-                guard let startDate = shanghaiCalendar.date(
-                    bySettingHour: start / 100, minute: start % 100, second: 0, of: examDate
-                ), let endDate = shanghaiCalendar.date(
-                    bySettingHour: end / 100, minute: end % 100, second: 0, of: examDate
-                ) else { continue }
-
+                let clock = ExamClock(start: entry.startTime, end: entry.endTime)
+                let start = clock.startDate(on: examDate)
                 context.insert(Exam(
                     lessonCode: section.code,
                     courseName: section.course?.nameCn ?? section.code,
                     typeName: entry.examBatch?.nameCn ?? "",
-                    startDate: startDate, endDate: endDate,
+                    startDate: start ?? ProductCalendar.dayStart(examDate),
+                    endDate: clock.completion(on: examDate),
+                    hasStartTime: start != nil, hasEndTime: clock.end != nil,
                     classRoomName: entry.examRooms?.compactMap(\.room).joined(separator: ", ") ?? "",
                     classRoomBuildingName: "", classRoomDistrict: "",
                     description: entry.examMode ?? ""

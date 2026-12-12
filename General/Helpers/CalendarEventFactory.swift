@@ -28,13 +28,28 @@ enum CalendarEventFactory {
     ) async throws -> EKEvent {
         let event = EKEvent(eventStore: store)
         event.title = exam.courseName + " " + exam.typeName
-        event.notes = exam.detailText
-        event.startDate = exam.startDate
-        event.endDate = exam.endDate
+        applySchedule(of: exam, to: event)
 
         try await applyLocation(exam.detailLocation, to: event)
 
         return event
+    }
+
+    static func applySchedule(of exam: Exam, to event: EKEvent) {
+        event.timeZone = ProductCalendar.timeZone
+        if let start = exam.publishedStart, let end = exam.publishedEnd {
+            event.startDate = start
+            event.endDate = end
+            event.notes = exam.detailText
+        } else {
+            // Keep the date without blocking a made-up time interval.
+            let day = ProductCalendar.dayRange(containing: exam.startDate)
+            event.isAllDay = true
+            event.startDate = day.lowerBound
+            event.endDate = day.upperBound
+            event.availability = .free
+            event.notes = [exam.clock.displayText, exam.detailText].filter { !$0.isEmpty }.joined(separator: "\n")
+        }
     }
 
     static func fromLectures(

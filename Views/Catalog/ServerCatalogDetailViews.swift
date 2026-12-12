@@ -265,9 +265,8 @@ struct ServerSectionDetailView: View {
                         ForEach(exams) { exam in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(exam.examDate ?? String(localized: "Date unavailable"))
-                                if let start = exam.startTime, let end = exam.endTime {
-                                    Text("\(ServerCatalogDisplay.time(start)) – \(ServerCatalogDisplay.time(end))")
-                                }
+                                Text(ExamClock(start: exam.startTime, end: exam.endTime).displayText)
+                                    .monospacedDigit()
                                 let rooms = exam.examRooms?.compactMap(\.room).joined(separator: ", ") ?? ""
                                 if !rooms.isEmpty { Label(rooms, systemImage: "mappin.and.ellipse").font(.caption) }
                             }
