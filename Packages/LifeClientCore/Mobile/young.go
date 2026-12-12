@@ -24,7 +24,12 @@ type YoungEventQuery struct {
 	TimeBasis      string
 }
 
-func NewYoungEventQuery() *YoungEventQuery {
+// Keep the Go and C factory signatures while letting gobind generate its
+// nonnull default -init. It treats a direct *YoungEventQuery return here as
+// a nullable override of NSObject.init. Both paths construct the zero value.
+type youngEventQueryRef = *YoungEventQuery
+
+func NewYoungEventQuery() youngEventQueryRef {
 	return &YoungEventQuery{}
 }
 

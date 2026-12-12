@@ -60,7 +60,7 @@ public struct YoungEventQuery: Equatable, Sendable {
     }
 
     private func binding() -> LifeCoreMobileYoungEventQuery {
-        let value = LifeCoreMobileNewYoungEventQuery()!
+        let value = LifeCoreMobileYoungEventQuery()
         value.search = search
         value.category = category
         value.module = module

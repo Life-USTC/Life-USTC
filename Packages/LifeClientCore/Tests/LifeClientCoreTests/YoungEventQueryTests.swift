@@ -1,4 +1,5 @@
 import Foundation
+import LifeCore
 import XCTest
 @testable import LifeClientCore
 
@@ -52,6 +53,15 @@ final class YoungEventQueryTests: XCTestCase {
         XCTAssertFalse(values.requests.isEmpty)
         XCTAssertFalse(values.unknownDates.isEmpty)
         return values
+    }
+
+    func testNativeInitializerAndExportedFactoryCreateIndependentEmptyQueries() throws {
+        let initialized: LifeCoreMobileYoungEventQuery = LifeCoreMobileYoungEventQuery()
+        let exported = try XCTUnwrap(LifeCoreMobileNewYoungEventQuery())
+        XCTAssertEqual(initialized.search, "")
+        XCTAssertEqual(exported.search, "")
+        initialized.search = "events"
+        XCTAssertEqual(exported.search, "")
     }
 
     func testSharedYoungQueryParametersThroughCompiledGoBinding() throws {
