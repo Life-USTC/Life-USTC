@@ -50,13 +50,7 @@ struct ExamDetailView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    Task {
-                        try? await CalendarSaveHelper.saveExams()
-                    }
-                } label: {
-                    Label("Save to Calendar", systemImage: "calendar.badge.plus")
-                }
+                CalendarExportButton(export: .exams)
 
                 Button {
                     Task {

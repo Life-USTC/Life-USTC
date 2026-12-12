@@ -601,3 +601,12 @@
 "My Uploads" = "My Uploads";
 
 "Activity workspace" = "Activity workspace";
+
+// Calendar export
+"Saving to Calendar" = "Saving to Calendar";
+"Calendar updated." = "Calendar updated.";
+"There are no events to save." = "There are no events to save.";
+"Allow full calendar access for Life@USTC in Settings, then try again." = "Allow full calendar access for Life@USTC in Settings, then try again.";
+"Choose a writable calendar account in Settings, then try again." = "Choose a writable calendar account in Settings, then try again.";
+"A calendar export is already in progress." = "A calendar export is already in progress.";
+"Could not update the calendar. Please try again." = "Could not update the calendar. Please try again.";

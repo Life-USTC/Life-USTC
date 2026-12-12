@@ -971,3 +971,12 @@
 "My Uploads" = "我的上传";
 
 "Activity workspace" = "活动工作台";
+
+// Calendar export
+"Saving to Calendar" = "正在保存到日历";
+"Calendar updated." = "日历已更新。";
+"There are no events to save." = "暂时没有可保存的日程。";
+"Allow full calendar access for Life@USTC in Settings, then try again." = "请在“设置”中允许 Life@USTC 完全访问日历，然后重试。";
+"Choose a writable calendar account in Settings, then try again." = "请在“设置”中选择可写入的日历账户，然后重试。";
+"A calendar export is already in progress." = "日程正在导出，请稍候。";
+"Could not update the calendar. Please try again." = "无法更新日历，请重试。";

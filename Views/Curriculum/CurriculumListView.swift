@@ -80,13 +80,7 @@ struct CurriculumListView: View {
             }
 
             ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    Task {
-                        try await CalendarSaveHelper.saveCurriculum()
-                    }
-                } label: {
-                    Label("Save to Calendar", systemImage: "calendar.badge.plus")
-                }
+                CalendarExportButton(export: .curriculum)
 
                 Button {
                     Task {
