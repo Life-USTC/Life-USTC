@@ -295,11 +295,8 @@ schemes:
     run:
       config: Debug
       executable: Life-USTC
-      targets:
-        - Life-USTC
     test:
       config: Debug
-      executable: Life-USTC
       coverageTargets:
         - Life-USTC-UITests
       targets:

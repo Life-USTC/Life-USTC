@@ -223,17 +223,8 @@ final class WorkspaceJourneyTests: XCTestCase {
     @MainActor
     func testSubscribedExamsRetainUnknownDatesAndLinkUsingSectionJWID() throws {
         app.launch()
-        let examsPath = "/api/workspace/exams"
-        let examsPage = app.navigationBars["Exams"]
         open("home_exams")
-        if !examsPage.waitForExistence(timeout: 3) {
-            let examsLink = app.buttons["home_exams"]
-            if examsLink.exists && examsLink.isEnabled && examsLink.isHittable
-                && !examsPage.exists && requestCount("GET", examsPath) == 0 {
-                examsLink.tap()
-            }
-        }
-        waitForRequest("GET", examsPath, query: ["includeDateUnknown": "true"])
+        waitForRequest("GET", "/api/workspace/exams", query: ["includeDateUnknown": "true"])
         XCTAssertTrue(app.buttons["workspace.exam.\(WorkspaceLearningHTTPState.datedExamID)"].waitForExistence(timeout: 10))
         capture("Exams")
         open("workspace.exam.\(WorkspaceLearningHTTPState.undatedExamID)")

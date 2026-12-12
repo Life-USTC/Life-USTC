@@ -7,7 +7,7 @@ tool (
 	golang.org/x/mobile/cmd/gomobile
 )
 
-require github.com/Life-USTC/client-core v0.12.1-0.20261208165324-191776878c96
+require github.com/Life-USTC/client-core v0.12.1-0.20261212220125-6be4ab551b0f
 
 require (
 	github.com/PuerkitoBio/goquery v1.14.0 // indirect

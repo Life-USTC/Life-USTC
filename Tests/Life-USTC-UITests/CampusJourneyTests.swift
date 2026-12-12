@@ -206,15 +206,9 @@ final class CampusJourneyTests: XCTestCase {
             predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: gaoxin)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Gaoxin Campus should be actionable")
         gaoxin.tap()
-        let selected = NSPredicate(format: "selected == true")
-        let firstSelection = XCTNSPredicateExpectation(predicate: selected, object: gaoxin)
-        if XCTWaiter.wait(for: [firstSelection], timeout: 3) != .completed {
-            if gaoxin.exists && gaoxin.isEnabled && gaoxin.isHittable && !gaoxin.isSelected {
-                gaoxin.tap()
-            }
-            let confirmed = XCTNSPredicateExpectation(predicate: selected, object: gaoxin)
-            XCTAssertEqual(XCTWaiter.wait(for: [confirmed], timeout: 7), .completed, "Gaoxin Campus should be selected")
-        }
+        let selected = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "selected == true"), object: gaoxin)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "Gaoxin Campus should be selected")
         waitForRequest("GET", "/api/catalog/weather", query: ["locationKey": "ustc-gaoxin"])
         assertText("Hourly Forecast")
         assertText("Daily Forecast")
