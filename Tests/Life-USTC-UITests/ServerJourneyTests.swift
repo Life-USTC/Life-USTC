@@ -256,8 +256,10 @@ final class ServerJourneyTests: XCTestCase {
             app.swipeDown()
         }
         XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing control: \(identifier)", file: file, line: line)
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: button)
-        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 10), .completed,
+        let enabledButton = app.buttons.matching(identifier: identifier)
+            .matching(NSPredicate(format: "enabled == true")).firstMatch
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: enabledButton)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed,
                        "Control did not become available: \(identifier)", file: file, line: line)
         button.tap()
     }

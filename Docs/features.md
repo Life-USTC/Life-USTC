@@ -140,6 +140,10 @@ windows do not establish availability. Private lists clear when the account chan
 Public Young week/month views use Sunday-first start-day grouping; the day view
 also retains continuing events. Source signup-list membership is distinct from
 registration status, and official signup remains the primary action.
+Activity details prioritize the school organizing unit and show sponsors and
+delivery organizations separately. Each organization opens its own activity
+page. Series and individual sessions link to each other using public activity
+IDs. Existing organizer follows remain attached to their original records.
 
 Bus maps show timetable estimates and refresh each minute; they do not report
 GPS positions. Valid recent local routes are restored, while authenticated bus

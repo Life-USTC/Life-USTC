@@ -73,7 +73,7 @@ final class ServerClientTests: XCTestCase {
         let components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
         XCTAssertEqual(
             components.percentEncodedPath,
-            "/api/catalog/young-events/event%2F%E4%B8%AD%E6%96%87"
+            "/api/catalog/young-events/by-id/event%2F%E4%B8%AD%E6%96%87"
         )
         XCTAssertEqual(request.httpMethod, "GET")
     }
@@ -270,17 +270,95 @@ final class ServerClientTests: XCTestCase {
             "sourceMissing": false,
             "lastSeenAt": "2026-09-15T00:00:00+08:00",
             "createdAt": NSNull(),
-            "rawJson": [:],
         ])
 
-        let event: ServerYoungEvent = try await client.request(.getYoungEvent(youngId: "young-42"))
+        let event = try await client.fetchYoungEvent(youngId: "young-42")
         XCTAssertEqual(event.onlineMeetingInfo, "800-414-186")
         XCTAssertEqual(event.allowedAttachmentTypes, ["pdf"])
         XCTAssertEqual(event.requiresSignupInfo, true)
         XCTAssertEqual(event.youngId, "young-42")
         XCTAssertEqual(event.organizerId, "org-1")
+        XCTAssertNil(event.organizingUnit)
+        XCTAssertNil(event.seriesSessions)
+        XCTAssertEqual(event.primaryOrganizerName, "Volunteer Center")
         XCTAssertEqual(event.hours, 2.5)
         XCTAssertTrue(event.isActive)
+    }
+
+    func testFetchYoungEventFallsBackForOlderServer() async throws {
+        let structuredPath = "/api/catalog/young-events/by-id/young-42"
+        let legacyPath = "/api/catalog/young-events/young-42"
+        var paths: [String] = []
+        MockURLProtocol.requestHandler = { request in
+            let url = try XCTUnwrap(request.url)
+            paths.append(url.path)
+            let legacy = url.path == legacyPath
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: url, statusCode: legacy ? 200 : 404, httpVersion: nil, headerFields: nil)
+            )
+            let body: [String: Any] = legacy ? [
+                "youngId": "young-42", "name": "Campus Volunteer Day", "isActive": true,
+                "upstreamOrganizerIds": [], "upstreamSponsorIds": [], "tagIds": [],
+                "signupDepartmentIds": [], "allowedAttachmentTypes": [],
+                "location": "East Campus", "rawJson": [:],
+            ] : ["error": "Not found"]
+            return (response, try JSONSerialization.data(withJSONObject: body))
+        }
+
+        let event = try await client.fetchYoungEvent(youngId: "young-42")
+        XCTAssertEqual(event.location, "East Campus")
+        XCTAssertEqual(paths, [structuredPath, legacyPath])
+    }
+
+    func testDecodeGuitarSeriesOrganizationRolesAndSessions() async throws {
+        let seriesID = "63ab7ffc32913e3cbfedeaeb2b34c10a"
+        let chapterID = "2abed35ac3624b5181ff363f1dcfa55d"
+        let chapterName = "学生吉他协会高新园区分社"
+        let childIDs = [
+            "ae8f22a08186a65fca237f044f4162d4",
+            "fa69539ec3c42a2de99c827b36e0312f",
+            "71a89aa2ed23d50edc35d0ca565d963e",
+        ]
+        let required: [String: Any] = [
+            "upstreamOrganizerIds": [], "upstreamSponsorIds": [], "tagIds": [],
+            "signupDepartmentIds": [], "allowedAttachmentTypes": [], "isActive": false,
+        ]
+        let seriesName = "吉协高新分社 2026 春周常排练"
+        let role: [String: Any] = ["sourceId": "211134", "name": "中国科学技术大学"]
+        MockURLProtocol.stubJSON(required.merging([
+            "youngId": seriesID,
+            "name": seriesName,
+            "organizer": "中国科学技术大学",
+            "organizingUnit": ["sourceId": chapterID, "name": chapterName],
+            "sponsors": [role],
+            "organizers": [role, ["sourceId": "2100021", "name": NSNull()]],
+            "seriesSessions": zip(childIDs, ["周常排练 3.16-3.22", "周常排练 3.30-4.5", "周常排练 4.6-4.13"]).map {
+                ["youngId": $0.0, "name": $0.1]
+            },
+        ]) { _, new in new })
+
+        let series = try await client.fetchYoungEvent(youngId: seriesID)
+        XCTAssertEqual(series.primaryOrganizerName, chapterName)
+        XCTAssertEqual(series.organizingUnit?.sourceId, chapterID)
+        XCTAssertEqual(series.organizingUnit?.organizerId, "school:\(chapterID)")
+        XCTAssertEqual(
+            ServerYoungOrganizationReference(sourceId: "opaque/id,学院", name: nil).organizerId,
+            "school:opaque%2Fid%2C%E5%AD%A6%E9%99%A2"
+        )
+        XCTAssertEqual(series.sponsors?.first?.sourceId, "211134")
+        XCTAssertEqual(series.organizers?.count, 2)
+        XCTAssertNil(series.organizers?.last?.name)
+        XCTAssertEqual(series.seriesSessions?.map(\.youngId), childIDs)
+
+        MockURLProtocol.stubJSON(required.merging([
+            "youngId": childIDs[0],
+            "name": "周常排练 3.16-3.22",
+            "seriesParent": ["youngId": seriesID, "name": seriesName],
+            "seriesSessions": [],
+        ]) { _, new in new })
+        let session = try await client.fetchYoungEvent(youngId: childIDs[0])
+        XCTAssertEqual(session.seriesParent?.youngId, seriesID)
+        XCTAssertEqual(session.seriesSessions, [])
     }
 
     func testFetchYoungEventsFollowsAllPages() async throws {

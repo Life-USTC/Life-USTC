@@ -62,6 +62,7 @@ final class ServerJourneyHTTPFixture {
     func hideCommunityComments() { queue.sync { community?.hideAllComments() } }
     func enablePublicDiscoveryFixture() { queue.sync { publicDiscovery = PublicDiscoveryHTTPState() } }
     func enableYoungIncrementalFixture() { queue.sync { youngIncremental = YoungIncrementalHTTPState() } }
+    func enableYoungSchoolSeriesFixture() { queue.sync { youngCampus?.showSchoolSeries = true } }
 
     func releaseYoungPages(status: Int = 200) {
         queue.sync {

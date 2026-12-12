@@ -62,7 +62,7 @@ enum ServerEndpoint {
 
     // Second Classroom (public catalog)
     case listYoungEvents(query: YoungEventQuery, page: Int?, pageSize: Int?)
-    case getYoungEvent(youngId: String)
+    case getYoungEvent(youngId: String, legacy: Bool = false)
     case listYoungOrganizers(search: String?, page: Int?, pageSize: Int?)
     case getYoungOrganizer(organizerId: String)
 
@@ -206,8 +206,9 @@ enum ServerEndpoint {
             return ("get-api-workspace-calendar-events", [:])
         case .listYoungEvents:
             return ("get-api-catalog-young-events", [:])
-        case .getYoungEvent(let youngId):
-            return ("get-api-catalog-young-events-youngId", ["youngId": youngId])
+        case .getYoungEvent(let youngId, let legacy):
+            let id = legacy ? "get-api-catalog-young-events-youngId" : "get-api-catalog-young-events-by-id-youngId"
+            return (id, ["youngId": youngId])
         case .listYoungOrganizers:
             return ("get-api-catalog-young-organizers", [:])
         case .getYoungOrganizer(let organizerId):
@@ -426,7 +427,7 @@ enum ServerEndpoint {
             let items = query.queryItems(page: page, pageSize: pageSize)
             return items.isEmpty ? nil : items
         case .listYoungOrganizers(let search, let page, let pageSize):
-            var items: [URLQueryItem] = []
+            var items: [URLQueryItem] = [.init(name: "scope", value: "school")]
             if let search { items.append(.init(name: "search", value: search)) }
             if let page { items.append(.init(name: "page", value: "\(page)")) }
             if let pageSize { items.append(.init(name: "pageSize", value: "\(pageSize)")) }
@@ -534,14 +535,9 @@ enum ServerEndpoint {
     // MARK: - Build URLRequest
 
     func buildURLRequest(baseURL: URL) throws -> URLRequest {
-        try ClientCoreServer.request(
-            baseURL: baseURL, operationID: operation.id, path: operation.path, queryItems: queryItems ?? []
+        let (id, path) = operation
+        return try ClientCoreServer.request(
+            baseURL: baseURL, operationID: id, path: path, queryItems: queryItems ?? []
         )
     }
-}
-
-// MARK: - Type-erased Encodable wrapper
-
-extension ServerEndpoint {
-    /// Workspace calendar events are returned by the complete date-range endpoint.
 }
