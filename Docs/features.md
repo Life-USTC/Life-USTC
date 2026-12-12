@@ -140,6 +140,10 @@ windows do not establish availability. Private lists clear when the account chan
 Public Young week/month views use Sunday-first start-day grouping; the day view
 also retains continuing events. Source signup-list membership is distinct from
 registration status, and official signup remains the primary action.
+Activity details prioritize the school organizing unit and show sponsors and
+delivery organizations separately. Each organization opens its own activity
+page. Series and individual sessions link to each other using public activity
+IDs. Existing organizer follows remain attached to their original records.
 
 Bus maps show timetable estimates and refresh each minute; they do not report
 GPS positions. Valid recent local routes are restored, while authenticated bus
@@ -198,7 +202,7 @@ server-side permission enforcement. Existing university/demo tests remain.
 `WorkspaceJourneyTests` exercises home destinations, todo mutations, homework
 completion, unknown-date exams and private calendar-feed actions using HTTP
 fixtures. CI runs all unit tests and native journey suites on iPhone 17 and
-iPad Pro 13-inch (M5). Both device jobs must pass the required Run Tests gate
+iPad Pro 13-inch (M5). Both device jobs must pass the required Test gate
 before the signed IPA build runs.
 Manual branch validation uses `ci.yaml` with `beta=false`; the workflow's normal
 main-branch delivery handles TestFlight. Visual changes include matched evidence

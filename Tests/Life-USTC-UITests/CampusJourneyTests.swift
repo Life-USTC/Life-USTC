@@ -118,9 +118,20 @@ final class CampusJourneyTests: XCTestCase {
         capture("Bus")
         XCTAssertEqual(requestCount("POST", "/api/workspace/bus-preferences"), 0)
         let toggle = app.switches["Show Departed Trips"]
+        let list = app.collectionViews.firstMatch
+        let tabBar = app.tabBars.firstMatch
+        func switchIsClearOfNavigation() -> Bool {
+            guard toggle.exists && toggle.isHittable else { return false }
+            var viewport = list.frame.intersection(app.frame.insetBy(dx: 0, dy: 40))
+            if tabBar.exists && tabBar.frame.midY > app.frame.midY {
+                viewport.size.height = max(0, min(viewport.maxY, tabBar.frame.minY - 8) - viewport.minY)
+            }
+            return viewport.contains(toggle.frame)
+        }
         for _ in 0..<6 {
-            if toggle.exists && toggle.isHittable { break }
-            app.swipeUp()
+            // XCTest can mark a clipped row as hittable at the floating tab bar.
+            if switchIsClearOfNavigation() { break }
+            list.swipeUp()
         }
         guard toggle.waitForExistence(timeout: 10) else {
             XCTFail("Missing departed-trips switch")
@@ -141,8 +152,12 @@ final class CampusJourneyTests: XCTestCase {
             XCTFail("Unavailable native departed-trips switch")
             return
         }
-        // Keep the input stationary: a horizontal drag can navigate back from this pushed page.
-        control.tap()
+        guard switchIsClearOfNavigation() else {
+            XCTFail("Departed-trips switch is clipped by navigation")
+            return
+        }
+        // Tap the off-position thumb once. A horizontal drag can navigate back.
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
         guard XCTWaiter.wait(for: [changed], timeout: 5) == .completed else {
             XCTFail("Departed-trips switch did not turn on")

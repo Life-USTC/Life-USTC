@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   snapshot:
-    name: Generate iOS UI Screenshots (${{ matrix.locale }}, ${{ matrix.device.slug }})
+    name: Screenshots (${{ matrix.locale }}, ${{ matrix.device.slug }})
     runs-on: macos-26
     timeout-minutes: 60
     permissions:
@@ -55,7 +55,7 @@ jobs:
         run: xcodegen --spec project.yml
 
       - name: Setup Ruby
-        uses: ruby/setup-ruby@de492cf36cbab201753d720ce4f4e336cd688c94 # v1.336.0
+        uses: ruby/setup-ruby@be3c7df29b3349ec6bcfc6b4792f1cf9f5237d18 # v1.343.0
         with:
           ruby-version: "3.4"
           bundler-cache: true
@@ -185,10 +185,10 @@ jobs:
           if-no-files-found: warn
 
   publish:
-    name: Validate and publish complete screenshot matrix
+    name: Publish screenshots
     needs: snapshot
     if: needs.snapshot.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout

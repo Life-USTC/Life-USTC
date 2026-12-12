@@ -149,6 +149,7 @@ struct YoungBrowseFiltersView: View {
                     .accessibilityIdentifier("young.filters.clear")
             }
             .pickerStyle(.menu)
+            .accessibilityIdentifier("young.filters.form")
             .navigationTitle("Activity filters")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
