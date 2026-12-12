@@ -1,10 +1,14 @@
 package mobile
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 type testNativeTransport func(*NativeRequest) *NativeResponse
@@ -73,5 +77,121 @@ func TestNativeTransportHonorsCanceledCall(t *testing.T) {
 	_, err := NativeCallServerRequest(call, http.MethodGet, "https://server.example/path", nil, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("want cancellation, got %v", err)
+	}
+}
+
+func TestNativeTransferRetainsBorrowedBytes(t *testing.T) {
+	source := []byte{0, 1, 127, 128, 255}
+	expected := bytes.Clone(source)
+	var retained *NativeRequest
+	call := NewNativeCall(testNativeTransport(func(request *NativeRequest) *NativeResponse {
+		retained = request
+		return NewNativeResponse(http.StatusOK, request.Target(), nil, request.Body())
+	}))
+	defer call.Cancel()
+	response, err := NativeCallServerRequest(call, http.MethodPut, "https://server.example/object", nil, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(source)
+	if retained == nil || !bytes.Equal(retained.Body(), expected) {
+		t.Fatal("request borrowed the caller's storage")
+	}
+	clear(retained.Body())
+	if !bytes.Equal(response.Body(), expected) {
+		t.Fatal("response borrowed the request's storage")
+	}
+}
+
+type trackedBody struct {
+	io.Reader
+	closed int
+}
+
+func (b *trackedBody) Close() error { b.closed++; return nil }
+
+type cancelAtEOF context.CancelFunc
+
+func (cancel cancelAtEOF) Read([]byte) (int, error) {
+	cancel()
+	return 0, io.EOF
+}
+
+func TestNativeStreamingBodyCleanup(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		err         error
+		cancelAtEOF bool
+	}{
+		{name: "success"},
+		{name: "interrupted", err: io.ErrUnexpectedEOF},
+		{name: "canceled", err: context.Canceled},
+		{name: "canceled after read", err: context.Canceled, cancelAtEOF: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			body := &trackedBody{Reader: strings.NewReader("a=1&b=2")}
+			if tc.cancelAtEOF {
+				body.Reader = io.MultiReader(body.Reader, cancelAtEOF(cancel))
+			} else if tc.err == context.Canceled {
+				cancel()
+			} else if tc.err != nil {
+				body.Reader = io.MultiReader(body.Reader, iotest.ErrReader(tc.err))
+			}
+			request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://server.example/form", body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			transport := nativeRoundTripper{transport: testNativeTransport(func(req *NativeRequest) *NativeResponse {
+				if tc.err != nil || string(req.Body()) != "a=1&b=2" {
+					t.Fatalf("unexpected platform request %q", req.Body())
+				}
+				return NewNativeResponse(http.StatusOK, req.Target(), nil, nil)
+			})}
+			response, err := transport.RoundTrip(request)
+			if response != nil {
+				response.Body.Close()
+			}
+			if !errors.Is(err, tc.err) || body.closed != 1 || (response != nil) != (tc.err == nil) {
+				t.Fatalf("error %v, closed %v", err, body.closed)
+			}
+		})
+	}
+}
+
+func BenchmarkNativeServerTransfer(b *testing.B) {
+	for _, sample := range []struct {
+		name string
+		size int
+	}{
+		{"1KiB", 1 << 10}, {"4MiB", 4 << 20},
+	} {
+		data := bytes.Repeat([]byte{0, 1, 128, 255}, sample.size/4)
+		for _, method := range []string{http.MethodPut, http.MethodGet} {
+			b.Run(method+"/"+sample.name, func(b *testing.B) {
+				var send, receive []byte
+				if method == http.MethodPut {
+					send = data
+				} else {
+					receive = data
+				}
+				call := NewNativeCall(testNativeTransport(func(req *NativeRequest) *NativeResponse {
+					if len(req.Body()) != len(send) {
+						b.Fatal("request size")
+					}
+					return NewNativeResponse(http.StatusOK, req.Target(), nil, receive)
+				}))
+				defer call.Cancel()
+				b.ReportAllocs()
+				b.SetBytes(int64(len(data)))
+				for b.Loop() {
+					response, err := NativeCallServerRequest(call, method, "https://server.example/test", nil, send)
+					if err != nil || response == nil || len(response.Body()) != len(receive) {
+						b.Fatal("response size", err)
+					}
+				}
+			})
+		}
 	}
 }

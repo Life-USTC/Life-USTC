@@ -49,23 +49,40 @@ func (r *NativeResponse) Target() string  { return r.target }
 func (r *NativeResponse) Headers() []byte { return r.headers }
 func (r *NativeResponse) Body() []byte    { return r.body }
 
+// A nativeBody already owns the complete payload. Reading it back through
+// io.ReadAll would allocate and grow another full-size buffer for every transfer.
+type nativeBody struct{ *bytes.Buffer }
+
+func (nativeBody) Close() error { return nil }
+
+func bodyBytes(body io.Reader) ([]byte, error) {
+	if body == nil {
+		return nil, nil
+	}
+	if owned, ok := body.(nativeBody); ok {
+		return owned.Next(owned.Len()), nil
+	}
+	return io.ReadAll(body)
+}
+
 type nativeRoundTripper struct{ transport NativeTransport }
 
 func (t nativeRoundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.Body != nil {
+		defer request.Body.Close()
+	}
 	if err := request.Context().Err(); err != nil {
 		return nil, err
 	}
-	var body []byte
-	if request.Body != nil {
-		var err error
-		body, err = io.ReadAll(request.Body)
-		_ = request.Body.Close()
-		if err != nil {
-			return nil, err
-		}
+	body, err := bodyBytes(request.Body)
+	if err != nil {
+		return nil, err
 	}
 	headers, err := json.Marshal(request.Header)
 	if err != nil {
+		return nil, err
+	}
+	if err := request.Context().Err(); err != nil {
 		return nil, err
 	}
 
@@ -96,7 +113,7 @@ func (t nativeRoundTripper) RoundTrip(request *http.Request) (*http.Response, er
 	return &http.Response{
 		StatusCode:    res.status,
 		Header:        responseHeaders,
-		Body:          io.NopCloser(bytes.NewReader(res.body)),
+		Body:          nativeBody{bytes.NewBuffer(res.body)},
 		ContentLength: int64(len(res.body)),
 		Request:       finalRequest,
 	}, nil
@@ -126,13 +143,17 @@ func NewNativeCall(transport NativeTransport) *NativeCall {
 func (c *NativeCall) Cancel() { c.cancel() }
 
 func NativeCallServerRequest(c *NativeCall, method, target string, headersJSON, body []byte) (*NativeResponse, error) {
+	if err := c.ctx.Err(); err != nil {
+		return nil, err
+	}
 	headers, err := decodeNativeHeaders(headersJSON)
 	if err != nil {
 		return nil, err
 	}
 	var reader io.Reader
 	if len(body) != 0 {
-		reader = bytes.NewReader(body)
+		// NativeRequest may outlive the call that borrowed the platform's NSData.
+		reader = nativeBody{bytes.NewBuffer(bytes.Clone(body))}
 	}
 	return readNativeResponse(server.Do(c.ctx, c.http, method, target, reader, headers))
 }
@@ -150,7 +171,7 @@ func readNativeResponse(response *http.Response, err error) (*NativeResponse, er
 		return nil, err
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(response.Body)
+	body, err := bodyBytes(response.Body)
 	if err != nil {
 		return nil, err
 	}
