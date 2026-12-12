@@ -162,28 +162,9 @@ final class AccountJourneyTests: XCTestCase {
     @MainActor
     private func open(_ id: String, file: StaticString = #filePath, line: UInt = #line) throws {
         let button = app.buttons.matching(identifier: id).firstMatch
-        _ = button.waitForExistence(timeout: 2)
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeUp()
-        }
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeDown()
-        }
-        guard button.waitForExistence(timeout: 10) else {
-            XCTFail("Missing control: \(id)", file: file, line: line)
+        guard app.openJourneyButton(button, named: id, file: file, line: line) else {
             throw InteractionFailure.unavailableControl
         }
-        let condition = NSPredicate(format: "enabled == true AND hittable == true")
-        if !condition.evaluate(with: button) {
-            let ready = XCTNSPredicateExpectation(predicate: condition, object: button)
-            guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed else {
-                XCTFail("Unavailable control: \(id)", file: file, line: line)
-                throw InteractionFailure.unavailableControl
-            }
-        }
-        button.tap()
     }
 
     @MainActor

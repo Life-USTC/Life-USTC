@@ -346,11 +346,11 @@ final class OwnedFilesModelTests: XCTestCase {
         await model?.load()
         MockURLProtocol.stubData(bytes)
         _ = await model?.download(id: "file")
-        weak var artifact = model?.preview
-        let file = try XCTUnwrap(artifact?.localURL)
+        let preview = { [weak artifact = model?.preview] in artifact }
+        let file = try XCTUnwrap(preview()?.localURL)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         model = nil
-        XCTAssertNil(artifact)
+        XCTAssertNil(preview())
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 

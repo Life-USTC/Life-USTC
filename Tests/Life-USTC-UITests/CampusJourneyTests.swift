@@ -296,19 +296,7 @@ final class CampusJourneyTests: XCTestCase {
     @MainActor
     private func open(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons.matching(identifier: id).firstMatch
-        _ = button.waitForExistence(timeout: 2)
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeUp()
-        }
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeDown()
-        }
-        XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing control: \(id)", file: file, line: line)
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: button)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Unavailable control: \(id)", file: file, line: line)
-        button.tap()
+        app.openJourneyButton(button, named: id, file: file, line: line)
     }
 
     @MainActor
