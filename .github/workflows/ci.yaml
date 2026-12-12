@@ -56,7 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Test server screenshot exporter
+      - name: Test screenshot export and package verification
         run: python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'
 
       - name: Cache Swift packages
@@ -98,7 +98,7 @@ jobs:
           xcodebuild test \
             -project Life-USTC.xcodeproj \
             -scheme Life-USTC-Tests \
-            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID" \
+            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
             -clonedSourcePackagesDirPath SourcePackages \
             -disableAutomaticPackageResolution \
             -onlyUsePackageVersionsFromResolvedFile \
@@ -111,8 +111,9 @@ jobs:
           xcodebuild test \
             -project Life-USTC.xcodeproj \
             -scheme Life-USTC-UITests \
-            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID" \
+            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
             -skip-testing:Life-USTC-UITests/Life_USTC_ScreenshotTests \
+            -skip-testing:Life-USTC-UITests/CatalogIdentityAcceptanceTests \
             -clonedSourcePackagesDirPath SourcePackages \
             -disableAutomaticPackageResolution \
             -onlyUsePackageVersionsFromResolvedFile \
@@ -281,7 +282,7 @@ jobs:
           xcodebuild build-for-testing \
             -project Life-USTC.xcodeproj \
             -scheme Life-USTC-UITests \
-            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID" \
+            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
             -clonedSourcePackagesDirPath SourcePackages \
             -disableAutomaticPackageResolution \
             -onlyUsePackageVersionsFromResolvedFile \
@@ -291,6 +292,26 @@ jobs:
       - name: Run catalog identity acceptance
         timeout-minutes: 25
         run: bash scripts/run_catalog_identity_acceptance.sh
+
+      - name: Export bilingual catalog identity galleries
+        env:
+          DEVICE_FAMILY: ${{ matrix.family }}
+        run: |
+          for size in normal axxxl; do
+            python3 scripts/export_server_screenshots.py --catalog-identity \
+              --xcresult "TestResults/catalog-identity-$size.xcresult" \
+              --output "CatalogIdentityScreenshots/$size" \
+              --device-family "$DEVICE_FAMILY" --ui-outcome success \
+              --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+              --revision "$(git rev-parse HEAD)"
+          done
+
+      - name: Upload catalog identity galleries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: catalog-identity-gallery-${{ matrix.family }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: CatalogIdentityScreenshots/
+          if-no-files-found: error
 
       - name: Verify catalog identity packages unchanged
         if: always()
@@ -335,7 +356,7 @@ jobs:
     needs: [native_tests, catalog_identity]
     if: always()
     steps:
-      - name: Require both native test jobs
+      - name: Require both native and catalog identity matrices
         env:
           NATIVE_RESULT: ${{ needs.native_tests.result }}
           IDENTITY_RESULT: ${{ needs.catalog_identity.result }}

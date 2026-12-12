@@ -52,7 +52,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
 
         // Anonymous browsing still offers authentication for this exact current section.
         launch(signedIn: false)
-        try open("home_catalog")
+        try openCatalog()
         try sectionRow("catalog_section_42", page: "CatalogSection")
         try open("catalog_section_42")
         try detailIdentity(page: "AnonymousSection")
@@ -64,7 +64,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         XCTAssertFalse(fixture.requests.contains { $0.headers["authorization"] != nil })
 
         launch(signedIn: true)
-        try open("home_catalog")
+        try openCatalog()
         try chooseCatalog(chinese ? "课程" : "Courses")
         let course = app.buttons["catalog_course_1001"]
         try identity(course, fields: [CatalogIdentityAcceptanceFacts.courseCode, courseName])
@@ -83,8 +83,8 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         XCTAssertTrue(role.waitForExistence(timeout: 10))
         XCTAssertTrue(role.label.contains(chinese ? "修读" : "Enrolled"))
         capture("SectionRole")
-        try back()
-        try back()
+        try back(to: app.buttons["catalog_section_42"])
+        try back(to: app.segmentedControls["catalog_kind"])
         try chooseCatalog(chinese ? "教师" : "Teachers")
         try open("catalog_teacher_3")
         try sectionRow("catalog_section_42", page: "TeacherHistory")
@@ -115,7 +115,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         try sectionRow("subscription_42", page: "Subscriptions")
         try open("subscription_42")
         try detailIdentity(page: "SubscribedSection")
-        try back()
+        try back(to: app.buttons["subscription_42"])
         try open("subscriptions_import_codes")
         try open("subscription_import_semester")
         try open("2026 Fall")
@@ -140,7 +140,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         XCTAssertFalse(fixture.requests.contains { $0.method != "GET" && $0.path != "/api/workspace/subscriptions/query" })
 
         let firstPublicRequest = launch(signedIn: false)
-        try open("home_catalog")
+        try openCatalog()
         let publicLink = app.buttons["catalog_public_schedule"].staticTexts.firstMatch
         try activate(publicLink)
         try sectionRow("public_schedule_1001_section", page: "PublicSchedule", teachers: teacherName + ", Ada Teacher")
@@ -161,6 +161,12 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         else { app.launchEnvironment.removeValue(forKey: "UI_TEST_SERVER_ACCESS_TOKEN") }
         app.launch()
         return requestStart
+    }
+
+    @MainActor
+    private func openCatalog() throws {
+        PrimaryNavigation.select("Campus", index: 2, in: app)
+        try open("discover_catalog")
     }
 
     @MainActor
@@ -198,7 +204,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
     private func captureIdentityField(_ container: XCUIElement, label: String, page: String) throws {
         let deadline = ProcessInfo.processInfo.systemUptime + 10
         var covered: CGFloat = 0
-        var previousSize = CGSize.zero
+        var firstFrame: CGRect?
         var part = 0
         for action in 0...8 {
             let content = try container.snapshot()
@@ -250,11 +256,9 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
             guard ProcessInfo.processInfo.systemUptime <= deadline else { throw failure("Identity capture exceeded its 10-second budget") }
             guard viewport.width > 0, viewport.height > 32,
                   target.minX >= viewport.minX, target.maxX <= viewport.maxX else { throw failure("Identity has no safe readable viewport") }
-            // Translation may change a CGRect subtraction by one representable floating-point step.
-            let sameSize = abs(target.width - previousSize.width) <= max(target.width.ulp, previousSize.width.ulp)
-                && abs(target.height - previousSize.height) <= max(target.height.ulp, previousSize.height.ulp)
-            guard covered == 0 || sameSize else { throw failure("Identity geometry changed after an accepted segment for \(label): \(previousSize) -> \(target.size); current CGRect=\(target)") }
-            if covered == 0 { previousSize = target.size }
+            if let firstFrame, !hasSameSize(firstFrame, target) {
+                throw failure("Identity geometry changed during capture for \(label): \(firstFrame) -> \(target)")
+            }
             let from = max(0, viewport.minY - target.minY)
             let to = min(target.height, viewport.maxY - target.minY)
             let fits = viewport.contains(target)
@@ -262,6 +266,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
             let readablePrefix = from == 0 && to >= min(target.height, viewport.height / 2)
             if fits || covered > 0 || readablePrefix {
                 guard from <= covered && to > covered else { throw failure("Readable identity segments must overlap without gaps") }
+                if firstFrame == nil { firstFrame = target }
                 part += 1
                 let geometry = XCTAttachment(string: "label=\(label)\nfield=\(target)\nviewport=\(viewport)\ncovered=\(from)...\(to)/\(target.height)")
                 geometry.name = "\(page)-Part\(part)-geometry"
@@ -292,6 +297,15 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         }
     }
 
+    // XCTest derives sizes by subtracting screen coordinates. A translation can cost
+    // several ULPs of the smaller size, so bound rounding by the original edges.
+    private func hasSameSize(_ first: CGRect, _ next: CGRect) -> Bool {
+        let xError = first.minX.ulp + first.maxX.ulp + next.minX.ulp + next.maxX.ulp
+        let yError = first.minY.ulp + first.maxY.ulp + next.minY.ulp + next.maxY.ulp
+        return abs(first.width - next.width) <= xError + first.width.ulp + next.width.ulp
+            && abs(first.height - next.height) <= yError + first.height.ulp + next.height.ulp
+    }
+
     @MainActor
     private func identity(_ element: XCUIElement, fields: [String]) throws {
         reveal(element)
@@ -320,7 +334,15 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
     private func open(_ id: String) throws { try activate(app.buttons[id]) }
 
     @MainActor
-    private func back() throws { try activate(app.navigationBars.buttons.element(boundBy: 0)) }
+    private func back(to destination: XCUIElement) throws {
+        let buttons = app.navigationBars.buttons.matching(NSPredicate(
+            format: "NOT (label IN %@) AND NOT (identifier IN %@)",
+            ["Show Sidebar", "Toggle Sidebar", "Hide Sidebar", "Sidebar", "显示边栏", "隐藏边栏", "边栏"],
+            ["account_menu", "account_destination_done"]
+        ))
+        try activate(buttons.firstMatch)
+        guard destination.waitForExistence(timeout: 10) else { throw failure("Back did not reach its parent") }
+    }
 
     @MainActor
     private func activate(_ element: XCUIElement) throws {

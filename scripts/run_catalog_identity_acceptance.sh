@@ -40,7 +40,7 @@ for condition in normal axxxl; do
   xcodebuild test-without-building \
     -project Life-USTC.xcodeproj \
     -scheme Life-USTC-UITests \
-    -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID" \
+    -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
     -parallel-testing-enabled NO \
     -only-testing:Life-USTC-UITests/CatalogIdentityAcceptanceTests/testEnglishIdentityAcrossNativeAdoptionPoints \
     -only-testing:Life-USTC-UITests/CatalogIdentityAcceptanceTests/testChineseIdentityAcrossNativeAdoptionPoints \

@@ -5,13 +5,12 @@ import argparse
 import hashlib
 import html
 import json
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 from urllib.parse import quote
-
 
 GENERATED_SUFFIX = re.compile(
     r"_[0-9]+_[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
@@ -28,12 +27,32 @@ def coverage_for_device(coverage, device_family):
     ]} for group in coverage]
 
 
-def collect_screenshots(attachments, output, coverage):
+def catalog_identity_coverage():
+    """Require the first segment of every named field, keeping all overflow segments."""
+    fields = {
+        "CatalogSection": 4, "AnonymousSection": 4, "CourseCatalog": 2, "CourseDetail": 2,
+        "CourseHistory": 4, "SectionDetail": 4, "TeacherHistory": 4,
+        "MissingContextHistoricalSection": 1, "HistoricalScheduleTeacher": 1,
+        "Subscriptions": 4, "SubscribedSection": 4, "ImportPreview": 4,
+        "PublicSchedule": 4, "PublicScheduleSection": 4,
+    }
+    states = ["AnonymousSignIn", "SectionRole"] + [
+        f"{page}-Field{index}-Part1"
+        for page, count in fields.items() for index in range(1, count + 1)
+    ]
+    return [
+        {"id": locale, "title": title,
+         "required": [f"catalog-identity-{locale}-{state}" for state in states]}
+        for locale, title in (("en", "English"), ("zh-Hans", "简体中文"))
+    ]
+
+
+def collect_screenshots(attachments, output, coverage, prefix="after-"):
     """Keep every named PNG and its test/device provenance, including duplicates."""
     manifest_path = attachments / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     if not isinstance(manifest, list):
-        raise ValueError("The attachment manifest must be a list of test records")
+        raise TypeError("The attachment manifest must be a list of test records")
     shutil.copyfile(manifest_path, output / "attachment-manifest.json")
     images = output / "images"
     images.mkdir(exist_ok=True)
@@ -47,9 +66,12 @@ def collect_screenshots(attachments, output, coverage):
             attachment_count += 1
             suggested = attachment["suggestedHumanReadableName"]
             filename = attachment["exportedFileName"]
-            if not suggested.startswith("after-") or not filename.lower().endswith(".png"):
+            if not suggested.startswith(prefix) or not filename.lower().endswith(".png"):
                 continue
             name = GENERATED_SUFFIX.sub("", suggested)
+            if prefix == "catalog-identity-" and (
+                    name.endswith("-Failure") or attachment.get("isAssociatedWithFailure")):
+                continue
             try:
                 shutil.copyfile(attachments / filename, images / filename)
             except OSError as error:
@@ -58,7 +80,7 @@ def collect_screenshots(attachments, output, coverage):
             data = (images / filename).read_bytes()
             screenshots.append({
                 "name": name,
-                "group": group_names.get(name, "other"),
+                "group": group_names.get(re.sub(r"-Part[0-9]+$", "-Part1", name), "other"),
                 "file": "images/" + filename,
                 "sha256": hashlib.sha256(data).hexdigest(),
                 "bytes": len(data),
@@ -173,10 +195,16 @@ def main(argv=None):
     parser.add_argument("--ui-outcome", default="unknown",
                         choices=["success", "failure", "cancelled", "skipped", "unknown"])
     parser.add_argument("--device-family", choices=["iPhone", "iPad"], default="iPhone")
+    parser.add_argument("--catalog-identity", action="store_true")
     parser.add_argument("--run-url", default="")
     parser.add_argument("--revision", default="")
     args = parser.parse_args(argv)
-    coverage = coverage_for_device(json.loads(args.coverage.read_text()), args.device_family)
+    if args.catalog_identity:
+        coverage = catalog_identity_coverage()
+        prefix = "catalog-identity-"
+    else:
+        coverage = coverage_for_device(json.loads(args.coverage.read_text()), args.device_family)
+        prefix = "after-"
     args.output.mkdir(parents=True, exist_ok=True)
     screenshots, attachment_count, errors = [], 0, []
     with tempfile.TemporaryDirectory(prefix="server-screenshots-") as temporary:
@@ -186,14 +214,14 @@ def main(argv=None):
                 raise FileNotFoundError(f"UI result bundle is missing: {args.xcresult}")
             command = ["xcrun", "xcresulttool", "export", "attachments", "--path",
                        str(args.xcresult), "--output-path", str(attachments)]
-            process = subprocess.run(command, capture_output=True, text=True)
+            process = subprocess.run(command, capture_output=True, text=True, check=False)
             (args.output / "export.log").write_text(process.stdout + process.stderr)
             if process.returncode:
                 errors.append(f"xcresulttool attachment export exited {process.returncode}; see export.log")
             screenshots, attachment_count, copy_errors = collect_screenshots(
-                attachments, args.output, coverage)
+                attachments, args.output, coverage, prefix)
             errors.extend(copy_errors)
-        except (OSError, ValueError, KeyError) as error:
+        except (OSError, ValueError, TypeError, KeyError) as error:
             errors.append(str(error))
     report = write_gallery(args.output, coverage, screenshots, attachment_count, errors,
                            args.ui_outcome, args.run_url, args.revision, args.device_family)

@@ -2,14 +2,13 @@ import contextlib
 import importlib.util
 import io
 import json
-from pathlib import Path
 import struct
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
 import zlib
-
+from pathlib import Path
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "export_server_screenshots.py"
 SPEC = importlib.util.spec_from_file_location("export_server_screenshots", SCRIPT)
@@ -65,6 +64,33 @@ class ScreenshotExporterTests(unittest.TestCase):
             self.attachments, self.output, self.coverage)
         return exporter.write_gallery(self.output, self.coverage, captures, count, errors,
                                       outcome, "https://github.com/org/repo/actions/runs/1", "abc123")
+
+    def test_catalog_identity_requires_both_locales_and_keeps_overflow(self):
+        coverage = exporter.catalog_identity_coverage()
+        self.assertEqual([len(group["required"]) for group in coverage], [48, 48])
+        records = []
+        for group in coverage:
+            for name in group["required"]:
+                records.append(attachment(name, name + ".png"))
+        records.append(attachment("catalog-identity-en-CourseDetail-Field1-Part2", "overflow.png"))
+        records.append(attachment("catalog-identity-en-Failure", "failed.png"))
+        records.append(attachment("after-workspace-Home-iPhone", "unrelated.png"))
+        self.manifest([test_record(*records)])
+        for record in records:
+            (self.attachments / record["exportedFileName"]).write_bytes(png_with_exif())
+        captures, count, errors = exporter.collect_screenshots(
+            self.attachments, self.output, coverage, "catalog-identity-")
+        self.assertEqual(count, 99)
+        self.assertEqual(len(captures), 97)
+        self.assertEqual(errors, [])
+        self.assertEqual(sum(item["group"] == "en" for item in captures), 49)
+        report = exporter.write_gallery(self.output, coverage, captures, count, errors,
+                                        "success", "", "", "iPad")
+        self.assertEqual(report["status"], "complete")
+        self.assertFalse((self.output / "images/failed.png").exists())
+        report = exporter.write_gallery(self.output, coverage, captures[:-1], count, errors,
+                                        "success", "", "", "iPad")
+        self.assertEqual(report["status"], "incomplete")
 
     def run_cli(self, process, outcome="success"):
         bundle = self.root / "ui.xcresult"
