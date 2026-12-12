@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import html
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -14,7 +15,7 @@ from urllib.parse import quote
 
 GENERATED_SUFFIX = re.compile(
     r"_[0-9]+_[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
-    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.png$"
+    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.(?:png|txt)$"
 )
 
 
@@ -28,7 +29,7 @@ def coverage_for_device(coverage, device_family):
 
 
 def catalog_identity_coverage():
-    """Require the first segment of every named field, keeping all overflow segments."""
+    """Require every named field. Its geometry determines the number of segments."""
     fields = {
         "CatalogSection": 4, "AnonymousSection": 4, "CourseCatalog": 2, "CourseDetail": 2,
         "CourseHistory": 4, "SectionDetail": 4, "TeacherHistory": 4,
@@ -45,6 +46,64 @@ def catalog_identity_coverage():
          "required": [f"catalog-identity-{locale}-{state}" for state in states]}
         for locale, title in (("en", "English"), ("zh-Hans", "简体中文"))
     ]
+
+
+def verify_catalog_segments(attachments, manifest, screenshots):
+    """Match every PNG to its native geometry and verify coverage to the final edge."""
+    locales = {
+        "testEnglishIdentityAcrossNativeAdoptionPoints": "en",
+        "testChineseIdentityAcrossNativeAdoptionPoints": "zh-Hans",
+    }
+    errors = []
+    geometry = {}
+    for test in manifest:
+        identifier = test["testIdentifier"]
+        method = identifier.rsplit("/", 1)[-1].removesuffix("()")
+        if method not in locales:
+            continue
+        for item in test["attachments"]:
+            name = GENERATED_SUFFIX.sub("", item["suggestedHumanReadableName"])
+            if not name.endswith("-geometry") or item.get("isAssociatedWithFailure"):
+                continue
+            capture = f"catalog-identity-{locales[method]}-{name.removesuffix('-geometry')}"
+            key = (identifier, capture)
+            if key in geometry:
+                errors.append(f"Duplicate geometry for {capture}")
+            geometry[key] = attachments / item["exportedFileName"]
+
+    fields = {}
+    for capture in screenshots:
+        name = capture["name"]
+        field, _, part = name.rpartition("-Part")
+        if not part.isdigit():
+            continue
+        path = geometry.pop((capture["testIdentifier"], name), None)
+        if path is None:
+            errors.append(f"Missing unique geometry for {name}")
+            continue
+        try:
+            # The native journey records the visible vertical interval of each original.
+            text = path.read_text().strip().rpartition("covered=")[2]
+            start, _, remaining = text.partition("...")
+            end, _, height = remaining.partition("/")
+            start, end, height = float(start), float(end), float(height)
+            if not (0 <= start < end <= height and math.isfinite(height)):
+                raise ValueError("invalid vertical interval")
+        except (OSError, ValueError) as error:
+            errors.append(f"Invalid geometry for {name}: {error}")
+            continue
+        capture["visible_range"] = {"from": start, "to": end, "height": height}
+        fields.setdefault(field, []).append((int(part), start, end, height))
+    errors.extend(f"Missing PNG for {name}" for _, name in geometry)
+    for field, segments in fields.items():
+        covered = 0
+        for expected, (part, start, end, height) in enumerate(sorted(segments), 1):
+            if part != expected or not start <= covered < end:
+                errors.append(f"Discontinuous coverage for {field} at part {part}")
+            covered = end
+        if covered < height:
+            errors.append(f"Incomplete coverage for {field}: {covered} of {height}")
+    return errors
 
 
 def collect_screenshots(attachments, output, coverage, prefix="after-"):
@@ -91,6 +150,8 @@ def collect_screenshots(attachments, output, coverage, prefix="after-"):
     screenshots.sort(key=lambda item: (
         item["name"], item["testIdentifier"], item["attachment"]["exportedFileName"]
     ))
+    if prefix == "catalog-identity-":
+        errors.extend(verify_catalog_segments(attachments, manifest, screenshots))
     return screenshots, attachment_count, errors
 
 

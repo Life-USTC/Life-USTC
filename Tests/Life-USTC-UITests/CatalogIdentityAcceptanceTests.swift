@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
 
-/// Supplemental acceptance only: the original 71-case UI phase does not select this class.
+/// The supplemental jobs run this class separately from the regular UI suite.
 final class CatalogIdentityAcceptanceTests: XCTestCase {
     private var fixture: ServerJourneyHTTPFixture!
     private var app: XCUIApplication!
