@@ -246,22 +246,7 @@ final class ServerJourneyTests: XCTestCase {
     @MainActor
     private func open(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[identifier]
-        _ = button.waitForExistence(timeout: 2)
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeUp()
-        }
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeDown()
-        }
-        XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing control: \(identifier)", file: file, line: line)
-        let enabledButton = app.buttons.matching(identifier: identifier)
-            .matching(NSPredicate(format: "enabled == true")).firstMatch
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: enabledButton)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed,
-                       "Control did not become available: \(identifier)", file: file, line: line)
-        button.tap()
+        app.openJourneyButton(button, named: identifier, file: file, line: line)
     }
 
     @MainActor

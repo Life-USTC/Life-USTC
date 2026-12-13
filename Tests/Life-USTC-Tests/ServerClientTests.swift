@@ -107,8 +107,8 @@ final class ServerClientTests: XCTestCase {
         XCTAssertEqual(query["dateUnknown"], "true")
         XCTAssertEqual(query["organizerId"], "org-42")
         XCTAssertEqual(query["timeBasis"], "registration")
-        XCTAssertNil(query["dateFrom"])
-        XCTAssertNil(query["dateTo"])
+        XCTAssertFalse(query.keys.contains("dateFrom"))
+        XCTAssertFalse(query.keys.contains("dateTo"))
     }
 
     func testEndpointBuildURLRequest_youngSharedProjectionPreservesFalseAndOpaqueFilters() throws {
@@ -635,7 +635,7 @@ final class ServerClientTests: XCTestCase {
         XCTAssertEqual(todo.id, "t1")
 
         let calendar = Calendar(identifier: .gregorian)
-        var components = calendar.dateComponents(in: TimeZone(identifier: "UTC")!, from: todo.createdAt)
+        let components = calendar.dateComponents(in: TimeZone(identifier: "UTC")!, from: todo.createdAt)
         XCTAssertEqual(components.year, 2026)
         XCTAssertEqual(components.month, 1)
         XCTAssertEqual(components.day, 15)
