@@ -55,7 +55,7 @@ final class CatalogPresentationTests: XCTestCase {
     }
 
     @MainActor
-    func testSubscriptionGroupsKeepEachOfferingWithItsSemesterAndTeachers() throws {
+    func testSubscriptionGroupsKeepEachOfferingWithItsSemesterAndTeachers() async throws {
         let model = ServerSubscriptionsModel(client: makeClient())
         let raw = [
             ["id": 1, "jwId": 11, "code": "A.01", "kind": "regular", "semester": ["id": 2, "code": "2026", "nameCn": "2026年秋季学期"],
@@ -64,7 +64,9 @@ final class CatalogPresentationTests: XCTestCase {
             ["id": 3, "jwId": 13, "code": "B.01", "kind": "regular", "semester": ["id": 1, "code": "2025", "nameCn": "2025年秋季学期"]],
             ["id": 4, "jwId": 14, "code": "C.01", "kind": "regular"],
         ] as [[String: Any]]
-        model.sections = try JSONDecoder().decode([ServerLearningSubscription].self, from: JSONSerialization.data(withJSONObject: raw))
+        MockURLProtocol.stubJSON(["subscription": ["sections": raw]])
+        await model.load()
+        XCTAssertNil(model.error)
         XCTAssertEqual(model.groups.count, 3)
         XCTAssertEqual(model.groups.first { $0.id == 2 }?.sections.map(\.id), [1, 2])
         XCTAssertEqual(model.groups.first { $0.id == 1 }?.sections.map(\.id), [3])

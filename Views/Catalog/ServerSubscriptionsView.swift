@@ -21,17 +21,27 @@ extension ServerSubscriptionKind {
 @Observable
 @MainActor
 final class ServerSubscriptionsModel {
-    var sections: [ServerLearningSubscription] = []
     var semesterID: Int?
-    var isLoading = false
-    var isSaving = false
-    var error: String?
+    private(set) var isLoading = false
+    private(set) var isSaving = false
+    private(set) var error: String?
 
     private let client: ServerClient
     private var generation = 0
     private var loadedRevision: UUID?
+    private var snapshot: [ServerLearningSubscription] = []
+    private var confirmed = false
 
     init(client: ServerClient = .shared) { self.client = client }
+
+    var sections: [ServerLearningSubscription] {
+        guard client.isAuthenticated, loadedRevision == client.sessionRevision else { return [] }
+        return snapshot
+    }
+
+    var canEdit: Bool {
+        confirmed && client.isAuthenticated && loadedRevision == client.sessionRevision
+    }
 
     var semesters: [ServerSemester] {
         var ids = Set<Int>()
@@ -55,23 +65,39 @@ final class ServerSubscriptionsModel {
         return result
     }
 
+    private func clearPreviousAccount() {
+        if !client.isAuthenticated || loadedRevision != client.sessionRevision {
+            snapshot = []
+            semesterID = nil
+            loadedRevision = nil
+            isSaving = false
+        }
+    }
+
     func load() async {
+        let revision = client.sessionRevision
+        clearPreviousAccount()
+        // A successful write owns its follow-up read, including the change notification.
+        guard !isSaving else { return }
         generation += 1
         let requestGeneration = generation
-        let revision = client.sessionRevision
-        sections = []
-        loadedRevision = nil
+        // Keep the navigation rows in place on Back. Only a confirmed read can enable edits.
+        confirmed = false
         error = nil
         isLoading = client.isAuthenticated
         guard client.isAuthenticated else { return }
         defer {
-            if generation == requestGeneration { isLoading = false }
+            if generation == requestGeneration {
+                isLoading = false
+                clearPreviousAccount()
+            }
         }
         do {
-            let result = try await client.fetchLearningSubscriptions()
+            let result = try await client.fetchLearningSubscriptions(expectedRevision: revision)
             guard requestGeneration == generation, revision == client.sessionRevision, !Task.isCancelled else { return }
-            sections = result
+            snapshot = result
             loadedRevision = revision
+            confirmed = true
             if let semesterID, !semesters.contains(where: { $0.id == semesterID }) {
                 self.semesterID = nil
             }
@@ -82,30 +108,35 @@ final class ServerSubscriptionsModel {
     }
 
     func setKind(_ kind: ServerSubscriptionKind, for section: ServerLearningSubscription) async {
-        guard !isSaving, let revision = loadedRevision, revision == client.sessionRevision else { return }
-        let requestGeneration = generation
-        isSaving = true
-        error = nil
-        defer { isSaving = false }
-        do {
+        await change(section) { revision in
             try await client.updateSectionSubscriptionKind(jwID: section.jwId, kind: kind, expectedRevision: revision)
-            guard requestGeneration == generation, revision == client.sessionRevision, !Task.isCancelled else { return }
-            await load()
-        } catch {
-            guard requestGeneration == generation, revision == client.sessionRevision, !Task.isCancelled else { return }
-            self.error = error.localizedDescription
         }
     }
 
     func remove(_ section: ServerLearningSubscription) async {
-        guard !isSaving, let revision = loadedRevision, revision == client.sessionRevision else { return }
+        await change(section) { revision in
+            try await client.removeSectionSubscription(sectionID: section.id, expectedRevision: revision)
+        }
+    }
+
+    private func change(_ section: ServerLearningSubscription, perform: (UUID) async throws -> Void) async {
+        guard canEdit, let revision = loadedRevision,
+              snapshot.contains(where: { $0.id == section.id && $0.jwId == section.jwId && $0.kind == section.kind })
+        else { return }
         let requestGeneration = generation
+        confirmed = false
         isSaving = true
         error = nil
-        defer { isSaving = false }
+        defer {
+            if requestGeneration == generation {
+                isSaving = false
+                clearPreviousAccount()
+            }
+        }
         do {
-            try await client.removeSectionSubscription(sectionID: section.id, expectedRevision: revision)
+            try await perform(revision)
             guard requestGeneration == generation, revision == client.sessionRevision, !Task.isCancelled else { return }
+            isSaving = false
             await load()
         } catch {
             guard requestGeneration == generation, revision == client.sessionRevision, !Task.isCancelled else { return }
@@ -117,10 +148,6 @@ final class ServerSubscriptionsModel {
 struct ServerSubscriptionsView: View {
     @State private var model = ServerSubscriptionsModel()
     @Bindable private var account = ServerAccountStore.shared
-
-    private var accountKey: String {
-        "\(ServerClient.shared.baseURL.absoluteString)|\(account.user?.id ?? (account.isAuthenticated ? "signed-in" : "anonymous"))"
-    }
 
     var body: some View {
         List {
@@ -185,7 +212,7 @@ struct ServerSubscriptionsView: View {
                                 Button("Unsubscribe", role: .destructive) {
                                     Task { await model.remove(section) }
                                 }
-                                .disabled(model.isSaving)
+                                .disabled(!model.canEdit)
                             }
 
                             Menu {
@@ -196,7 +223,7 @@ struct ServerSubscriptionsView: View {
                             } label: {
                                 LabeledContent("Subscription role", value: section.kind.title)
                             }
-                            .disabled(model.isSaving)
+                            .disabled(!model.canEdit)
                             .accessibilityIdentifier("subscription_kind_\(section.jwId)")
                         }
                     } header: {
@@ -216,9 +243,10 @@ struct ServerSubscriptionsView: View {
         }
         .navigationTitle("Section Subscriptions")
         .accountToolbar()
-        .task(id: accountKey) { await model.load() }
+        .task(id: account.sessionRevision) { await model.load() }
         .refreshable { await model.load() }
         .onReceive(NotificationCenter.default.publisher(for: .serverSubscriptionsDidChange)) { _ in
+            guard !model.isSaving else { return }
             Task { await model.load() }
         }
     }
