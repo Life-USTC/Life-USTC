@@ -112,16 +112,35 @@ final class WorkspaceJourneyTests: XCTestCase {
             !inner.isEmpty && outer.minX <= inner.minX && inner.maxX <= outer.maxX
                 && outer.minY <= inner.minY && inner.maxY <= outer.maxY
         }
+        func viewport() -> CGRect {
+            let top = navigation.exists ? navigation.frame.maxY : screen.minY
+            let bottom = tabs.exists ? tabs.frame.minY : screen.maxY
+            return screen.intersection(CGRect(x: screen.minX, y: top, width: screen.width, height: max(0, bottom - top)))
+        }
         func titleIsVisible() -> Bool {
             guard titles.count == 1, titles.element.isHittable else { return false }
             let row = event.frame
-            return encloses(screen, row) && encloses(row, titles.element.frame)
-                && (!navigation.exists || navigation.frame.intersection(row).isEmpty)
-                && (!tabs.exists || tabs.frame.intersection(row).isEmpty)
+            return encloses(viewport(), row) && encloses(row, titles.element.frame)
         }
-        guard app.revealJourneyButton(event, showing: titleIsVisible) || event.waitForExistence(timeout: 10) else {
+        if !event.exists && !app.revealJourneyButton(event) && !event.waitForExistence(timeout: 10) {
             XCTFail("Missing created todo on the workspace")
             return
+        }
+        // Back can leave this row partly behind either bar. A full swipe
+        // can skip the whole visible range, so pan toward the middle.
+        for _ in 0..<8 {
+            let pane = viewport()
+            let row = event.frame
+            guard !row.isEmpty, row.minX >= pane.minX, row.maxX <= pane.maxX,
+                  row.height <= pane.height, !encloses(pane, row) else { break }
+            let limit = pane.height / 2
+            let distance = min(limit, max(-limit, pane.midY - row.midY))
+            let start = app.coordinate(withNormalizedOffset: CGVector(
+                dx: (row.midX - screen.minX) / screen.width,
+                dy: (pane.midY - distance / 2 - screen.minY) / screen.height
+            ))
+            let end = start.withOffset(CGVector(dx: 0, dy: distance))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: 230, thenHoldForDuration: 0.2)
         }
         guard requireJourneyCondition("Expected one actionable title inside the created todo", timeout: 10, condition: {
             event.isEnabled && event.isHittable && titleIsVisible()
