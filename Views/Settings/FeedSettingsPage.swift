@@ -1,5 +1,5 @@
 //
-//  FeedSetingsPage.swift
+//  FeedSettingsPage.swift
 //  Life@USTC
 //
 //  Created by Tiankai Ma on 2023/2/1.
@@ -8,44 +8,39 @@
 import SwiftData
 import SwiftUI
 
-struct FeedSetingsPage: View {
-    @Query(sort: \FeedSource.name, order: .forward) var sourceEntities: [FeedSource]
-    @AppStorage("feedSourceNameListToRemove") var removedNameList: [String] = []
+struct FeedSettingsPage: View {
+    @Query private var sources: [FeedSource]
+    @AppStorage(FeedSelection.key, store: .standard) private var selection = FeedSelection()
     @State private var refreshID = 0
     @State private var refreshError: String?
+    var failedURLs: Set<URL> = []
     var dismissAction: (() -> Void)? = nil
 
     var body: some View {
+        let failedNames = Set(sources.filter { failedURLs.contains($0.url) }.map(\.name))
         List {
             if let refreshError {
                 ListLoadErrorRow(message: refreshError) { refreshID += 1 }
             }
             Section {
-                ForEach(sourceEntities.map(\.name), id: \.self) { name in
-                    Button {
-                        if removedNameList.contains(name) {
-                            removedNameList.removeAll(where: { $0 == name })
-                        } else {
-                            removedNameList.append(name)
-                        }
-                    } label: {
-                        HStack {
+                // The stored choice applies to every source with the same name.
+                ForEach(Set(sources.map(\.name)).sorted(), id: \.self) { name in
+                    Toggle(isOn: Binding(
+                        get: { selection.shows(name) },
+                        set: { selection.setVisible($0, name: name) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(name)
-                                .foregroundColor(.primary)
-                            Spacer()
-                            if !removedNameList.contains(name) {
-                                Image(systemName: "checkmark.circle.fill")
+                            if selection.shows(name), failedNames.contains(name) {
+                                Label("Last refresh failed", systemImage: "exclamationmark.circle")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                     }
                 }
-            } header: {
-                HStack {
-                    Text("Feed source to show")
-                        .textCase(.none)
-                }
             } footer: {
-                Text("A reload may be required for this to take effect.")
+                Text("Hidden sources stop refreshing. Turn a source back on to see its saved articles.")
             }
         }
         .toolbar {
@@ -57,8 +52,7 @@ struct FeedSetingsPage: View {
                 }
             }
 
-            // Show Done button only when dismissAction is provided
-            if let dismissAction = dismissAction {
+            if let dismissAction {
                 ToolbarItem(placement: .cancellationAction) {
                     Button {
                         dismissAction()

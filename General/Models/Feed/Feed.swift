@@ -50,142 +50,142 @@ final class Feed {
 
 extension Feed {
     @MainActor
-    static func update() async throws {
-        if SwiftDataStack.isPresentingDemo { return }
-
-        try await FeedSource.update()
-
-        let descriptor = FetchDescriptor<FeedSource>()
-        let feedSources = try SwiftDataStack.modelContext.fetch(descriptor)
-
-        for feedSource in feedSources {
-            try await Feed.update(for: feedSource)
+    static func update(only requested: Set<URL>? = nil, isCurrent: () -> Bool) async throws {
+        guard isCurrent() else { throw CancellationError() }
+        let sources = try await FeedSource.update()
+        try await refresh(
+            sources: sources, only: requested, selection: { .current },
+            isCurrent: { isCurrent() && !SwiftDataStack.isPresentingDemo }
+        ) { source in
+            try await update(for: source, session: .shared)
         }
     }
 
     @MainActor
-    static func update(for feedSource: FeedSource) async throws {
-        if SwiftDataStack.isPresentingDemo { return }
+    static func refresh(
+        sources: [FeedSource],
+        only requested: Set<URL>? = nil,
+        selection: () -> FeedSelection,
+        isCurrent: () -> Bool = { true },
+        load: (FeedSource) async throws -> Void
+    ) async throws {
+        var failures: [(url: URL, error: Error)] = []
+        for source in sources {
+            try Task.checkCancellation()
+            guard isCurrent() else { throw CancellationError() }
+            if let requested, !requested.contains(source.url) { continue }
+            // A source can be switched off while the previous request is in flight.
+            guard selection().shows(source.name) else { continue }
+            do {
+                try await load(source)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                failures.append((source.url, error))
+            }
+        }
+        try Task.checkCancellation()
+        if !failures.isEmpty { throw FeedRefreshFailure(failures: failures) }
+    }
 
-        let parseResult = try? await withCheckedThrowingContinuation { continuation in
-            FeedParser(URL: feedSource.url)
-                .parseAsync { result in
-                    switch result {
-                    case .success(let success):
-                        continuation.resume(returning: success)
-                    case .failure(let failure):
-                        continuation.resume(throwing: failure)
-                    }
-                }
+    @MainActor
+    static func update(for source: FeedSource, session: URLSession) async throws {
+        // The displayed container can switch to demo while a live refresh is suspended.
+        guard let context = source.modelContext else { throw CancellationError() }
+        let data = try await session.feedData(from: source.url)
+        let parsed = await withCheckedContinuation { continuation in
+            FeedParser(data: data).parseAsync { continuation.resume(returning: $0) }
+        }
+        try Task.checkCancellation()
+        guard source.modelContext === context else { throw CancellationError() }
+        let result = try parsed.get()
+
+        let articles: [Article]
+        if let items = result.rssFeed?.items {
+            articles = items.compactMap(Article.init(item:))
+        } else if let entries = result.atomFeed?.entries {
+            articles = entries.compactMap(Article.init(entry:))
+        } else {
+            return
         }
 
-        if let rssItems = parseResult?.rssFeed?.items {
-            for item in rssItems {
-                let feedURL = URL(string: item.link ?? "example.com")!
-                let feedTitle = item.title ?? "!!No title found for this Feed"
-                let feedKeywords = Set(item.categories?.map { $0.value ?? "" } ?? [])
-                let feedDescription = item.description
-                let feedDate = item.pubDate ?? Date()
-                let feedColorHex = feedSource.colorHex
+        for article in articles {
+            let url = article.url
+            try context.upsert(
+                predicate: #Predicate<Feed> { $0.url == url },
+                update: { feed in
+                    feed.title = article.title
+                    feed.keywords = article.keywords
+                    feed.detailText = article.detail
+                    if let date = article.date { feed.datePosted = date }
+                    feed.imageURL = article.imageURL
+                    feed.colorHex = source.colorHex
+                    feed.source = source
+                },
+                create: {
+                    let feed = Feed(
+                        title: article.title,
+                        keywords: article.keywords,
+                        detailText: article.detail,
+                        datePosted: article.date ?? Date(),
+                        url: url,
+                        imageURL: article.imageURL,
+                        colorHex: source.colorHex
+                    )
+                    feed.source = source
+                    return feed
+                },
+                save: false
+            )
+        }
+        if !articles.isEmpty { try context.save() }
+    }
+}
 
-                var feedImageURL: URL?
-                if let enclosure = item.enclosure, enclosure.attributes?.type == "image/jpeg",
-                    let urlString = enclosure.attributes?.url
-                {
-                    feedImageURL = URL(string: urlString)
-                }
+struct FeedRefreshFailure: Error {
+    let failures: [(url: URL, error: Error)]
+}
 
-                try SwiftDataStack.modelContext.upsert(
-                    predicate: #Predicate<Feed> { $0.url == feedURL },
-                    update: { feed in
-                        feed.title = feedTitle
-                        feed.keywords = feedKeywords
-                        feed.detailText = feedDescription
-                        feed.datePosted = feedDate
-                        feed.imageURL = feedImageURL
-                        feed.colorHex = feedColorHex
-                        feed.source = feedSource
-                    },
-                    create: {
-                        let newFeed = Feed(
-                            title: feedTitle,
-                            keywords: feedKeywords,
-                            detailText: feedDescription,
-                            datePosted: feedDate,
-                            url: feedURL,
-                            imageURL: feedImageURL,
-                            colorHex: feedColorHex
-                        )
-                        newFeed.source = feedSource
-                        return newFeed
-                    }
-                )
-            }
-        } else if let atomEntries = parseResult?.atomFeed?.entries {
-            for entry in atomEntries {
-                let feedURL = URL(string: entry.links?.first?.attributes?.href ?? "example.com")!
-                let feedTitle = entry.title ?? "!!No title found for this Feed"
-                let feedKeywords = Set(entry.categories?.map { $0.attributes?.label ?? "" } ?? [])
-                let feedDescription = entry.summary?.value
-                let feedDate = entry.updated ?? Date()
-                let feedColorHex = feedSource.colorHex
+private struct Article {
+    let url: URL
+    let title: String
+    let keywords: Set<String>
+    let detail: String?
+    let date: Date?
+    let imageURL: URL?
 
-                try SwiftDataStack.modelContext.upsert(
-                    predicate: #Predicate<Feed> { $0.url == feedURL },
-                    update: { feed in
-                        feed.title = feedTitle
-                        feed.keywords = feedKeywords
-                        feed.detailText = feedDescription
-                        feed.datePosted = feedDate
-                        feed.colorHex = feedColorHex
-                        feed.source = feedSource
-                    },
-                    create: {
-                        let newFeed = Feed(
-                            title: feedTitle,
-                            keywords: feedKeywords,
-                            detailText: feedDescription,
-                            datePosted: feedDate,
-                            url: feedURL,
-                            colorHex: feedColorHex
-                        )
-                        newFeed.source = feedSource
-                        return newFeed
-                    }
-                )
-            }
+    init?(item: RSSFeedItem) {
+        guard let url = Self.webURL(item.link), let title = item.title, !title.isEmpty else { return nil }
+        self.url = url
+        self.title = title
+        keywords = Set(item.categories?.compactMap { $0.value } ?? [])
+        detail = item.description
+        date = item.pubDate
+        if let attributes = item.enclosure?.attributes, attributes.type == "image/jpeg", let image = attributes.url {
+            imageURL = URL(string: image)
+        } else {
+            imageURL = nil
         }
     }
 
-    convenience init(item: RSSFeedItem, source: FeedSource) {
-        self.init(
-            title: item.title ?? "!!No title found for this Feed",
-            keywords: Set(item.categories?.map { $0.value ?? "" } ?? []),
-            detailText: item.description,
-            datePosted: item.pubDate ?? Date(),
-            url: URL(string: item.link ?? "example.com")!,
-            colorHex: source.colorHex
-        )
-
-        self.source = source
-
-        if let enclosure = item.enclosure, enclosure.attributes?.type == "image/jpeg",
-            let urlString = enclosure.attributes?.url
-        {
-            self.imageURL = URL(string: urlString)
-        }
+    init?(entry: AtomFeedEntry) {
+        // A self link identifies the Atom resource. Only alternate links open the article.
+        let articleURL = entry.links?.lazy.compactMap { link -> URL? in
+            guard let attributes = link.attributes,
+                  (attributes.rel ?? "alternate").lowercased() == "alternate" else { return nil }
+            return Self.webURL(attributes.href)
+        }.first
+        guard let url = articleURL, let title = entry.title, !title.isEmpty else { return nil }
+        self.url = url
+        self.title = title
+        keywords = Set(entry.categories?.compactMap { $0.attributes?.label } ?? [])
+        detail = entry.summary?.value
+        date = entry.updated
+        imageURL = nil
     }
 
-    convenience init(entry: AtomFeedEntry, source: FeedSource) {
-        self.init(
-            title: entry.title ?? "!!No title found for this Feed",
-            keywords: Set(entry.categories?.map { $0.attributes?.label ?? "" } ?? []),
-            detailText: entry.summary?.value,
-            datePosted: entry.updated ?? Date(),
-            url: URL(string: entry.links?.first?.attributes?.href ?? "example.com")!,
-            colorHex: source.colorHex
-        )
-
-        self.source = source
+    private static func webURL(_ link: String?) -> URL? {
+        guard let link, let url = URL(string: link), FeedCatalog.isWebURL(url) else { return nil }
+        return url
     }
 }

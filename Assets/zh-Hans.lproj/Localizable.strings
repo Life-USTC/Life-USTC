@@ -1,5 +1,16 @@
 "Recent" = "最近";
 "Feed" = "通知";
+"Refresh List" = "刷新列表";
+"Couldn’t refresh %@." = "无法刷新“%@”。";
+"Couldn’t refresh %d sources." = "有 %d 个来源未能刷新。";
+"Review Sources" = "查看通知来源";
+"Last refresh failed" = "上次刷新失败";
+"Unread" = "未读";
+"Mark Displayed Articles as Read" = "将当前显示的通知标为已读";
+"All Sources Hidden" = "已隐藏全部通知来源";
+"Choose Sources" = "选择通知来源";
+"No Articles" = "暂无通知";
+"Hidden sources stop refreshing. Turn a source back on to see its saved articles." = "隐藏的来源将停止刷新。重新开启后，可立即查看已缓存的通知。";
 "Home" = "主页";
 "Features" = "应用";
 "Settings" = "设置";
@@ -167,8 +178,6 @@
 "Use reader" = "使用阅读器";
 "General" = "概览";
 "Reader would generaly improve reading experience for web page that aren't optimized for mobile." = "阅读器会改善部分未针对手机优化的网页";
-"Feed source to show" = "显示的通知来源";
-"A reload may be required for this to take effect." = "可能需要重启应用来生效";
 
 "%@ days left" = "%@天后";
 "1 day left" = "明天";
