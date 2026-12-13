@@ -137,21 +137,21 @@ final class CampusJourneyTests: XCTestCase {
             XCTFail("Missing departed-trips switch")
             return
         }
-        let control = toggle.switches.firstMatch
-        guard control.waitForExistence(timeout: 5) else {
+        let switches = toggle.switches
+        guard switches.element.waitForExistence(timeout: 5) else {
             XCTFail("Missing native departed-trips switch")
             return
         }
-        guard control.value as? String == "0" else {
+        guard switches.element.value as? String == "0" else {
             XCTFail("Expected departed trips to start hidden")
             return
         }
-        let ready = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: control)
-        guard XCTWaiter.wait(for: [ready], timeout: 5) == .completed else {
-            XCTFail("Unavailable native departed-trips switch")
-            return
-        }
+        // Resolve the off state and enabled flag in the same live query as the hit test.
+        let control = switches.matching(NSPredicate(format: "enabled == true AND value == '0'")).element
+        guard requireJourneyCondition(
+            "The native departed-trips switch should be enabled and hittable within five seconds",
+            timeout: 5, condition: { control.isHittable }
+        ) else { return }
         guard switchIsClearOfNavigation() else {
             XCTFail("Departed-trips switch is clipped by navigation")
             return

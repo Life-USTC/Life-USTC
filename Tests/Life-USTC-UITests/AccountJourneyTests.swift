@@ -107,10 +107,20 @@ final class AccountJourneyTests: XCTestCase {
 
     @MainActor
     private func closeWebsite(returningTo pageID: String, applicationFrame: CGRect) {
-        let browser = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "BrowserView")).firstMatch
-        let done = browser.buttons.matching(NSPredicate(format: "identifier == %@ AND label IN %@ AND enabled == true", "Close", ["Done", "Close", "完成", "关闭"])).firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 10))
-        XCTAssertTrue(browser.waitForExistence(timeout: 10))
+        // Safari's Close button is in the top bar. Avoid searching the web page for it.
+        let browser = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "BrowserView")).element
+        let bar = browser.children(matching: .other).matching(identifier: "TopBrowserBar").element
+        let done = bar.children(matching: .button).matching(NSPredicate(
+            format: "identifier == %@ AND label IN %@ AND enabled == true", "Close", ["Done", "Close", "完成", "关闭"]
+        )).element
+        guard done.waitForExistence(timeout: 10) else {
+            XCTFail("Missing website Close button")
+            return
+        }
+        guard browser.waitForExistence(timeout: 10) else {
+            XCTFail("Missing website browser")
+            return
+        }
         guard requireJourneyCondition(
             "The website Close control should be hittable within ten seconds",
             timeout: 10, condition: { done.isHittable }
