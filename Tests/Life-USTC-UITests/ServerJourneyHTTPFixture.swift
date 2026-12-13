@@ -24,7 +24,7 @@ final class ServerJourneyHTTPFixture {
 
     private let queue = DispatchQueue(label: "LifeUSTC.ServerJourneyFixture")
     private var listener: NWListener?
-    private var connections: [NWConnection] = []
+    private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var received: [Request] = []
     private var membership: [Int: String] = [43: "teaching_assistant"]
     private var pendingCatalogFailure = false
@@ -99,7 +99,6 @@ final class ServerJourneyHTTPFixture {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let listener = try NWListener(using: parameters)
-        self.listener = listener
         let ready = DispatchSemaphore(value: 0)
         listener.stateUpdateHandler = { state in
             switch state {
@@ -109,18 +108,24 @@ final class ServerJourneyHTTPFixture {
                 break
             }
         }
-        listener.newConnectionHandler = { [weak self] connection in
-            guard let self else { return }
-            self.connections.append(connection)
+        listener.newConnectionHandler = { [weak self, weak listener] connection in
+            guard let self, let listener, self.listener === listener else {
+                connection.cancel()
+                return
+            }
+            self.connections[ObjectIdentifier(connection)] = connection
             connection.start(queue: self.queue)
             self.receive(connection, buffered: Data())
         }
-        listener.start(queue: queue)
+        queue.sync {
+            self.listener = listener
+            listener.start(queue: queue)
+        }
         guard ready.wait(timeout: .now() + 5) == .success,
               let port = listener.port,
               let url = URL(string: "http://127.0.0.1:\(port.rawValue)")
         else {
-            listener.cancel()
+            stop()
             throw StartError.listenerNotReady
         }
         return url
@@ -128,21 +133,27 @@ final class ServerJourneyHTTPFixture {
 
     func stop() {
         queue.sync {
-            connections.forEach { $0.cancel() }
-            connections.removeAll()
-            pendingYoungPages.removeAll()
             listener?.cancel()
             listener = nil
+            pendingYoungPages.removeAll()
+            let remaining = connections.values
+            connections.removeAll()
+            remaining.forEach { $0.cancel() }
         }
+    }
+
+    // Completion and teardown run on the same queue. Only the first closes the connection.
+    private func close(_ connection: NWConnection) {
+        connections.removeValue(forKey: ObjectIdentifier(connection))?.cancel()
     }
 
     private func receive(_ connection: NWConnection, buffered: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, finished, error in
-            guard let self else { return }
+            guard let self, self.connections[ObjectIdentifier(connection)] != nil else { return }
             var buffer = buffered
             if let data { buffer.append(data) }
             guard buffer.count <= 131_072 else {
-                connection.cancel()
+                self.close(connection)
                 return
             }
             if let request = self.parseRequest(buffer) {
@@ -158,7 +169,7 @@ final class ServerJourneyHTTPFixture {
             } else if !finished && error == nil {
                 self.receive(connection, buffered: buffer)
             } else {
-                connection.cancel()
+                self.close(connection)
             }
         }
     }
@@ -192,13 +203,13 @@ final class ServerJourneyHTTPFixture {
 
     private func send(_ object: Any, status: Int, to connection: NWConnection) {
         guard let body = object as? Data ?? (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) else {
-            connection.cancel()
+            close(connection)
             return
         }
         let reason = status == 200 ? "OK" : "Fixture Failure"
         let head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
-        connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in
-            connection.cancel()
+        connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { [weak self] _ in
+            self?.close(connection)
         })
     }
 

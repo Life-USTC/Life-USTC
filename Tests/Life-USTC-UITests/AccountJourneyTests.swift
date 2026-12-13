@@ -115,11 +115,15 @@ final class AccountJourneyTests: XCTestCase {
             "The website Close control should be hittable within ten seconds",
             timeout: 10, condition: { done.isHittable }
         ) else { return }
+        let readsBeforeClose = requestCount("GET", "/api/account/profile")
         done.tap()
         let management = app.navigationBars["Account Management"]
         let deadline = ProcessInfo.processInfo.systemUptime + 10
         let returnedToPage: () -> Bool = {
+            // The sheet's onDismiss starts this read. Avoid querying Safari's retiring remote view.
             guard ProcessInfo.processInfo.systemUptime < deadline,
+                  self.requestCount("GET", "/api/account/profile") > readsBeforeClose,
+                  ProcessInfo.processInfo.systemUptime < deadline,
                   let snapshot = try? self.app.snapshot(),
                   ProcessInfo.processInfo.systemUptime <= deadline else { return false }
             var pending = snapshot.children
@@ -142,7 +146,7 @@ final class AccountJourneyTests: XCTestCase {
             }
             return hasManagement && hasPage && ProcessInfo.processInfo.systemUptime <= deadline
         }
-        // Get the first snapshot immediately. The waiter delays its first poll.
+        // Check the return immediately. The waiter delays its first poll.
         if !returnedToPage() {
             let remaining = deadline - ProcessInfo.processInfo.systemUptime
             guard remaining > 0 else {
