@@ -28,12 +28,18 @@ final class CompactLoginTests: XCTestCase {
         func openForm() {
             app.launch()
             let entry = app.buttons["welcome_university"]
+            func ready() -> Bool {
+                guard entry.exists && entry.isEnabled && entry.isHittable else { return false }
+                let frame = entry.frame
+                let bar = app.navigationBars.firstMatch
+                return app.frame.contains(frame) && (!bar.exists || bar.frame.maxY <= frame.minY)
+            }
             for _ in 0..<4 {
-                if entry.exists && entry.isHittable { break }
+                if ready() { break }
                 app.swipeUp()
             }
-            XCTAssertTrue(entry.isHittable)
-            entry.tap()
+            XCTAssertTrue(ready())
+            entry.press(forDuration: 0.2)
         }
         openForm()
 
@@ -46,7 +52,9 @@ final class CompactLoginTests: XCTestCase {
         let undergraduate = app.buttons[chinese ? "本科生" : "Undergraduate"]
         let graduate = app.buttons[chinese ? "研究生" : "Graduate"]
         let notice = app.staticTexts["login_privacy_notice"]
+        let bar = app.navigationBars.firstMatch
         let fields: [(String, XCUIElement)] = [
+            ("navigation", bar),
             ("username", username), ("password", password), ("submit", submit),
             ("type-label", app.staticTexts[chinese ? "学生类别" : "Student Type"]),
             ("undergraduate", undergraduate), ("graduate", graduate),
@@ -59,6 +67,7 @@ final class CompactLoginTests: XCTestCase {
             add(image)
             var rows = ["viewport \(app.frame)"]
             for (name, element) in fields {
+                if state.hasPrefix("choices-") && ["username", "password", "type-label"].contains(name) { continue }
                 rows.append(element.exists ? "\(name) \(element.frame) hit=\(element.isHittable)" : "\(name) absent")
             }
             let geometry = XCTAttachment(string: rows.joined(separator: "\n"))
@@ -93,20 +102,48 @@ final class CompactLoginTests: XCTestCase {
         XCTAssertTrue(username.waitForExistence(timeout: 10))
         XCTAssertFalse(keyboard.exists)
         var seen = Set<String>()
-        for index in 0...4 {
+        var noticeHeight: CGFloat?
+        var covered: CGFloat = 0
+        for index in 0...7 {
             capture("choices-\(index)")
-            let bar = app.navigationBars.firstMatch
-            let top = bar.exists ? bar.frame.maxY : app.frame.minY
-            for (name, field) in [("undergraduate", undergraduate), ("graduate", graduate), ("notice", notice)] {
-                if field.exists && field.isHittable && field.frame.maxY <= submit.frame.minY
+            XCTAssertTrue(bar.exists && submit.isHittable)
+            let top = bar.frame.maxY
+            let bottom = submit.frame.minY - 8
+            XCTAssertGreaterThan(bottom - top, 240)
+            for (name, field) in [("undergraduate", undergraduate), ("graduate", graduate)] {
+                if field.exists && field.isHittable && field.frame.maxY <= bottom
                     && field.frame.minY >= top && app.frame.contains(field.frame) {
                     seen.insert(name)
                 }
             }
-            if seen.count == 3 || index == 4 { break }
-            app.swipeUp(velocity: .slow)
+            if notice.exists {
+                let frame = notice.frame
+                let start = max(0, top - frame.minY)
+                let end = min(frame.height, bottom - frame.minY)
+                if end > start {
+                    XCTAssertTrue(notice.isHittable)
+                    XCTAssertTrue(frame.minX >= app.frame.minX && frame.maxX <= app.frame.maxX)
+                    XCTAssertLessThanOrEqual(start, max(0, covered - 16))
+                    XCTAssertEqual(noticeHeight ?? frame.height, frame.height)
+                    XCTAssertTrue(notice.label.contains("Life@USTC"))
+                    XCTAssertTrue(notice.label.contains(chinese ? "钥匙串" : "Keychain"))
+                    noticeHeight = frame.height
+                    covered = max(covered, end)
+                }
+            }
+            if seen.count == 2 && noticeHeight == covered { break }
+            if index == 7 { break }
+            // A short pan keeps successive cuts of the same notice overlapping.
+            let screen = app.frame
+            let startY = bottom - 36
+            let endY = startY - min(210, (bottom - top) / 2)
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: (startY - screen.minY) / screen.height))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: (endY - screen.minY) / screen.height))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: 230, thenHoldForDuration: 0.2)
         }
-        XCTAssertEqual(seen, ["undergraduate", "graduate", "notice"])
+        XCTAssertEqual(seen, ["undergraduate", "graduate"])
+        XCTAssertGreaterThan(covered, 0)
+        XCTAssertEqual(try XCTUnwrap(noticeHeight), covered)
         XCTAssertFalse(fixture.requests.contains { $0.method != "GET" || $0.headers["authorization"] != nil })
     }
 }
