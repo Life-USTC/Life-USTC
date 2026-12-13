@@ -25,6 +25,8 @@ final class ServerBusPlannerModel {
     private var revision: UUID?
     private var preferencesLoaded = false
     private var selectionChanged = false
+    @ObservationIgnored private var latestRefresh = UUID()
+    @ObservationIgnored private var displayedRequest: DepartureRequest?
     private(set) var timetable: ServerCampusBusTimetable?
     private(set) var routeResult: ServerBusRouteSearchResponse?
     private(set) var next: ServerBusNextResponse?
@@ -46,16 +48,23 @@ final class ServerBusPlannerModel {
     }
 
     var canSavePreference: Bool { client.isAuthenticated && revision == client.sessionRevision && preferencesLoaded && selectionChanged && !isSavingPreference }
-    var queryKey: String { "\(origin ?? 0):\(destination ?? 0):\(dayType):\(showDeparted):\(versionKey ?? "current")" }
+
+    struct DepartureRequest: Equatable {
+        let revision: UUID
+        let query: ServerBusNextQuery
+    }
+
+    func departureRequest(locale: String) -> DepartureRequest? {
+        guard let origin, let destination, origin != destination else { return nil }
+        return DepartureRequest(revision: client.sessionRevision, query: .init(
+            originCampusId: origin, destinationCampusId: destination, dayType: dayType,
+            includeDeparted: showDeparted, versionKey: versionKey, locale: locale
+        ))
+    }
+
     var selectedDayType: ServerBusDayType {
         if let explicit = ServerBusDayType(rawValue: dayType) { return explicit }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
-        switch calendar.component(.weekday, from: next?.atTime ?? Date()) {
-        case 1: return .sunday
-        case 7: return .saturday
-        default: return .weekday
-        }
+        return ServerBusDayType(on: next?.atTime ?? Date())
     }
 
     func selectOrigin(_ id: Int?) { origin = id; selectionChanged = true; saveRecentRoute() }
@@ -135,30 +144,42 @@ final class ServerBusPlannerModel {
     }
 
     func refreshDepartures(locale: String) async {
-        let key = queryKey
-        guard let origin, let destination, origin != destination else {
-            isLoadingDepartures = false
+        let refresh = UUID()
+        latestRefresh = refresh
+        departureError = nil
+        let request = departureRequest(locale: locale)
+        // Keep the current timetable in place during its one-minute refresh.
+        if request != displayedRequest {
             next = nil
             routeResult = nil
+            displayedRequest = nil
+        }
+        guard let request else {
+            isLoadingDepartures = false
             return
         }
-        let expectedRevision = client.sessionRevision
-        isLoadingDepartures = true
-        departureError = nil
-        next = nil
-        routeResult = nil
-        defer { if key == queryKey { isLoadingDepartures = false } }
+        isLoadingDepartures = next == nil
+        defer { if latestRefresh == refresh { isLoadingDepartures = false } }
+
+        func isCurrent() -> Bool {
+            latestRefresh == refresh && !Task.isCancelled && request == departureRequest(locale: locale)
+        }
         do {
-            async let routes = client.searchBusRoutes(origin: origin, destination: destination, versionKey: versionKey, locale: locale)
-            async let departures = client.fetchNextBuses(.init(originCampusId: origin, destinationCampusId: destination,
-                                                               dayType: dayType, includeDeparted: showDeparted,
-                                                               versionKey: versionKey, locale: locale))
+            let query = request.query
+            async let routes = client.searchBusRoutes(origin: query.originCampusId, destination: query.destinationCampusId,
+                                                      versionKey: query.versionKey, locale: query.locale)
+            async let departures = client.fetchNextBuses(query)
             let response = try await (routes, departures)
-            guard key == queryKey, expectedRevision == client.sessionRevision, !Task.isCancelled else { return }
+            guard isCurrent() else { return }
             routeResult = response.0
             next = response.1
+            displayedRequest = request
         } catch is CancellationError { return }
-        catch { if key == queryKey, expectedRevision == client.sessionRevision { departureError = error.localizedDescription } }
+        catch {
+            guard isCurrent() else { return }
+            next = nil
+            departureError = error.localizedDescription
+        }
     }
 
     func trips(for routeID: Int) -> [ServerBusTrip] {
@@ -184,8 +205,7 @@ final class ServerBusPlannerModel {
     }
 
     private var referenceMinutes: Int {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let calendar = ProductCalendar.calendar
         let date = next?.atTime ?? Date()
         return calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
     }

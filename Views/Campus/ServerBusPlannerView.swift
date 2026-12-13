@@ -11,28 +11,19 @@ struct ServerBusPlannerView: View {
             if let error = model.error { Section { ListLoadErrorRow(message: error) { await model.load() } } }
             if model.isLoading && model.timetable == nil { ProgressView("Loading bus timetable…") }
             if let timetable = model.timetable {
-                Section("Next Departure") {
+                Section {
                     if model.isLoadingDepartures { ProgressView() }
-                    if let next = model.next {
-                        let upcoming = Array(next.departures.filter { $0.status == "upcoming" }.prefix(3))
-                        if let first = upcoming.first {
-                            departureRow(first, prominent: true)
-                            ForEach(Array(upcoming.dropFirst())) { departure in departureRow(departure, prominent: false) }
-                        } else {
-                            Text(next.message ?? "No upcoming departures".localized).foregroundStyle(.secondary)
-                            if let following = next.nextAvailableDeparture {
-                                Text("Next Available Service").font(.caption).foregroundStyle(.secondary)
-                                departureRow(following, prominent: false)
-                                Text(dayTitle(following.dayType.rawValue)).font(.caption)
-                            }
-                        }
-                        Text(String(format: "Updated at %@ (Shanghai)".localized, campusClock(next.atTime, locale: locale)))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                    if let next = model.next { departureRows(next) }
                     if let error = model.departureError {
                         ListLoadErrorRow(message: error) { await model.refreshDepartures(locale: campusAPILocale(locale)) }
                     }
                     if model.origin == model.destination { Text("Choose different departure and arrival campuses.").foregroundStyle(.secondary) }
+                } header: {
+                    Text("Next Departure")
+                } footer: {
+                    if let updated = model.next?.atTime {
+                        Text(String(format: "Updated at %@ (Shanghai)".localized, campusClock(updated, locale: locale)))
+                    }
                 }
                 Section("Route") {
                     Picker("From", selection: Binding(get: { model.origin }, set: { model.selectOrigin($0) })) {
@@ -111,7 +102,7 @@ struct ServerBusPlannerView: View {
         .navigationTitle("Bus Timetable")
         .accountToolbar()
         .task(id: "\(account.sessionRevision):\(model.versionKey ?? "current")") { await model.load() }
-        .task(id: "\(model.queryKey):\(locale.identifier)") {
+        .task(id: model.departureRequest(locale: campusAPILocale(locale))) {
             while !Task.isCancelled {
                 await model.refreshDepartures(locale: campusAPILocale(locale))
                 do { try await Task.sleep(for: .seconds(60)) } catch { return }
@@ -123,23 +114,66 @@ struct ServerBusPlannerView: View {
         }
     }
 
-    private func departureRow(_ departure: ServerBusDeparture, prominent: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text((departure.departureEstimated ? "~" : "") + (departure.departureTime ?? "Unknown time".localized))
-                    .font(prominent ? .largeTitle.bold() : .headline)
-                    .foregroundStyle(prominent ? Color.accentColor : Color.primary)
-                Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                Text((departure.arrivalEstimated ? "~" : "") + (departure.arrivalTime ?? "Unknown time".localized))
-                    .font(prominent ? .title2 : .body)
+    @ViewBuilder
+    private func departureRows(_ response: ServerBusNextResponse) -> some View {
+        let options = response.boardingOptions
+        if let first = options.first {
+            VStack(alignment: .leading, spacing: 6) {
+                if let date = first.serviceDayTitle(locale: locale) {
+                    Label(date, systemImage: "calendar").font(.subheadline.weight(.medium))
+                } else if first.id == response.nextAvailableDeparture?.id {
+                    Text(String(format: "Next available service · %@".localized, dayTitle(first.dayType.rawValue)))
+                        .font(.subheadline.weight(.medium))
+                }
+                clocks(first, prominent: true)
+                routeDescription(first)
             }
-            .monospacedDigit()
-            if let origin = departure.originCampus, let destination = departure.destinationCampus {
-                Text("\(campusName(origin, locale: locale)) → \(campusName(destination, locale: locale))")
+            .accessibilityElement(children: .combine)
+            ForEach(Array(options.dropFirst())) { trip in
+                VStack(alignment: .leading, spacing: 4) {
+                    clocks(trip, prominent: false)
+                    if trip.routeId == first.routeId {
+                        Text("Also on this route").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        routeDescription(trip)
+                    }
+                }
+                .accessibilityElement(children: .combine)
             }
-            Text(departure.route.descriptionPrimary).font(.caption).foregroundStyle(.secondary)
+        } else {
+            Text(response.message ?? "No upcoming departures".localized).foregroundStyle(.secondary)
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func routeDescription(_ trip: ServerBusDeparture) -> some View {
+        if let origin = trip.originCampus, let destination = trip.destinationCampus {
+            Text("\(campusName(origin, locale: locale)) → \(campusName(destination, locale: locale))")
+        }
+        Text(trip.route.descriptionPrimary).font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func clocks(_ trip: ServerBusDeparture, prominent: Bool) -> some View {
+        let departure = Text(trip.departureClock)
+            .font(prominent ? .largeTitle.bold() : .headline)
+            .foregroundStyle(prominent ? Color.accentColor : Color.primary)
+            .accessibilityLabel(Text(String(format: "Departs %@".localized, trip.departureClock)))
+        let arrival = trip.arrivalClock
+        let arrivalLabel = String(format: "Arrives %@".localized, arrival)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                departure
+                Image(systemName: "arrow.right").foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(arrival).font(prominent ? .title2 : .body)
+                    .accessibilityLabel(Text(arrivalLabel))
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 2) {
+                departure
+                Text(arrivalLabel)
+            }
+        }
+        .monospacedDigit()
     }
 
     private func stopClock(campusID: Int, trip: ServerBusTrip) -> String {
@@ -159,7 +193,7 @@ struct ServerBusPlannerView: View {
     private func versionLabel(_ version: ServerCampusBusTimetable.Version) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
-        formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        formatter.timeZone = ProductCalendar.timeZone
         formatter.dateStyle = .medium
         let date = formatter.string(from: version.effectiveFrom ?? version.importedAt)
         return String(format: "Timetable from %@".localized, date)

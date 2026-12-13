@@ -145,9 +145,12 @@ delivery organizations separately. Each organization opens its own activity
 page. Series and individual sessions link to each other using public activity
 IDs. Existing organizer follows remain attached to their original records.
 
-Bus maps show timetable estimates and refresh each minute; they do not report
-GPS positions. Valid recent local routes are restored, while authenticated bus
-preferences take priority. Version selection uses localized effective dates.
+The shuttle planner uses the server's next trip, including service after a gap
+in the timetable. It labels service dates and overnight arrivals in Shanghai
+time. Older responses retain the published clocks and day type. Bus maps show
+timetable estimates and refresh each minute without reporting GPS positions.
+Valid recent local routes are restored, while authenticated bus preferences
+take priority. Version selection uses localized effective dates.
 
 ## Account management
 

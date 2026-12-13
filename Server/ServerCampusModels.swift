@@ -108,6 +108,9 @@ struct ServerBusDeparture: Decodable, Identifiable {
     let route: ServerBusRouteSummary
     let originCampus: ServerBusCampus?
     let destinationCampus: ServerBusCampus?
+    let serviceDate: String?
+    let departureAtMs: Int64?
+    let arrivalAtMs: Int64?
     let departureTime: String?
     let arrivalTime: String?
     let departureEstimated: Bool
@@ -116,6 +119,7 @@ struct ServerBusDeparture: Decodable, Identifiable {
     let dayType: ServerBusDayType
     let status: String
     var id: Int { tripId }
+    var canBoard: Bool { status == "upcoming" && departureTime?.isEmpty == false }
 }
 
 struct ServerBusNextResponse: Decodable {
@@ -124,12 +128,38 @@ struct ServerBusNextResponse: Decodable {
     let atTime: Date
     let dayType: ServerBusDayType
     let totalRoutes: Int
+    let timeZone: String?
     let departures: [ServerBusDeparture]
+    let nextDeparture: ServerBusDeparture?
     let nextAvailableDeparture: ServerBusDeparture?
     let message: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case originCampus, destinationCampus, atTime, dayType, totalRoutes, timeZone
+        case departures, nextDeparture, nextAvailableDeparture, message
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        originCampus = try values.decodeIfPresent(ServerBusCampus.self, forKey: .originCampus)
+        destinationCampus = try values.decodeIfPresent(ServerBusCampus.self, forKey: .destinationCampus)
+        atTime = try values.decode(Date.self, forKey: .atTime)
+        dayType = try values.decode(ServerBusDayType.self, forKey: .dayType)
+        totalRoutes = try values.decode(Int.self, forKey: .totalRoutes)
+        timeZone = try values.decodeIfPresent(String.self, forKey: .timeZone)
+        departures = try values.decode([ServerBusDeparture].self, forKey: .departures)
+        nextAvailableDeparture = try values.decodeIfPresent(ServerBusDeparture.self, forKey: .nextAvailableDeparture)
+        message = try values.decodeIfPresent(String.self, forKey: .message)
+        // An explicit null means no service. Only legacy responses omit the key.
+        if values.contains(.nextDeparture) {
+            nextDeparture = try values.decodeIfPresent(ServerBusDeparture.self, forKey: .nextDeparture)
+        } else {
+            nextDeparture = departures.first(where: \.canBoard) ?? nextAvailableDeparture
+        }
+    }
 }
 
-struct ServerBusNextQuery {
+struct ServerBusNextQuery: Equatable {
     var originCampusId: Int
     var destinationCampusId: Int
     var dayType: String = "auto"
