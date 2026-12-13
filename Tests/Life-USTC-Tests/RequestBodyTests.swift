@@ -14,23 +14,34 @@ final class RequestBodyTests: XCTestCase {
 
     func testStreamFailureDoesNotReturnPartialData() throws {
         var request = URLRequest(url: try XCTUnwrap(URL(string: "https://fixture.example/test")))
-        let stream = InterruptedStream(data: Data([1, 2]))
+        let stream = InterruptedStream(data: Data())
         request.httpBodyStream = stream
         XCTAssertThrowsError(try RequestBody.data(request)) { error in
             XCTAssertEqual((error as? URLError)?.code, .networkConnectionLost)
         }
+        XCTAssertEqual(stream.bytesRead, 1)
         XCTAssertEqual(stream.streamStatus, .closed)
     }
 }
 
 private final class InterruptedStream: InputStream {
-    private var interrupted = false
+    // Darwin's InputStream is abstract when subclassed, including open and close.
+    private var status = Stream.Status.notOpen
+    private(set) var bytesRead = 0
+
+    override func open() { status = .open }
+    override func close() { status = .closed }
+    override var streamStatus: Stream.Status { status }
+    override var hasBytesAvailable: Bool { status == .open }
+    override var streamError: Error? { status == .error ? URLError(.networkConnectionLost) : nil }
 
     override func read(_ buffer: UnsafeMutablePointer<UInt8>, maxLength len: Int) -> Int {
-        guard !interrupted else { return -1 }
-        interrupted = true
-        return super.read(buffer, maxLength: min(len, 1))
+        guard status == .open, len > 0, bytesRead == 0 else {
+            status = .error
+            return -1
+        }
+        buffer[0] = 1
+        bytesRead += 1
+        return 1
     }
-
-    override var streamError: Error? { URLError(.networkConnectionLost) }
 }
