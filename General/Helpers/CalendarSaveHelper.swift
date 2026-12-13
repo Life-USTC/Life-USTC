@@ -4,13 +4,7 @@ import SwiftUI
 
 @MainActor
 enum CalendarSaveHelper {
-    private static var saving = false
-
-    static func save(_ export: CalendarExport) async throws {
-        guard !saving else { throw CalendarExportError.inProgress }
-        saving = true
-        defer { saving = false }
-
+    static func save(_ export: CalendarExport, session: () -> CalendarExport.Session?) async throws {
         // Uncommitted writes must never reach another export or another EventKit client.
         let store = EKEventStore()
         let context = SwiftDataStack.modelContext
@@ -26,16 +20,16 @@ enum CalendarSaveHelper {
                 try CalendarEventFactory.fromExam($0, in: store)
             }
         }
-        try await export.replace(itemCount: events.count, authorize: {
+        try await export.replace(itemCount: events.count, session: session, authorize: {
             switch EKEventStore.authorizationStatus(for: .event) {
             case .fullAccess: return true
             case .denied, .restricted: return false
             default: return try await store.requestFullAccessToEvents()
             }
-        }) { previous in
+        }, prepare: {
             await CalendarEventFactory.addCoordinates(to: events)
-            try Task.checkCancellation()
-            return try commit(events, to: store, title: title, replacing: previous)
+        }) { previous in
+            try commit(events, to: store, title: title, replacing: previous)
         }
     }
 

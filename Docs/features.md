@@ -90,6 +90,18 @@ Section details share or copy the public iCal URL using the section JW identity;
 combined exports select up to 50 subscriptions and use sorted, unique internal
 section IDs.
 
+Save to Calendar in the timetable and exam views writes separate calendars
+for classes and exams. The app replaces only its own previously saved events
+that are still in their original destination. Server accounts, the local
+university schedule and demo data have separate records. When the current
+account cannot be verified, reload the account and schedule before retrying.
+
+After an upgrade or a device restore, Calendar may show duplicate events
+from an earlier export. In Apple's Calendar app, open Calendars and temporarily
+hide the older calendar to compare the schedules. Check individual entries
+for personal notes or edits before removing any confirmed duplicates. Keep
+the calendar and any entries you are unsure about.
+
 ## Community and files
 
 Course, section, teacher, teaching-assignment and homework entries lead to their

@@ -32,7 +32,7 @@ struct CalendarExportButton: View {
     @MainActor
     private func save() async -> LocalizedStringKey {
         do {
-            try await CalendarSaveHelper.save(export)
+            try await CalendarSaveHelper.save(export) { ServerAccountStore.shared.calendarExportSession }
             return "Calendar updated."
         } catch CalendarExportError.empty {
             return "There are no events to save."
@@ -42,6 +42,8 @@ struct CalendarExportButton: View {
             return "Choose a writable calendar account in Settings, then try again."
         } catch CalendarExportError.inProgress {
             return "A calendar export is already in progress."
+        } catch CalendarExportError.accountUnavailable {
+            return "Check your account and reload the schedule before saving again."
         } catch {
             return "Could not update the calendar. Please try again."
         }

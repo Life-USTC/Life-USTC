@@ -985,4 +985,5 @@
 "Allow full calendar access for Life@USTC in Settings, then try again." = "请在“设置”中允许 Life@USTC 完全访问日历，然后重试。";
 "Choose a writable calendar account in Settings, then try again." = "请在“设置”中选择可写入的日历账户，然后重试。";
 "A calendar export is already in progress." = "日程正在导出，请稍候。";
+"Check your account and reload the schedule before saving again." = "请确认当前账户，重新加载日程后再保存。";
 "Could not update the calendar. Please try again." = "无法更新日历，请重试。";
