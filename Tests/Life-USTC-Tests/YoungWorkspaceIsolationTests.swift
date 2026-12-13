@@ -20,6 +20,21 @@ final class YoungWorkspaceIsolationTests: XCTestCase {
     }
 
     @MainActor
+    func testReplacedSessionCannotReadEventOrOrganizerSettings() async throws {
+        let previous = client.sessionRevision
+        try replaceAccount()
+        do {
+            _ = try await client.fetchYoungEventSubscription(youngId: "previous-event", expectedRevision: previous)
+            XCTFail("The event read must be tied to the original session")
+        } catch is CancellationError {}
+        do {
+            _ = try await client.fetchYoungOrganizerSubscription(organizerId: "previous-organizer", expectedRevision: previous)
+            XCTFail("The organizer read must be tied to the original session")
+        } catch is CancellationError {}
+        XCTAssertTrue(MockURLProtocol.capturedRequests.isEmpty)
+    }
+
+    @MainActor
     func testReplacingAuthenticatedAccountHidesEventSubscriptionsAndRejectsOldUnsubscribe() async throws {
         let model = YoungEventSubscriptionsModel(client: client)
         MockURLProtocol.stubJSON(page([["youngId": "previous-event", "createdAt": timestamp,

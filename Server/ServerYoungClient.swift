@@ -111,9 +111,9 @@ extension ServerClient {
     }
 
     func fetchYoungEventSubscription(
-        youngId: String
+        youngId: String, expectedRevision: UUID
     ) async throws -> ServerYoungEventSubscriptionState {
-        try await request(.getYoungEventSubscription(youngId: youngId))
+        try await request(.getYoungEventSubscription(youngId: youngId), expectedRevision: expectedRevision)
     }
 
     func updateYoungEventSubscription(
@@ -151,9 +151,9 @@ extension ServerClient {
     }
 
     func fetchYoungOrganizerSubscription(
-        organizerId: String
+        organizerId: String, expectedRevision: UUID
     ) async throws -> ServerYoungOrganizerSubscriptionState {
-        try await request(.getYoungOrganizerSubscription(organizerId: organizerId))
+        try await request(.getYoungOrganizerSubscription(organizerId: organizerId), expectedRevision: expectedRevision)
     }
 
     func updateYoungOrganizerSubscription(

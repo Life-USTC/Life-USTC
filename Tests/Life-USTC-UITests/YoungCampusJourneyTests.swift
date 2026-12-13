@@ -262,12 +262,19 @@ final class YoungCampusJourneyTests: XCTestCase {
         enableDeadlineReminder()
         assertText("Workspace fixture unavailable")
         XCTAssertEqual(switchControl("young.subscription.deadline").value as? String, "0")
+        XCTAssertEqual(fixture.requests.filter { $0.path == path }.map(\.method), ["GET", "PUT"])
         open("young.subscription.retry")
         waitUntil { self.fixture.requests.filter { $0.method == "PUT" && $0.path == path }.count == 2 }
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"),
                                                 object: switchControl("young.subscription.deadline"))
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 10), .completed)
-        let writes = fixture.requests.filter { $0.method == "PUT" && $0.path == path }
+        let attempts = fixture.requests.filter { $0.path == path }
+        XCTAssertEqual(attempts.map(\.method), ["GET", "PUT", "PUT"])
+        let writes = attempts.filter { $0.method == "PUT" }
+        guard writes.count == 2 else {
+            XCTFail("Expected one reminder write and one explicit retry")
+            return
+        }
         XCTAssertEqual(writes[0].jsonBody as NSDictionary, writes[1].jsonBody as NSDictionary)
         XCTAssertEqual(writes[1].jsonBody["subscribed"] as? Bool, true)
         XCTAssertEqual(writes[1].jsonBody["remindSignup"] as? Bool, true)
@@ -312,6 +319,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         waitForRequest("PUT", followPath)
         XCTAssertEqual(fixture.requests.last { $0.method == "PUT" && $0.path == followPath }?.jsonBody["subscribed"] as? Bool, false)
         assertText("Following this organizer does not subscribe you to its activities.")
+        XCTAssertEqual(fixture.requests.filter { $0.path == followPath }.map(\.method), ["GET", "PUT"])
         capture("YoungOrganizer")
         back()
         assertText("No Followed Organizers")
