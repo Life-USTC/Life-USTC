@@ -104,13 +104,27 @@ final class WorkspaceJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["todo.edit.\(id)"].waitForExistence(timeout: 10))
         back()
         let event = app.buttons["workspace_event_todo_due:\(id)"]
-        guard app.revealJourneyButton(event) || event.waitForExistence(timeout: 10) else {
+        let titles = event.staticTexts.matching(NSPredicate(format: "label == %@", title))
+        let screen = app.frame
+        let navigation = app.navigationBars["Workspace"]
+        let tabs = app.tabBars.firstMatch
+        func encloses(_ outer: CGRect, _ inner: CGRect) -> Bool {
+            !inner.isEmpty && outer.minX <= inner.minX && inner.maxX <= outer.maxX
+                && outer.minY <= inner.minY && inner.maxY <= outer.maxY
+        }
+        func titleIsVisible() -> Bool {
+            guard titles.count == 1, titles.element.isHittable else { return false }
+            let row = event.frame
+            return encloses(screen, row) && encloses(row, titles.element.frame)
+                && (!navigation.exists || navigation.frame.intersection(row).isEmpty)
+                && (!tabs.exists || tabs.frame.intersection(row).isEmpty)
+        }
+        guard app.revealJourneyButton(event, showing: titleIsVisible) || event.waitForExistence(timeout: 10) else {
             XCTFail("Missing created todo on the workspace")
             return
         }
-        let titles = event.staticTexts.matching(NSPredicate(format: "label == %@", title))
         guard requireJourneyCondition("Expected one actionable title inside the created todo", timeout: 10, condition: {
-            event.isEnabled && event.isHittable && titles.count == 1 && titles.element.isHittable
+            event.isEnabled && event.isHittable && titleIsVisible()
         }) else { return }
         titles.element.press(forDuration: 0.2)
         XCTAssertTrue(app.staticTexts["todo.detail.title"].waitForExistence(timeout: 10))

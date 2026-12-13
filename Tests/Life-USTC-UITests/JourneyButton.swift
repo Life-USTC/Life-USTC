@@ -62,16 +62,19 @@ extension XCUIApplication {
     }
 
     @MainActor
-    func revealJourneyButton(_ button: XCUIElement) -> Bool {
-        let present = button.exists || button.waitForExistence(timeout: 2)
-        if present && button.isHittable { return true }
-        for _ in 0..<8 {
-            swipeUp()
-            if button.exists && button.isHittable { return true }
+    func revealJourneyButton(_ button: XCUIElement, showing content: (() -> Bool)? = nil) -> Bool {
+        func visible() -> Bool {
+            button.isHittable && (content?() ?? true)
         }
-        for _ in 0..<8 {
-            swipeDown()
-            if button.exists && button.isHittable { return true }
+        let present = button.exists || button.waitForExistence(timeout: 2)
+        if present && visible() { return true }
+        // Back can restore a row with the label above the visible part of the list.
+        let downFirst = content != nil && present && button.frame.midY < frame.midY
+        for down in [downFirst, !downFirst] {
+            for _ in 0..<8 {
+                if down { swipeDown() } else { swipeUp() }
+                if button.exists && visible() { return true }
+            }
         }
         return false
     }

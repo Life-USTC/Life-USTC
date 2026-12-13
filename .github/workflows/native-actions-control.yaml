@@ -38,8 +38,8 @@ jobs:
 
       - name: Require only the isolated control on the candidate
         run: |
-          test "$(git rev-parse HEAD^)" = e823359b9cc9db0a8e1b93c6260240447026b91f
-          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/native-actions-control.yaml
+          test "$(git rev-parse HEAD^2)" = 3132e424e7f9543dea9be2d02ba052ae8fa4dc3e
+          test "$(git diff --name-only HEAD^2 HEAD)" = .github/workflows/native-actions-control.yaml
 
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
