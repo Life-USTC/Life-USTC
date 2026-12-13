@@ -64,6 +64,8 @@ struct ServerAccountView: View {
                         store.logout()
                     } label: {
                         Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                 }
             } else if store.isAuthenticated {

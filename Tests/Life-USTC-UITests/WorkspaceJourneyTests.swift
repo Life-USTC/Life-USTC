@@ -313,11 +313,10 @@ final class WorkspaceJourneyTests: XCTestCase {
             selectAll.tap()
         }
         field.typeText(new.isEmpty ? XCUIKeyboardKey.delete.rawValue : new)
-        let updated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+        requireJourneyCondition("Expected the edited value in \(id)", timeout: 10) {
             guard let value = field.value as? String else { return false }
             return new.isEmpty ? ["", "Notes"].contains(value) : value == new
-        }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 10), .completed)
+        }
     }
 
     @MainActor
@@ -339,9 +338,10 @@ final class WorkspaceJourneyTests: XCTestCase {
         if row.value as? String != value {
             let target = row.switches.firstMatch
             XCTAssertTrue(target.waitForExistence(timeout: 5), "Missing native Due Date switch")
-            let ready = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: target)
-            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
+            guard requireJourneyCondition(
+                "The native Due Date switch should be enabled and hittable within five seconds",
+                timeout: 5, condition: { target.isEnabled && target.isHittable }
+            ) else { return }
             // Move the thumb once from its current position to the requested state.
             let thumb = target.coordinate(withNormalizedOffset: CGVector(dx: enabled ? 0.2 : 0.8, dy: 0.5))
             let destination = target.coordinate(withNormalizedOffset: CGVector(dx: enabled ? 0.8 : 0.2, dy: 0.5))
