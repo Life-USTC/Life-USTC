@@ -59,13 +59,16 @@ final class YoungCampusJourneyTests: XCTestCase {
         let dateRange = app.switches["young.filters.dateRange"]
         reveal(dateRange)
         XCTAssertTrue(dateRange.waitForExistence(timeout: 10), "Missing switch: young.filters.dateRange")
-        let nativeDateRange = dateRange.switches.element
-        XCTAssertTrue(nativeDateRange.exists, "Missing native date-range switch")
-        let dateRangeReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: nativeDateRange)
-        XCTAssertEqual(XCTWaiter.wait(for: [dateRangeReady], timeout: 10), .completed)
+        let switches = dateRange.switches
+        XCTAssertTrue(switches.element.exists, "Missing native date-range switch")
+        let offSwitch = switches.matching(NSPredicate(format: "enabled == true AND value == '0'")).element
+        guard requireJourneyCondition(
+            "Expected an enabled, hittable date-range switch in the off position",
+            timeout: 10, condition: { offSwitch.isHittable }
+        ) else { return }
         XCTAssertEqual(dateRange.value as? String, "0")
-        // Tap the off-position thumb once and read the resulting value from the identified Toggle.
-        nativeDateRange.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        // One stationary press on the native thumb. The identified row must report the change.
+        offSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.2)
         waitUntil { dateRange.value as? String == "1" }
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10))
         try chooseFilter("active", value: "In source signup list")
