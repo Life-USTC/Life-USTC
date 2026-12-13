@@ -329,8 +329,13 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
     private func hasSameSize(_ first: CGRect, _ next: CGRect) -> Bool {
         let xError = first.minX.ulp + first.maxX.ulp + next.minX.ulp + next.maxX.ulp
         let yError = first.minY.ulp + first.maxY.ulp + next.minY.ulp + next.maxY.ulp
-        return abs(first.width - next.width) <= xError + first.width.ulp + next.width.ulp
-            && abs(first.height - next.height) <= yError + first.height.ulp + next.height.ulp
+        guard abs(first.width - next.width) <= xError + first.width.ulp + next.width.ulp else { return false }
+        if abs(first.height - next.height) <= yError + first.height.ulp + next.height.ulp { return true }
+
+        // Some AX heights are single-precision values widened to CGFloat. Require an
+        // exact conversion in both directions before accepting adjacent Float values.
+        guard let a = Float(exactly: first.height), let b = Float(exactly: next.height) else { return false }
+        return a.nextUp == b || b.nextUp == a
     }
 
     @MainActor

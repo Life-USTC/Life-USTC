@@ -8,6 +8,7 @@ import json
 import math
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
@@ -46,6 +47,21 @@ def catalog_identity_coverage():
          "required": [f"catalog-identity-{locale}-{state}" for state in states]}
         for locale, title in (("en", "English"), ("zh-Hans", "简体中文"))
     ]
+
+
+def same_field_height(first, current):
+    """Mirror the native height check without rounding either recorded interval."""
+    if math.isclose(first, current, rel_tol=0, abs_tol=1e-9):
+        return True
+    try:
+        values = struct.pack(">ff", first, current)
+    except OverflowError:
+        return False
+    if struct.unpack(">ff", values) != (first, current):
+        return False
+    # For positive heights, adjacent single-precision values have consecutive bits.
+    a, b = struct.unpack(">II", values)
+    return abs(a - b) == 1
 
 
 def verify_catalog_segments(attachments, manifest, screenshots):
@@ -100,8 +116,7 @@ def verify_catalog_segments(attachments, manifest, screenshots):
         initial_height = segments[0][3]
         covered = 0
         for expected, (part, start, end, height) in enumerate(segments, 1):
-            # Native frame subtraction can introduce a few ULPs of noise after scrolling.
-            if not math.isclose(height, initial_height, rel_tol=0, abs_tol=1e-9):
+            if not same_field_height(initial_height, height):
                 errors.append(f"Inconsistent field height for {field} at part {part}")
             if part != expected or not start <= covered < end:
                 errors.append(f"Discontinuous coverage for {field} at part {part}")

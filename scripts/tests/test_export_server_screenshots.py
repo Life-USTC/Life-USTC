@@ -140,6 +140,30 @@ class ScreenshotExporterTests(unittest.TestCase):
             self.attachments, self.output, exporter.catalog_identity_coverage(), "catalog-identity-")
         self.assertEqual(errors, [])
 
+    def test_identity_keeps_raw_single_precision_heights_and_requires_the_last_edge(self):
+        field = "catalog-identity-en-HistoricalScheduleTeacher-Field1-Part"
+        # Original iPhone frames before and after scrolling the same teacher label.
+        first, next_height = 497.3333740234375, 497.3333435058594
+        for start, height, end, problem in [
+            (first, next_height, next_height, None),
+            (next_height, first, first, None),
+            (first, 497.33331298828125, 497.33331298828125, "Inconsistent field height"),
+            (first, (first + next_height) / 2, next_height, "Inconsistent field height"),
+            (next_height, first, next_height, "Incomplete coverage"),
+        ]:
+            with self.subTest(start=start, height=height, end=end):
+                self.manifest([self.identity_record("en", [
+                    (field + "1", f"0.0...366.0/{start}"),
+                    (field + "2", f"0.0...{end}/{height}"),
+                ])])
+                captures, _, errors = exporter.collect_screenshots(
+                    self.attachments, self.output, exporter.catalog_identity_coverage(), "catalog-identity-")
+                if problem:
+                    self.assertIn(problem, " ".join(errors))
+                else:
+                    self.assertEqual(errors, [])
+                    self.assertEqual([c["visible_range"]["height"] for c in captures], [start, height])
+
     def test_identity_rejects_a_missing_final_png_with_preserved_geometry(self):
         field = "catalog-identity-en-CourseDetail-Field1-Part"
         record = self.identity_record("en", [
