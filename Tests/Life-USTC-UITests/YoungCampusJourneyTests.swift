@@ -39,7 +39,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         app.launch()
         openYoung()
         open("activities_list")
-        assertText("Campus workshop · 智 · 校级")
+        assertText("Campus workshop · 智育 · 校级")
         assertText("Campus workshop · 未来模块 · 国际级")
         let search = app.searchFields.firstMatch
         reveal(search)
@@ -53,7 +53,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         XCTAssertTrue(category.waitForExistence(timeout: 10))
         category.tap()
         category.typeText("Campus workshop\n")
-        try chooseFilter("module", value: "智")
+        try chooseFilter("module", value: "智育")
         try chooseFilter("activityLevel", value: "校级")
         try chooseFilter("timeBasis", value: "Registration window")
         let dateRange = app.switches["young.filters.dateRange"]
@@ -141,7 +141,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         open("young.filters.organizers.retry")
         try chooseFilter("organizer", value: "Student Arts Association",
                          optionID: "young.filters.organizer.option.\(PublicDiscoveryHTTPState.artsOrganizer)")
-        try chooseFilter("module", value: "智")
+        try chooseFilter("module", value: "智育")
         open("young.filters.apply")
         waitForRequest("GET", "/api/catalog/young-events", query: ["organizerId": PublicDiscoveryHTTPState.artsOrganizer, "module": "智"])
         assertText("There are no activities matching this filter.")
@@ -167,6 +167,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         let signup = app.descendants(matching: .any).matching(identifier: "young.signup").firstMatch
         reveal(signup)
         XCTAssertTrue(signup.exists)
+        XCTAssertTrue(signup.label.contains("Open Young website"))
         let subscription = switchControl("young.subscription.enabled")
         XCTAssertLessThan(signup.frame.minY, subscription.frame.minY)
         for hidden in ["Registered", "Graduate students only", "800-414-186", "External sponsor fixture",

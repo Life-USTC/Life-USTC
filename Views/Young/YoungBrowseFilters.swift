@@ -60,8 +60,8 @@ struct YoungBrowseFiltersView: View {
                 Section {
                     Picker("Module", selection: $draft.module) {
                         Text("All").tag(nil as String?)
-                        ForEach(["德", "智", "体", "美", "劳"], id: \.self) { value in
-                            Text(value).tag(Optional(value))
+                        ForEach(YoungModule.choices) { module in
+                            Text(module.title).tag(Optional(module.id))
                         }
                     }
                     .accessibilityIdentifier("young.filters.module")

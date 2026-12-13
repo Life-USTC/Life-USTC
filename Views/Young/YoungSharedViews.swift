@@ -172,13 +172,6 @@ enum YoungFormatting {
         return key.localized
     }
 
-    static func eventStatus(_ event: ServerYoungEvent) -> String {
-        if let status = event.status?.trimmingCharacters(in: .whitespacesAndNewlines), !status.isEmpty {
-            return status
-        }
-        return (event.isActive ? "Open" : "Closed").localized
-    }
-
     static func calendarEvents(
         _ events: [ServerYoungEvent], on date: Date, mode: YoungCalendarDisplayMode, basis: YoungEventTimeBasis
     ) -> [ServerYoungEvent] {
@@ -223,45 +216,32 @@ enum YoungFormatting {
         String(format: key.localized, arguments: arguments)
     }
 
-    static func dateRange(_ start: Date?, _ end: Date?, includeYear: Bool = false) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = YoungCalendarDate.calendar
-        formatter.timeZone = YoungCalendarDate.shanghai
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = includeYear ? "yyyy-MM-dd HH:mm" : "M月d日 HH:mm"
+    static func dateRange(
+        _ start: Date?, _ end: Date?, includeYear: Bool = false, locale: Locale = .current
+    ) -> String {
+        let time = Date.FormatStyle(
+            time: .shortened, locale: locale, calendar: YoungCalendarDate.calendar, timeZone: YoungCalendarDate.shanghai
+        )
+        let day = time.month(.abbreviated).day()
+        let full = includeYear ? day.year() : day
         switch (start, end) {
         case let (start?, end?):
-            return "\(formatter.string(from: start)) – \(formatter.string(from: end))"
+            let sameDay = YoungCalendarDate.calendar.isDate(start, inSameDayAs: end)
+            return "\(start.formatted(full)) – \(end.formatted(sameDay ? time : full))"
         case let (start?, nil):
-            return formatter.string(from: start)
+            return start.formatted(full)
         case let (nil, end?):
-            return localizedFormat("Ends %@", formatter.string(from: end))
+            return localizedFormat("Ends %@", end.formatted(full))
         case (nil, nil):
             return "Time unavailable".localized
         }
     }
 
-    static func rangeTitle(for mode: YoungCalendarDisplayMode, date: Date) -> String {
-        let range = YoungCalendarDate.range(for: mode, date: date)
-        return range.from == range.to ? range.from : "\(range.from) – \(range.to)"
-    }
-
-    static func dayTitle(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = YoungCalendarDate.calendar
-        formatter.timeZone = YoungCalendarDate.shanghai
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "M月d日 EEEE"
-        return formatter.string(from: date)
-    }
-
-    static func monthTitle(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = YoungCalendarDate.calendar
-        formatter.timeZone = YoungCalendarDate.shanghai
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "yyyy年M月"
-        return formatter.string(from: date)
+    static func dayTitle(_ date: Date, locale: Locale = .current) -> String {
+        let style = Date.FormatStyle(
+            locale: locale, calendar: YoungCalendarDate.calendar, timeZone: YoungCalendarDate.shanghai
+        )
+        return date.formatted(style.month(.abbreviated).day().weekday(.wide))
     }
 
     static func countText(_ count: Int, key: String) -> String {
@@ -291,27 +271,13 @@ struct YoungEventRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(event.name)
-                        .font(.headline)
-                    if let organizer = event.primaryOrganizerName, !organizer.isEmpty {
-                        Text(organizer)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 8)
-                if event.sourceMissing == true {
-                    Text("Source missing")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(YoungFormatting.eventStatus(event))
-                        .font(.caption2.bold())
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("young.status.\(event.youngId)")
-                }
+            Text(event.name)
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+            if let organizer = event.primaryOrganizerName, !organizer.isEmpty {
+                Text(organizer)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
 
             let range = event.dateRange(for: basis)
@@ -319,7 +285,16 @@ struct YoungEventRow: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            let facts = [event.category, event.module, event.activityLevel]
+            TimelineView(.explicit(YoungEventStatus.transitions(for: event))) { context in
+                Text(YoungEventStatus(event, now: context.date).summary)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("young.status.\(event.youngId)")
+            }
+
+            let module = YoungModule.title(event.module, code: event.moduleCode)
+            let facts = [event.category, module, event.activityLevel]
                 .compactMap { $0 }.filter { !$0.isEmpty }
             if !facts.isEmpty {
                 Text(facts.joined(separator: " · "))
