@@ -5,6 +5,7 @@
 //  Created by Ode on 2023/9/14.
 //
 
+import LifeClientCore
 import SwiftUI
 import SwiftyJSON
 
@@ -89,8 +90,8 @@ extension USTCBusData {
 
     /// Fetch from the legacy static server JSON.
     static func fetchFromStatic() async throws -> USTCBusData {
-        let url = URL(string: "\(Constants.ustcStaticURLPrefix)/bus_data_v3.json")
-        let (data, _) = try await URLSession.shared.data(from: url!)
+        guard let baseURL = URL(string: Constants.ustcStaticURLPrefix) else { throw URLError(.badURL) }
+        let data = try await ClientCoreSchool(session: .shared).fetchStaticBus(baseURL: baseURL)
         return try JSONDecoder().decode(USTCBusData.self, from: data)
     }
 

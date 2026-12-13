@@ -14,28 +14,21 @@ private let logger = AppLogger.logger(for: "USTCBlackboard")
 /// Provides typed access to bb.ustc.edu.cn APIs.
 struct USTCBlackboardService {
     let session: URLSession
+    private var connection: ClientCoreSchool { ClientCoreSchool(session: session) }
 
     init(session: URLSession = .shared) {
         self.session = session
     }
 
     func establishSession() async throws -> Bool {
-        let (data, response) = try await session.data(from: USTCCAS.blackboardCASLoginURL)
-        if let linkURL = try USTCCAS.blackboardLoginURL(from: data) {
-            let (linkData, _) = try await session.data(from: linkURL)
-            if let finalURL = try USTCCAS.blackboardFinalURL(from: linkData) {
-                _ = try await session.data(from: finalURL)
-            }
-        }
-        // The original login response remains the success signal after both optional hops.
-        return response.url == USTCCAS.blackboardHomeURL
+        try await connection.establishBlackboardSession()
     }
 
     // MARK: - Calendar Events (Homework)
 
     /// Fetch homework/calendar events from Blackboard.
     func fetchCalendarEvents() async throws -> [USTCBlackboardSelectedCalendarEvent] {
-        let (data, _) = try await session.data(from: USTCBlackboard.selectedCalendarEventsURL)
+        let data = try await connection.fetchBlackboardEvents()
         let events = try USTCBlackboard.parseSelectedCalendarEvents(data)
         logger.debug("Fetched \(events.count) BB calendar events")
         return events

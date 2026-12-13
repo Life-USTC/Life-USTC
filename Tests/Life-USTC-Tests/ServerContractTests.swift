@@ -20,7 +20,7 @@ final class ServerContractTests: XCTestCase {
         super.tearDown()
     }
 
-    func testExistingEndpointsUseCurrentDomains() {
+    func testExistingEndpointsUseCurrentDomains() throws {
         let endpoints: [(ServerEndpoint, String)] = [
             (.me, "/api/account/profile"),
             (.overview, "/api/workspace/overview"),
@@ -31,7 +31,8 @@ final class ServerContractTests: XCTestCase {
             (.metadata, "/api/catalog/metadata"),
         ]
         for (endpoint, expectedPath) in endpoints {
-            XCTAssertEqual(endpoint.path, expectedPath)
+            let request = try endpoint.buildURLRequest(baseURL: client.baseURL)
+            XCTAssertEqual(request.url?.path, expectedPath)
         }
     }
 
@@ -116,7 +117,7 @@ final class ServerContractTests: XCTestCase {
         let request = try XCTUnwrap(MockURLProtocol.capturedRequests.first)
         XCTAssertEqual(request.url?.path, "/api/workspace/subscriptions/import-codes")
         XCTAssertEqual(request.httpMethod, "POST")
-        let body = try requestBody(request)
+        let body = try RequestBody.json(request)
         XCTAssertEqual(body["codes"] as? [String], ["MATH001.01", "UNKNOWN"])
         XCTAssertEqual(body["semesterId"] as? Int, 1)
         XCTAssertNil(body["sectionIds"])
@@ -132,7 +133,7 @@ final class ServerContractTests: XCTestCase {
         let request = try XCTUnwrap(MockURLProtocol.capturedRequests.first)
         XCTAssertEqual(request.url?.path, "/api/workspace/homeworks/homework-1/completion")
         XCTAssertEqual(request.httpMethod, "PUT")
-        XCTAssertEqual(try requestBody(request)["completed"] as? Bool, true)
+        XCTAssertEqual(try RequestBody.json(request)["completed"] as? Bool, true)
         XCTAssertTrue(response.completed)
     }
 
@@ -146,8 +147,12 @@ final class ServerContractTests: XCTestCase {
         XCTAssertEqual(shared.meta.viewer.userId, "user-1")
         XCTAssertEqual(shared.pagination.page, 2)
         let sharedRequest = try XCTUnwrap(MockURLProtocol.capturedRequests.first)
-        XCTAssertEqual(sharedRequest.url?.path, "/api/community/section-homeworks")
-        XCTAssertEqual(URLComponents(url: sharedRequest.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value, "42")
+        let sharedURL = try XCTUnwrap(sharedRequest.url)
+        XCTAssertEqual(sharedURL.path, "/api/community/section-homeworks")
+        let sharedQuery = try XCTUnwrap(URLComponents(url: sharedURL, resolvingAgainstBaseURL: false)?.queryItems)
+        XCTAssertEqual(sharedQuery.filter { $0.name == "sectionId" }.map(\.value), ["42"])
+        XCTAssertEqual(sharedQuery.filter { $0.name == "page" }.map(\.value), ["2"])
+        XCTAssertEqual(sharedQuery.filter { $0.name == "pageSize" }.map(\.value), ["10"])
 
         MockURLProtocol.stubJSON(["data": [], "pagination": pagination])
         let subscribed = try await client.fetchSubscribedHomeworks(page: 2, pageSize: 10)
@@ -184,22 +189,5 @@ final class ServerContractTests: XCTestCase {
             "workspace.todo:read", "workspace.todo:write", "workspace.calendar:read",
         ]).isSubset(of: scopes))
         XCTAssertFalse(scopes.contains { $0.hasPrefix("admin.") })
-    }
-
-    private func requestBody(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                XCTAssertGreaterThanOrEqual(count, 0)
-                if count <= 0 { break }
-                data.append(contentsOf: buffer.prefix(count))
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }

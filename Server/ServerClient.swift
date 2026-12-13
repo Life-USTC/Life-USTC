@@ -7,6 +7,7 @@
 
 import Foundation
 import KeychainAccess
+import LifeClientCore
 
 extension Notification.Name {
     static let serverSessionDidChange = Notification.Name("serverSessionDidChange")
@@ -23,16 +24,6 @@ private final class UITestTokenStore: TokenStore, @unchecked Sendable {
 #endif
 
 private let logger = AppLogger.logger(for: "ServerClient")
-
-private final class ServerBinaryTaskDelegate: NSObject, URLSessionTaskDelegate {
-    func urlSession(
-        _ session: URLSession, task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
-        completionHandler(nil)
-    }
-}
 
 // MARK: - Token Store Protocol
 
@@ -291,13 +282,11 @@ final class ServerClient: @unchecked Sendable {
             guard expectedRevision == revision else { throw CancellationError() }
             return (baseURL, session, revision, tokenStore.accessToken)
         }
-        var urlRequest = endpoint.buildURLRequest(baseURL: configuration.0)
+        var urlRequest = try endpoint.buildURLRequest(baseURL: configuration.0)
 
-        if !configuration.3.isEmpty {
-            urlRequest.setValue(
-                "Bearer \(configuration.3)",
-                forHTTPHeaderField: "Authorization"
-            )
+        let authorization = ClientCoreServer.bearerAuthorization(configuration.3)
+        if !authorization.isEmpty {
+            urlRequest.setValue(authorization, forHTTPHeaderField: "Authorization")
         }
 
         if let body = endpoint.body {
@@ -312,19 +301,17 @@ final class ServerClient: @unchecked Sendable {
             "\(urlRequest.httpMethod ?? "GET") \(urlRequest.url?.absoluteString ?? "")"
         )
 
-        let data: Data
-        let response: URLResponse
+        let httpResponse: ClientCoreHTTPResponse
         do {
-            (data, response) = try await configuration.1.data(for: urlRequest)
+            httpResponse = try await ClientCoreServer.send(urlRequest, session: configuration.1)
         } catch {
+            try Task.checkCancellation()
             logger.error("Network error: \(error.localizedDescription)")
             throw ServerError.networkError(error)
         }
 
         guard configuration.2 == sessionRevision else { throw CancellationError() }
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw ServerError.networkError(URLError(.badServerResponse))
-        }
+        let data = httpResponse.body
 
         logger.debug(
             "← \(httpResponse.statusCode) (\(data.count) bytes) \(urlRequest.url?.path ?? "")"
@@ -341,13 +328,15 @@ final class ServerClient: @unchecked Sendable {
                 throw ServerError.decodingError(error)
             }
         case 401:
-            let refresh = try configLock.withLock {
+            let plan = try configLock.withLock {
                 guard expectedRevision == revision else { throw CancellationError() }
-                return (available: !tokenStore.refreshToken.isEmpty,
-                        needed: tokenStore.accessToken == configuration.3)
+                return ClientCoreServer.authorizationRetry(
+                    statusCode: httpResponse.statusCode, canRetry: retry, hasRefreshToken: !tokenStore.refreshToken.isEmpty,
+                    tokenUnchanged: tokenStore.accessToken == configuration.3
+                )
             }
-            if retry, refresh.available {
-                if refresh.needed {
+            if plan.retry {
+                if plan.refresh {
                     try await refreshAccessToken(expectedRevision: configuration.2)
                 }
                 return try await request(endpoint, retry: false, expectedRevision: expectedRevision)
@@ -384,25 +373,21 @@ final class ServerClient: @unchecked Sendable {
             guard expectedRevision == revision else { throw CancellationError() }
             return (baseURL, session, tokenStore.accessToken)
         }
-        func port(_ url: URL) -> Int { url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80) }
         guard let url = request.url,
-              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              scheme == configuration.0.scheme?.lowercased(),
-              url.host?.lowercased() == configuration.0.host?.lowercased(),
-              port(url) == port(configuration.0), url.user == nil, url.password == nil,
-              ["GET", "PUT"].contains(request.httpMethod ?? "GET") else {
+              ClientCoreServer.attachmentAllowed(baseURL: configuration.0, targetURL: url, method: request.httpMethod ?? "GET")
+        else {
             throw ServerError.badRequest("Invalid attachment request")
         }
-        guard !configuration.2.isEmpty else { throw ServerError.notAuthenticated }
+        let authorization = ClientCoreServer.bearerAuthorization(configuration.2)
+        guard !authorization.isEmpty else { throw ServerError.notAuthenticated }
         var authorized = request
-        authorized.setValue("Bearer \(configuration.2)", forHTTPHeaderField: "Authorization")
+        authorized.setValue(authorization, forHTTPHeaderField: "Authorization")
         authorized.setValue(nil, forHTTPHeaderField: "Cookie")
         authorized.httpShouldHandleCookies = false
         authorized.cachePolicy = .reloadIgnoringLocalCacheData
-        let data: Data
-        let response: URLResponse
+        let response: ClientCoreHTTPResponse
         do {
-            (data, response) = try await configuration.1.data(for: authorized, delegate: ServerBinaryTaskDelegate())
+            response = try await ClientCoreServer.send(authorized, session: configuration.1, followsRedirects: false)
         } catch {
             guard expectedRevision == sessionRevision else { throw CancellationError() }
             try Task.checkCancellation()
@@ -410,19 +395,18 @@ final class ServerClient: @unchecked Sendable {
         }
         try Task.checkCancellation()
         guard expectedRevision == sessionRevision else { throw CancellationError() }
-        guard let response = response as? HTTPURLResponse else {
-            throw ServerError.networkError(URLError(.badServerResponse))
-        }
         switch response.statusCode {
-        case 200...299: return data
+        case 200...299: return response.body
         case 401:
-            let refresh = try configLock.withLock {
+            let plan = try configLock.withLock {
                 guard expectedRevision == revision else { throw CancellationError() }
-                return (available: !tokenStore.refreshToken.isEmpty,
-                        needed: tokenStore.accessToken == configuration.2)
+                return ClientCoreServer.authorizationRetry(
+                    statusCode: response.statusCode, canRetry: retry, hasRefreshToken: !tokenStore.refreshToken.isEmpty,
+                    tokenUnchanged: tokenStore.accessToken == configuration.2
+                )
             }
-            if retry, refresh.available {
-                if refresh.needed { try await refreshAccessToken(expectedRevision: expectedRevision) }
+            if plan.retry {
+                if plan.refresh { try await refreshAccessToken(expectedRevision: expectedRevision) }
                 return try await requestBinary(request, expectedRevision: expectedRevision, retry: false)
             }
             throw ServerError.notAuthenticated
@@ -436,26 +420,6 @@ final class ServerClient: @unchecked Sendable {
     /// Fire a request that returns no meaningful body (e.g. DELETE).
     func requestVoid(_ endpoint: ServerEndpoint) async throws {
         let _: SuccessResponse = try await request(endpoint)
-    }
-
-    // MARK: - Form Encoding
-
-    /// Encodes key-value pairs for application/x-www-form-urlencoded.
-    static func formEncode(_ params: [(String, String)]) -> Data {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        return params
-            .map { key, value in
-                let k =
-                    key.addingPercentEncoding(
-                        withAllowedCharacters: allowed) ?? key
-                let v =
-                    value.addingPercentEncoding(
-                        withAllowedCharacters: allowed) ?? value
-                return "\(k)=\(v)"
-            }
-            .joined(separator: "&")
-            .data(using: .utf8)!
     }
 
     // MARK: - Token Refresh
@@ -481,37 +445,24 @@ final class ServerClient: @unchecked Sendable {
     }
 
     private func performTokenRefresh(expectedRevision: UUID) async throws {
-        let configuration = configLock.withLock { (baseURL, session, revision, refreshToken) }
-        guard expectedRevision == configuration.2 else { throw CancellationError() }
-        let url = configuration.0.appendingPathComponent("api/auth/oauth2/token")
-        var urlRequest = URLRequest(url: url)
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue(
-            "application/x-www-form-urlencoded",
-            forHTTPHeaderField: "Content-Type"
-        )
-
-        let bodyParams: [(String, String)] = [
-            ("grant_type", "refresh_token"),
-            ("refresh_token", configuration.3),
-            ("client_id", ServerAuth.clientID),
-        ]
-        urlRequest.httpBody = Self.formEncode(bodyParams)
+        let configuration = try configLock.withLock {
+            guard expectedRevision == revision else { throw CancellationError() }
+            return (baseURL, session, refreshToken)
+        }
 
         logger.info("Refreshing access token")
 
-        let (data, response) = try await configuration.1.data(for: urlRequest)
+        let httpResponse = try await ClientCoreServer.refreshOAuthToken(
+            baseURL: configuration.0, session: configuration.1, clientID: ServerAuth.clientID, refreshToken: configuration.2
+        )
+        let data = httpResponse.body
 
         guard expectedRevision == sessionRevision else { throw CancellationError() }
 
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw ServerError.networkError(URLError(.badServerResponse))
-        }
         guard httpResponse.statusCode == 200 else {
             logger.error("Token refresh failed (\(httpResponse.statusCode))")
-            let errorResponse = try? decoder.decode(ServerErrorResponse.self, from: data)
             // Only an explicit rejected grant invalidates the session and its offline cache.
-            if httpResponse.statusCode == 400, errorResponse?.error == "invalid_grant" {
+            if ClientCoreServer.isRejectedOAuthGrant(httpResponse) {
                 guard clearTokens(expectedRevision: expectedRevision) else { throw CancellationError() }
                 throw ServerError.notAuthenticated
             }
@@ -527,6 +478,19 @@ final class ServerClient: @unchecked Sendable {
             }
         }
         logger.info("Token refresh succeeded")
+    }
+
+    func exchangeAuthorizationCode(
+        clientID: String, redirectURI: String, code: String, verifier: String, expectedRevision: UUID
+    ) async throws -> ClientCoreHTTPResponse {
+        let configuration = try configLock.withLock {
+            guard expectedRevision == revision else { throw CancellationError() }
+            return (baseURL, session)
+        }
+        return try await ClientCoreServer.exchangeAuthorizationCode(
+            baseURL: configuration.0, session: configuration.1, clientID: clientID,
+            redirectURI: redirectURI, code: code, verifier: verifier
+        )
     }
 
     // MARK: - Session

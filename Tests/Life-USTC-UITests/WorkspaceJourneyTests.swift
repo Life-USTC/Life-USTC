@@ -320,14 +320,20 @@ final class WorkspaceJourneyTests: XCTestCase {
 
     @MainActor
     private func setDueDate(_ enabled: Bool) {
-        if app.keyboards.firstMatch.exists {
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
             let title = app.textFields["todo.title"]
             let notes = app.descendants(matching: .any).matching(identifier: "todo.notes").firstMatch
             let savedTitle = title.value as? String
             let savedNotes = notes.value as? String
-            title.tap()
-            title.typeText("\n")
-            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+            let hideKeyboard = keyboard.buttons["Hide keyboard"]
+            if hideKeyboard.exists && hideKeyboard.isHittable {
+                hideKeyboard.tap()
+            } else {
+                title.tap()
+                title.typeText("\n")
+            }
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
             XCTAssertEqual(title.value as? String, savedTitle)
             XCTAssertEqual(notes.value as? String, savedNotes)
         }

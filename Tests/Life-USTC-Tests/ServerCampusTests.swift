@@ -17,7 +17,7 @@ final class ServerCampusTests: XCTestCase {
         client = nil
     }
 
-    func testPublicCampusEndpointsUseCanonicalLocationsAndCatalogSearchScope() {
+    func testPublicCampusEndpointsUseCanonicalLocationsAndCatalogSearchScope() throws {
         let cases: [(ServerEndpoint, String, [String: String])] = [
             (.campusLinks(locale: "en-us"), "/api/catalog/links", ["locale": "en-us"]),
             (.campusWeather(.main), "/api/catalog/weather", ["locationKey": "ustc-main"]),
@@ -27,22 +27,22 @@ final class ServerCampusTests: XCTestCase {
             (.roomMap(code: "ＧＴ-101"), "/api/catalog/rooms/ＧＴ-101/map", [:]),
         ]
         for (endpoint, path, query) in cases {
-            let request = endpoint.buildURLRequest(baseURL: client.baseURL)
+            let request = try endpoint.buildURLRequest(baseURL: client.baseURL)
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.url?.path, path)
             XCTAssertEqual(queryItems(request), query)
         }
     }
 
-    func testBusRoutesAndNextCarryExplicitStopsVersionAndDayWithoutAmbientPreferences() {
+    func testBusRoutesAndNextCarryExplicitStopsVersionAndDayWithoutAmbientPreferences() throws {
         let query = ServerBusNextQuery(originCampusId: 2, destinationCampusId: 3, dayType: "sunday", includeDeparted: true,
                                        versionKey: "past-version", atTime: "2035-09-15T10:30:00+08:00", locale: "en-us")
-        let next = ServerEndpoint.busNext(query).buildURLRequest(baseURL: client.baseURL)
+        let next = try ServerEndpoint.busNext(query).buildURLRequest(baseURL: client.baseURL)
         XCTAssertEqual(next.url?.path, "/api/catalog/bus/next")
         XCTAssertEqual(queryItems(next), ["originCampusId": "2", "destinationCampusId": "3", "dayType": "sunday",
                                          "includeDeparted": "true", "limit": "50", "versionKey": "past-version",
                                          "atTime": "2035-09-15T10:30:00+08:00", "locale": "en-us"])
-        let routes = ServerEndpoint.busRoutes(origin: 2, destination: 3, versionKey: nil, locale: "zh-cn")
+        let routes = try ServerEndpoint.busRoutes(origin: 2, destination: 3, versionKey: nil, locale: "zh-cn")
             .buildURLRequest(baseURL: client.baseURL)
         XCTAssertEqual(queryItems(routes), ["originCampusId": "2", "destinationCampusId": "3", "locale": "zh-cn"])
     }
@@ -54,8 +54,9 @@ final class ServerCampusTests: XCTestCase {
         XCTAssertTrue(body["preferredOriginCampusId"] is NSNull)
         XCTAssertTrue(body["preferredDestinationCampusId"] is NSNull)
         XCTAssertEqual(body["showDepartedTrips"] as? Bool, false)
-        XCTAssertEqual(ServerEndpoint.setBusPreferences(preference).path, "/api/workspace/bus-preferences")
-        XCTAssertEqual(ServerEndpoint.setBusPreferences(preference).method, "POST")
+        let request = try ServerEndpoint.setBusPreferences(preference).buildURLRequest(baseURL: client.baseURL)
+        XCTAssertEqual(request.url?.path, "/api/workspace/bus-preferences")
+        XCTAssertEqual(request.httpMethod, "POST")
     }
 
     func testPinUsesJsonBatchAndReturnsTheServerEvictionOrder() async throws {
@@ -65,7 +66,7 @@ final class ServerCampusTests: XCTestCase {
         XCTAssertEqual(request.url?.path, "/api/workspace/link-pins/batch")
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
-        let items = try body(request)["items"] as? [[String: String]]
+        let items = try RequestBody.json(request)["items"] as? [[String: String]]
         XCTAssertEqual(items, [["slug": "new", "action": "pin"]])
         XCTAssertEqual(result.pinnedSlugs, ["b", "c", "d", "new"])
     }
@@ -167,7 +168,7 @@ final class ServerCampusTests: XCTestCase {
         MockURLProtocol.requestHandler = { request in
             if request.url?.path == "/api/catalog/bus" { return try self.response(request, self.timetable()) }
             if request.httpMethod == "POST" {
-                XCTAssertEqual(try self.body(request)["showDepartedTrips"] as? Bool, false)
+                XCTAssertEqual(try RequestBody.json(request)["showDepartedTrips"] as? Bool, false)
                 return try self.response(request, ["preference": self.preference(origin: 2, showDeparted: false)])
             }
             return try self.response(request, ["preference": self.preference(origin: 2, showDeparted: true)])
@@ -431,23 +432,6 @@ final class ServerCampusTests: XCTestCase {
     }
     private func queryItems(_ request: URLRequest) -> [String: String] {
         Dictionary(uniqueKeysWithValues: (URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-    }
-    private func body(_ request: URLRequest) throws -> [String: Any] {
-        let data: Data
-        if let body = request.httpBody { data = body }
-        else if let stream = request.httpBodyStream {
-            stream.open()
-            defer { stream.close() }
-            var bytes = Data()
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                bytes.append(buffer, count: count)
-            }
-            data = bytes
-        } else { data = Data() }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
     private func response(_ request: URLRequest, _ object: [String: Any], status: Int = 200) throws -> (HTTPURLResponse, Data) {
         (HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!,

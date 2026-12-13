@@ -115,7 +115,7 @@ final class HomeworkModelTests: XCTestCase {
         MockURLProtocol.stubJSON(["completed": true, "completedAt": timestamp])
         let retried = await model.retryMutation()
         XCTAssertTrue(retried)
-        let body = try requestBody(XCTUnwrap(MockURLProtocol.capturedRequests.last))
+        let body = try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last))
         XCTAssertEqual(body["completed"] as? Bool, true)
         XCTAssertNil(model.mutationError)
         XCTAssertFalse(model.canRetryMutation)
@@ -159,7 +159,7 @@ final class HomeworkModelTests: XCTestCase {
         MockURLProtocol.stubJSON(["completed": false, "completedAt": NSNull()])
         let retried = await model.retryMutation()
         XCTAssertTrue(retried)
-        let body = try requestBody(XCTUnwrap(MockURLProtocol.capturedRequests.last))
+        let body = try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last))
         XCTAssertEqual(body["completed"] as? Bool, false)
         XCTAssertEqual(model.homework?.completion?.completedAt, completedAt)
 
@@ -296,22 +296,6 @@ final class HomeworkModelTests: XCTestCase {
     private func page(_ homeworks: [[String: Any]]) -> [String: Any] {
         ["data": homeworks, "pagination": ["page": 1, "pageSize": 50,
                                           "total": homeworks.count, "totalPages": 1]]
-    }
-
-    private func requestBody(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                data.append(contentsOf: buffer.prefix(count))
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }
 

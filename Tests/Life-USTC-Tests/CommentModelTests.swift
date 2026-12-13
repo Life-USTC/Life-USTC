@@ -119,7 +119,7 @@ final class CommentModelTests: XCTestCase {
         XCTAssertEqual(model.comments.first?.children?.first?.id, "focus")
         MockURLProtocol.requestHandler = { request in
             if request.httpMethod == "POST" {
-                let body = try self.requestBody(request)
+                let body = try RequestBody.json(request)
                 XCTAssertEqual(body["targetType"] as? String, "homework")
                 XCTAssertEqual(body["targetId"] as? String, "homework-9")
                 XCTAssertEqual(body["parentId"] as? String, "focus")
@@ -197,7 +197,7 @@ final class CommentModelTests: XCTestCase {
         await model.load()
         MockURLProtocol.requestHandler = { request in
             if request.httpMethod == "POST" {
-                let body = try self.requestBody(request)
+                let body = try RequestBody.json(request)
                 XCTAssertEqual(body["homeworkId"] as? String, "homework-7")
                 XCTAssertEqual(body["attachmentIds"] as? [String], ["completed-upload-1"])
                 XCTAssertEqual(body["parentId"] as? String, "root-1")
@@ -254,23 +254,6 @@ final class CommentModelTests: XCTestCase {
     private func response(_ request: URLRequest, _ body: [String: Any], status: Int = 200) throws -> (HTTPURLResponse, Data) {
         (HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!,
          try JSONSerialization.data(withJSONObject: body))
-    }
-
-    private func requestBody(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                XCTAssertGreaterThanOrEqual(count, 0)
-                if count <= 0 { break }
-                data.append(contentsOf: buffer.prefix(count))
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
     private func comment(_ id: String, cursor: String? = nil) -> [String: Any] {

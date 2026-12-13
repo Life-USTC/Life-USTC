@@ -203,8 +203,19 @@ final class CampusJourneyTests: XCTestCase {
         assertText("Observed at")
         capture("Weather")
         let locations = app.segmentedControls["weather_location"]
-        XCTAssertTrue(locations.waitForExistence(timeout: 10))
-        locations.buttons["Gaoxin Campus"].tap()
+        let gaoxin = locations.buttons["Gaoxin Campus"]
+        for _ in 0..<6 {
+            if gaoxin.exists && gaoxin.isHittable { break }
+            app.swipeDown()
+        }
+        XCTAssertTrue(gaoxin.waitForExistence(timeout: 10))
+        let ready = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: gaoxin)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Gaoxin Campus should be actionable")
+        gaoxin.tap()
+        let selected = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "selected == true"), object: gaoxin)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "Gaoxin Campus should be selected")
         waitForRequest("GET", "/api/catalog/weather", query: ["locationKey": "ustc-gaoxin"])
         assertText("Hourly Forecast")
         assertText("Daily Forecast")

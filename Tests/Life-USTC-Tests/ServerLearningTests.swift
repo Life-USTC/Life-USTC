@@ -58,7 +58,7 @@ final class ServerLearningTests: XCTestCase {
         let request = try XCTUnwrap(MockURLProtocol.capturedRequests.first)
         XCTAssertEqual(request.httpMethod, "PATCH")
         XCTAssertEqual(request.url?.path, "/api/workspace/subscriptions")
-        let body = try requestBody(request)
+        let body = try RequestBody.json(request)
         XCTAssertEqual(body["sectionIds"] as? [Int], [7])
         XCTAssertEqual(Set(body.keys), ["sectionIds"])
     }
@@ -69,7 +69,7 @@ final class ServerLearningTests: XCTestCase {
         let request = try XCTUnwrap(MockURLProtocol.capturedRequests.first)
         XCTAssertEqual(request.httpMethod, "DELETE")
         XCTAssertEqual(request.url?.path, "/api/workspace/subscriptions")
-        XCTAssertEqual(try requestBody(request)["sectionIds"] as? [Int], [7])
+        XCTAssertEqual(try RequestBody.json(request)["sectionIds"] as? [Int], [7])
     }
 
     func testKindUpdateUsesTeachingSectionJWIDAndDoesNotReplaceMembership() async throws {
@@ -79,7 +79,7 @@ final class ServerLearningTests: XCTestCase {
         let request = try XCTUnwrap(MockURLProtocol.capturedRequests.first)
         XCTAssertEqual(request.httpMethod, "PATCH")
         XCTAssertEqual(request.url?.path, "/api/workspace/subscriptions/42")
-        let body = try requestBody(request)
+        let body = try RequestBody.json(request)
         XCTAssertEqual(body["kind"] as? String, "auditor")
         XCTAssertEqual(Set(body.keys), ["kind"])
     }
@@ -358,22 +358,5 @@ final class ServerLearningTests: XCTestCase {
             return (HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!,
                     try JSONSerialization.data(withJSONObject: body))
         }
-    }
-
-    private func requestBody(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                XCTAssertGreaterThanOrEqual(count, 0)
-                if count <= 0 { break }
-                data.append(contentsOf: buffer.prefix(count))
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }

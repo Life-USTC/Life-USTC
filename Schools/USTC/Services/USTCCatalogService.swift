@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import LifeClientCore
 
 private let logger = AppLogger.logger(for: "USTCCatalog")
 
@@ -14,6 +15,7 @@ private let logger = AppLogger.logger(for: "USTCCatalog")
 struct USTCCatalogService {
     let session: URLSession
     let baseURL: URL
+    private var connection: ClientCoreSchool { ClientCoreSchool(session: session) }
 
     init(
         session: URLSession = .shared,
@@ -27,8 +29,7 @@ struct USTCCatalogService {
 
     /// Fetch the list of all semesters.
     func fetchSemesters() async throws -> [CatalogSemesterDTO] {
-        let url = baseURL.appendingPathComponent("api/teach/semester/list")
-        let (data, _) = try await session.data(from: url)
+        let data = try await connection.fetchCatalogSemesters(baseURL: baseURL)
 
         let decoder = JSONDecoder()
         let semesters = try decoder.decode([CatalogSemesterDTO].self, from: data)
@@ -41,8 +42,7 @@ struct USTCCatalogService {
 
     /// Fetch lessons for a given semester.
     func fetchLessons(semesterId: Int) async throws -> [CatalogLessonDTO] {
-        let url = baseURL.appendingPathComponent("api/teach/lesson/list-for-teach/\(semesterId)")
-        let (data, _) = try await session.data(from: url)
+        let data = try await connection.fetchCatalogLessons(baseURL: baseURL, semesterID: semesterId)
 
         let decoder = JSONDecoder()
         let lessons = try decoder.decode([CatalogLessonDTO].self, from: data)
@@ -55,8 +55,7 @@ struct USTCCatalogService {
 
     /// Fetch exam list for a given semester.
     func fetchExams(semesterId: Int) async throws -> [CatalogExamDTO] {
-        let url = baseURL.appendingPathComponent("api/teach/exam/list/\(semesterId)")
-        let (data, _) = try await session.data(from: url)
+        let data = try await connection.fetchCatalogExams(baseURL: baseURL, semesterID: semesterId)
 
         let decoder = JSONDecoder()
         let exams = try decoder.decode([CatalogExamDTO].self, from: data)

@@ -91,7 +91,7 @@ final class ServerCommunityTests: XCTestCase {
             let request = try XCTUnwrap(MockURLProtocol.capturedRequests.last)
             XCTAssertEqual(request.httpMethod, "POST")
             XCTAssertEqual(request.url?.path, "/api/community/descriptions")
-            let body = try requestBody(request)
+            let body = try RequestBody.json(request)
             XCTAssertEqual(Set(body.keys), ["targetType", key, "content"])
             XCTAssertEqual(body["targetType"] as? String, target.targetType)
             XCTAssertEqual(body["content"] as? String, content)
@@ -196,7 +196,7 @@ final class ServerCommunityTests: XCTestCase {
         let request = try XCTUnwrap(MockURLProtocol.capturedRequests.first)
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.url?.path, "/api/community/section-homeworks")
-        let body = try requestBody(request)
+        let body = try RequestBody.json(request)
         XCTAssertEqual(body["sectionJwId"] as? Int, 202)
         XCTAssertNil(body["sectionId"])
         XCTAssertEqual(body["title"] as? String, "Shared assignment")
@@ -212,14 +212,14 @@ final class ServerCommunityTests: XCTestCase {
         var request = try XCTUnwrap(MockURLProtocol.capturedRequests.last)
         XCTAssertEqual(request.httpMethod, "PATCH")
         XCTAssertEqual(request.url?.path, "/api/community/section-homeworks/edited")
-        var body = try requestBody(request)
+        var body = try RequestBody.json(request)
         XCTAssertEqual(Set(body.keys), ["title"])
 
         _ = try await client.updateHomework(id: "edited", request: UpdateHomeworkRequest(
             description: .null, publishedAt: .null, submissionStartAt: .null, submissionDueAt: .null,
             isMajor: false, requiresTeam: false
         ))
-        body = try requestBody(XCTUnwrap(MockURLProtocol.capturedRequests.last))
+        body = try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last))
         for key in ["description", "publishedAt", "submissionStartAt", "submissionDueAt"] {
             XCTAssertTrue(body[key] is NSNull, "\(key) must explicitly clear persisted data")
         }
@@ -232,7 +232,7 @@ final class ServerCommunityTests: XCTestCase {
             submissionStartAt: .value(timestamp), submissionDueAt: .value(timestamp)
         ))
         request = try XCTUnwrap(MockURLProtocol.capturedRequests.last)
-        body = try requestBody(request)
+        body = try RequestBody.json(request)
         XCTAssertEqual(body["description"] as? String, "New details")
         XCTAssertEqual(body["publishedAt"] as? String, timestamp)
         XCTAssertEqual(body["submissionStartAt"] as? String, timestamp)
@@ -426,21 +426,5 @@ final class ServerCommunityTests: XCTestCase {
     private func query(_ request: URLRequest) -> [String: String] {
         Dictionary(uniqueKeysWithValues: (URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? [])
             .map { ($0.name, $0.value ?? "") })
-    }
-
-    private func requestBody(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                data.append(contentsOf: buffer.prefix(count))
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }

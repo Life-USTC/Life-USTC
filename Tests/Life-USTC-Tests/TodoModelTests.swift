@@ -135,13 +135,13 @@ final class TodoModelTests: XCTestCase {
         XCTAssertNotNil(model.mutationError)
         XCTAssertTrue(model.canRetryMutation)
         XCTAssertTrue(model.mutatingIDs.isEmpty)
-        var body = try requestBody(XCTUnwrap(MockURLProtocol.capturedRequests.last))
+        var body = try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last))
         XCTAssertEqual(body["completed"] as? Bool, true)
 
         MockURLProtocol.stubJSON(["success": true, "todo": todo("pending", completed: true)])
         let retried = await model.retryMutation()
         XCTAssertTrue(retried)
-        body = try requestBody(XCTUnwrap(MockURLProtocol.capturedRequests.last))
+        body = try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last))
         XCTAssertEqual(body["completed"] as? Bool, true)
         XCTAssertNil(model.mutationError)
         XCTAssertFalse(model.canRetryMutation)
@@ -236,7 +236,7 @@ final class TodoModelTests: XCTestCase {
         MockURLProtocol.stubJSON(["success": true, "todo": todo("edit")])
         let saved = await model.save()
         XCTAssertTrue(saved)
-        let body = try requestBody(XCTUnwrap(MockURLProtocol.capturedRequests.last))
+        let body = try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last))
         XCTAssertEqual(Set(body.keys), ["title"])
         XCTAssertEqual(body["title"] as? String, "New title")
         XCTAssertEqual(model.dueDate, original.dueAt)
@@ -251,7 +251,7 @@ final class TodoModelTests: XCTestCase {
         MockURLProtocol.stubJSON(["success": true, "todo": todo("edit")])
         let saved = await model.save()
         XCTAssertTrue(saved)
-        let body = try requestBody(XCTUnwrap(MockURLProtocol.capturedRequests.last))
+        let body = try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last))
         XCTAssertEqual(Set(body.keys), ["content", "dueAt"])
         XCTAssertTrue(body["content"] is NSNull)
         XCTAssertTrue(body["dueAt"] is NSNull)
@@ -315,7 +315,7 @@ final class TodoModelTests: XCTestCase {
         XCTAssertTrue(saved)
         XCTAssertFalse(repeated)
         XCTAssertEqual(MockURLProtocol.capturedRequests.count, 1)
-        let body = try requestBody(XCTUnwrap(MockURLProtocol.capturedRequests.last))
+        let body = try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last))
         XCTAssertEqual(body["title"] as? String, String(repeating: "😀", count: 100))
         XCTAssertEqual(body["content"] as? String, "Notes")
         XCTAssertNil(body["dueAt"])
@@ -335,22 +335,6 @@ final class TodoModelTests: XCTestCase {
 
     private func decodeTodo(_ json: [String: Any]) throws -> ServerTodo {
         try client.decoder.decode(ServerTodo.self, from: JSONSerialization.data(withJSONObject: json))
-    }
-
-    private func requestBody(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                data.append(contentsOf: buffer.prefix(count))
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }
 
