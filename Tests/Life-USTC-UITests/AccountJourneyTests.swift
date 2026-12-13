@@ -111,10 +111,18 @@ final class AccountJourneyTests: XCTestCase {
         let done = browser.buttons.matching(NSPredicate(format: "identifier == %@ AND label IN %@ AND enabled == true", "Close", ["Done", "Close", "完成", "关闭"])).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 10))
         XCTAssertTrue(browser.waitForExistence(timeout: 10))
-        let ready = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "hittable == true"), object: done)
-        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed else {
-            XCTFail("The website close control should be actionable")
+        let closeDeadline = ProcessInfo.processInfo.systemUptime + 10
+        if !done.isHittable {
+            let ready = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "hittable == true"), object: done)
+            let remaining = closeDeadline - ProcessInfo.processInfo.systemUptime
+            guard remaining > 0, XCTWaiter.wait(for: [ready], timeout: remaining) == .completed else {
+                XCTFail("The website close control should be actionable")
+                return
+            }
+        }
+        guard ProcessInfo.processInfo.systemUptime <= closeDeadline else {
+            XCTFail("Could not verify the website close control within ten seconds")
             return
         }
         done.tap()
