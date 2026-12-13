@@ -72,10 +72,13 @@ private struct WorkspaceEventDestination: View {
 extension ServerPersonalCalendarEvent {
     var agendaTimeLabel: String? {
         guard let at else { return nil }
+        let end = endsAt.map(ProductCalendar.dateTimeLabel)
         // An untimed exam still has a midnight anchor for date grouping.
-        let start = hasTime == false ? nil : at
-        guard start != nil || endsAt != nil else { return nil }
-        return YoungFormatting.dateRange(start, endsAt, includeYear: true)
+        if hasTime == false {
+            return end.map { String(format: "Ends %@".localized, $0) }
+        }
+        let start = ProductCalendar.dateTimeLabel(for: at)
+        return end.map { "\(start) – \($0)" } ?? start
     }
 }
 

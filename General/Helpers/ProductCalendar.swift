@@ -5,6 +5,10 @@ import Foundation
 enum ProductCalendar {
     static let timeZone = TimeZone(identifier: "Asia/Shanghai")!
     private static let campusDay = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day()
+    private static let campusClock = Date.VerbatimFormatStyle(
+        format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)",
+        locale: Locale(identifier: "en_US_POSIX"), timeZone: timeZone, calendar: calendar
+    )
 
     static var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
@@ -30,6 +34,10 @@ enum ProductCalendar {
 
     static func dayLabel(for value: String?) -> String? {
         value.flatMap(date(from:))?.formatted(campusDay)
+    }
+
+    static func dateTimeLabel(for date: Date) -> String {
+        "\(date.formatted(campusDay)) \(date.formatted(campusClock))"
     }
 
     static func addingDays(_ days: Int, to date: Date) -> Date {

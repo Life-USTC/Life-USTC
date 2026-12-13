@@ -80,6 +80,7 @@ final class WorkspaceCalendarModelTests: XCTestCase {
         XCTAssertEqual(byID["end"]?.agendaTimeLabel, String(format: "Ends %@".localized, "2026-10-26 11:30"))
         XCTAssertEqual(byID["start"]?.agendaTimeLabel, "2026-10-26 00:00")
         XCTAssertEqual(byID["overnight"]?.agendaTimeLabel, "2026-10-25 23:30 – 2026-10-26 00:30")
+        XCTAssertEqual(byID["exact"]?.agendaTimeLabel, "2026-10-25 23:30 – 2026-10-26 00:00")
     }
 
     @MainActor
