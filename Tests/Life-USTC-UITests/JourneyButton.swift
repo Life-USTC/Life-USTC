@@ -1,5 +1,34 @@
 import XCTest
 
+extension XCTestCase {
+    /// Start the first live query now and count its cost against the same deadline as later polls.
+    @MainActor
+    @discardableResult
+    func requireJourneyCondition(
+        _ message: String, timeout: TimeInterval, condition: @escaping () -> Bool,
+        file: StaticString = #filePath, line: UInt = #line
+    ) -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        let withinBudget = {
+            guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
+            let satisfied = condition()
+            return ProcessInfo.processInfo.systemUptime <= deadline && satisfied
+        }
+        if withinBudget() { return true }
+
+        let ready = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in withinBudget() }, object: nil
+        )
+        let remaining = deadline - ProcessInfo.processInfo.systemUptime
+        guard remaining > 0, XCTWaiter.wait(for: [ready], timeout: remaining) == .completed,
+              ProcessInfo.processInfo.systemUptime <= deadline else {
+            XCTFail(message, file: file, line: line)
+            return false
+        }
+        return true
+    }
+}
+
 extension XCUIApplication {
     /// Preserve the caller's selector and tap that same control exactly once.
     @MainActor

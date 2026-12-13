@@ -111,17 +111,16 @@ final class AccountJourneyTests: XCTestCase {
         let done = browser.buttons.matching(NSPredicate(format: "identifier == %@ AND label IN %@ AND enabled == true", "Close", ["Done", "Close", "完成", "关闭"])).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 10))
         XCTAssertTrue(browser.waitForExistence(timeout: 10))
-        let ready = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "hittable == true"), object: done)
-        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed else {
-            XCTFail("The website close control should be actionable")
-            return
-        }
+        guard requireJourneyCondition(
+            "The website Close control should be hittable within ten seconds",
+            timeout: 10, condition: { done.isHittable }
+        ) else { return }
         done.tap()
         let management = app.navigationBars["Account Management"]
         let deadline = ProcessInfo.processInfo.systemUptime + 10
-        waitUntil {
-            guard let snapshot = try? self.app.snapshot(),
+        let returnedToPage: () -> Bool = {
+            guard ProcessInfo.processInfo.systemUptime < deadline,
+                  let snapshot = try? self.app.snapshot(),
                   ProcessInfo.processInfo.systemUptime <= deadline else { return false }
             var pending = snapshot.children
             var hasManagement = false
@@ -142,6 +141,15 @@ final class AccountJourneyTests: XCTestCase {
                 pending.append(contentsOf: element.children)
             }
             return hasManagement && hasPage && ProcessInfo.processInfo.systemUptime <= deadline
+        }
+        // Get the first snapshot immediately. The waiter delays its first poll.
+        if !returnedToPage() {
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            guard remaining > 0 else {
+                XCTFail("Could not verify dismissal to \(pageID) within ten seconds")
+                return
+            }
+            waitUntil(timeout: remaining, returnedToPage)
         }
         // The composite wait above already includes this exact presence check.
         XCTAssertTrue(management.exists)
