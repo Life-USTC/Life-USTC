@@ -62,7 +62,7 @@ extension XCUIApplication {
     }
 
     @MainActor
-    private func revealJourneyButton(_ button: XCUIElement) -> Bool {
+    func revealJourneyButton(_ button: XCUIElement) -> Bool {
         let present = button.exists || button.waitForExistence(timeout: 2)
         if present && button.isHittable { return true }
         for _ in 0..<8 {
