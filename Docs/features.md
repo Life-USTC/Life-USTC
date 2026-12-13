@@ -1,9 +1,9 @@
 # Life@USTC iOS capabilities
 
-The server's feature specifications define business behavior and permissions.
-[The client inventory](server-capabilities.json) maps every feature capability at
-its pinned server revision to the intended native, Web or service-only surface.
-Entries record source coverage, not a claim that every requirement is verified.
+The [server specifications](https://github.com/Life-USTC/server/tree/a014bb4f299629a90f4974ede2f7dd70691b6751/docs/features)
+define business behavior and permissions. [The client inventory](server-capabilities.json)
+maps each capability at that revision to its native, website or service entry
+point. It records where to find the code. Verification is tracked separately.
 The complete delivery outcome and remaining work live in
 [Task #101](https://github.com/Life-USTC/Life-USTC/issues/101).
 
@@ -11,8 +11,9 @@ The complete delivery outcome and remaining work live in
 
 The app opens with a Life@USTC sign-in or anonymous browsing choice. University
 CAS setup remains optional for grades and Blackboard assignments. The four main
-entries are Home, Calendar, Discover and Account, shared by iPhone and iPad.
-Discover retains the university tools and existing news-source reader.
+destinations are Workspace, Calendar, Campus and Activities. The account menu
+appears in the iPhone toolbar and the iPad sidebar. Campus includes the
+university tools and news reader.
 
 Life@USTC uses Authorization Code with PKCE through ASWebAuthenticationSession.
 The fixed public client is `life-ustc-ios`; its redirect is
@@ -72,11 +73,11 @@ follow the pinned OpenAPI contract.
 
 ## Learning workspace
 
-Home reads the server action hierarchy: current focus, urgent items, upcoming
-items and today, next-three-day and all-pending deadline groups. Calendar and
-home rows open the matching section, exam, homework, todo or activity. Only the
-current account and selected period can expose a cached snapshot; failed reads
-within that boundary retain the last complete result and offer retry.
+Workspace shows the current focus, urgent and upcoming items, and deadlines
+grouped by today, the next three days and all pending work. Workspace and
+Calendar rows open the matching section, exam, homework, todo or activity.
+Each cached snapshot belongs to one account and period. A failed refresh
+keeps the last complete result for that selection and offers a retry.
 
 The todo list exhausts filtered pages and retains global completion counts.
 Editors send only changed fields and can explicitly clear notes or due dates;
@@ -135,7 +136,7 @@ Markdown because its API does not provide historical rendered HTML.
 
 ## Campus and activity discovery
 
-Discover includes server publications and source filters, searchable campus links,
+Campus includes server publications and source filters, searchable campus links,
 account pins, bus routes and saved boarding preferences, weather provenance and
 forecasts, and room-map lookup. Campus search opens native catalog details. The
 legacy feed reader remains under University services.
@@ -200,10 +201,8 @@ Account security and administration retain their declared session-only Web
 boundaries. Service transports such as ingestion, GraphQL/MCP hosting and
 operational metrics do not require mobile screens.
 
-The pinned server inventory also includes a deployment-gated, read-only website
-demo. It uses a separate demo cookie and grants no OAuth or agent authority.
-Its Todos and subscriptions fixtures remain website capabilities; the app's
-existing local university demo is a separate data source.
+The native university demo uses a separate in-memory data store. It supplies
+sample data locally and grants no server account access.
 
 Private Blackboard data is never automatically published as shared homework.
 
