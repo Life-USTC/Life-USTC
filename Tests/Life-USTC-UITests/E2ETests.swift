@@ -156,6 +156,19 @@ final class E2ETests: XCTestCase {
 
         let submit = app.buttons["login_submit_button"]
         XCTAssertTrue(submit.exists, "Login submit button should be present")
+
+        password.tap()
+        let viewport = app.frame
+        let keyboard = app.keyboards.firstMatch
+        let reachable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let blocked = keyboard.exists ? keyboard.frame : CGRect.null
+            return [password, submit].allSatisfy { control in
+                let frame = control.frame
+                return control.isHittable && viewport.contains(frame) && !blocked.intersects(frame)
+            }
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [reachable], timeout: 10), .completed,
+                       "The password and Sign In action must remain visible above the keyboard")
     }
 
     @MainActor
