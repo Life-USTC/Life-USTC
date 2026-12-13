@@ -39,7 +39,7 @@ targets:
         PRODUCT_NAME: Life-USTC
         PROVISIONING_PROFILE_SPECIFIER: "match Development dev.tiankaima.Life-USTC"
         INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.productivity"
-        INFOPLIST_KEY_NSCalendarsUsageDescription: "向日历中添加课表/考试信息"
+        INFOPLIST_KEY_NSCalendarsUsageDescription: "Life@USTC adds classes and exams to Calendar. Full access lets it find and replace events from your previous export."
         INFOPLIST_KEY_NSRemindersUsageDescription: "向日历中添加课表/考试信息"
         OTHER_LDFLAGS: "-ObjC"
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
@@ -96,8 +96,8 @@ targets:
             ustc.edu.cn:
               NSExceptionAllowsInsecureHTTPLoads: true
               NSIncludesSubdomains: true
-        NSCalendarsUsageDescription: "向日历中添加课表/考试信息"
-        NSCalendarsFullAccessUsageDescription: "向日历中添加课表/考试信息"
+        NSCalendarsUsageDescription: "Life@USTC adds classes and exams to Calendar. Full access lets it find and replace events from your previous export."
+        NSCalendarsFullAccessUsageDescription: "Life@USTC adds classes and exams to Calendar. Full access lets it find and replace events from your previous export."
         NSRemindersFullAccessUsageDescription: "向日历中添加课表/考试信息"
         NSPhotoLibraryAddUsageDescription: "Export images to Photo Library"
         NSPrivacyAccessedAPITypes:
