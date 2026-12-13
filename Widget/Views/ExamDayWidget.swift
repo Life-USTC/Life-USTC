@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ExamDayWidget: View {
     let exam: Exam?
+    let date: Date
 
     private func mainView(_ exam: Exam) -> some View {
         VStack(alignment: .leading) {
@@ -22,8 +23,8 @@ struct ExamDayWidget: View {
 
             Spacer()
 
-            ExamStatusLabel(exam: exam)
-                .foregroundColor(exam.daysLeft <= 7 ? .red.opacity(0.8) : .blue.opacity(0.8))
+            ExamStatusLabel(exam: exam, date: date)
+                .foregroundColor(exam.daysLeft(at: date) <= 7 ? .red.opacity(0.8) : .blue.opacity(0.8))
                 .font(.title3)
                 .fontWeight(.semibold)
 
@@ -33,9 +34,9 @@ struct ExamDayWidget: View {
             }
             .font(.subheadline)
             .fontWeight(.regular)
-            .foregroundColor(.gray.opacity(0.8))
+            .foregroundStyle(.secondary)
         }
-        .if(exam.isFinished) {
+        .if(exam.isFinished(at: date)) {
             $0.grayscale(1.0)
         }
     }
@@ -46,7 +47,7 @@ struct ExamDayWidget: View {
                 mainView(exam)
             } else {
                 ContentUnavailableView(
-                    "No More Exam!",
+                    "No Exams",
                     systemImage: "calendar.badge.checkmark"
                 )
             }

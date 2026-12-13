@@ -7,6 +7,37 @@
 
 import Foundation
 
+struct USTCExamSchedule {
+    let day: Date
+    let clock: ExamClock
+
+    init?(_ value: String) {
+        // Isolate the date before reading clocks. A start-only row can otherwise
+        // turn its month and day into a second, invented time.
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let date = text.prefix(10).split(separator: "-", omittingEmptySubsequences: false)
+        guard date.map(\.count) == [4, 2, 2],
+              let year = Int(date[0]), let month = Int(date[1]), let day = Int(date[2]) else { return nil }
+        let calendar = ProductCalendar.calendar
+        let components = DateComponents(year: year, month: month, day: day)
+        guard components.isValidDate(in: calendar), let campusDay = calendar.date(from: components) else { return nil }
+        self.day = campusDay
+
+        let fields = text.dropFirst(10).split(maxSplits: 1, omittingEmptySubsequences: false) {
+            "-–—~～至".contains($0)
+        }
+        clock = ExamClock(start: Self.time(fields.first), end: Self.time(fields.dropFirst().first))
+    }
+
+    private static func time(_ field: Substring?) -> Int? {
+        guard let value = field?.split(whereSeparator: \.isWhitespace).last else { return nil }
+        let parts = value.split(omittingEmptySubsequences: false) { $0 == ":" || $0 == "：" }
+        guard parts.count == 2, (1...2).contains(parts[0].count), parts[1].count == 2,
+              let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
+        return hour * 100 + minute
+    }
+}
+
 extension USTCSchool {
     @MainActor
     static func updateExam() async throws {
@@ -26,21 +57,6 @@ extension USTCSchool {
 
     @MainActor
     static func updateExamFromUSTC() async throws {
-        func parseDate(from: String) -> (startTime: Date, endTime: Date)? {
-            let dateFormatter = DateFormatter()
-            dateFormatter.calendar = ProductCalendar.calendar
-            dateFormatter.locale = Locale(identifier: "en_US_POSIX")
-            dateFormatter.timeZone = ProductCalendar.timeZone
-            dateFormatter.dateFormat = "yyyy-MM-dd"
-
-            guard let day = dateFormatter.date(from: String(from.prefix(10))) else { return nil }
-            let parts = from.suffix(11).split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
-            guard parts.count == 4 else { return nil }
-            let clock = ExamClock(start: parts[0] * 100 + parts[1], end: parts[2] * 100 + parts[3])
-            guard let start = clock.startDate(on: day), let end = clock.endDate(on: day) else { return nil }
-            return (start, end)
-        }
-
         @LoginClient(.ustcAAS) var ustcAASClient: USTCAASClient
 
         if try await !_ustcAASClient.requireLogin() {
@@ -49,9 +65,9 @@ extension USTCSchool {
 
         let exams = try await USTCAASService().fetchExams()
         for examData in exams {
-            guard let parsed = parseDate(from: examData.dateTime) else {
-                continue
-            }
+            guard let schedule = USTCExamSchedule(examData.dateTime) else { continue }
+            let start = schedule.clock.startDate(on: schedule.day)
+            let completion = schedule.clock.completion(on: schedule.day)
 
             let lessonCode = examData.lessonCode
             let courseName = examData.courseName
@@ -62,10 +78,10 @@ extension USTCSchool {
                     $0.lessonCode == lessonCode && $0.courseName == courseName && $0.typeName == typeName
                 },
                 update: { exam in
-                    exam.startDate = parsed.startTime
-                    exam.endDate = parsed.endTime
-                    exam.hasStartTime = true
-                    exam.hasEndTime = true
+                    exam.startDate = start ?? schedule.day
+                    exam.endDate = completion
+                    exam.hasStartTime = start != nil
+                    exam.hasEndTime = schedule.clock.end != nil
                     exam.classRoomName = examData.roomName
                     exam.classRoomBuildingName = examData.buildingName
                     exam.classRoomDistrict = examData.district
@@ -76,8 +92,10 @@ extension USTCSchool {
                         lessonCode: lessonCode,
                         courseName: courseName,
                         typeName: typeName,
-                        startDate: parsed.startTime,
-                        endDate: parsed.endTime,
+                        startDate: start ?? schedule.day,
+                        endDate: completion,
+                        hasStartTime: start != nil,
+                        hasEndTime: schedule.clock.end != nil,
                         classRoomName: examData.roomName,
                         classRoomBuildingName: examData.buildingName,
                         classRoomDistrict: examData.district,

@@ -4,6 +4,35 @@ import XCTest
 final class ExamClockTests: XCTestCase {
     private let day = ISO8601DateFormatter().date(from: "2027-01-08T00:00:00+08:00")!
 
+    func testSchoolRowsSeparateCalendarDigitsFromOptionalClocks() throws {
+        let startOnly = try XCTUnwrap(USTCExamSchedule("2027-01-08 08:30"))
+        XCTAssertEqual(startOnly.day, day)
+        XCTAssertEqual(startOnly.clock.start, 830)
+        XCTAssertNil(startOnly.clock.end)
+        XCTAssertEqual(startOnly.clock.completion(on: day), day.addingTimeInterval(86_399.999))
+
+        let endOnly = try XCTUnwrap(USTCExamSchedule("2027-01-08 - 10:45"))
+        XCTAssertNil(endOnly.clock.start)
+        XCTAssertEqual(endOnly.clock.end, 1045)
+        let dateOnly = try XCTUnwrap(USTCExamSchedule("2027-01-08"))
+        XCTAssertNil(dateOnly.clock.start)
+        XCTAssertNil(dateOnly.clock.end)
+        XCTAssertNil(USTCExamSchedule("待定"))
+        XCTAssertNil(USTCExamSchedule("2027-02-29 08:30-10:00"))
+    }
+
+    func testSchoolRowsPreserveMidnightAndOvernightRanges() throws {
+        let ordinary = try XCTUnwrap(USTCExamSchedule("2027-01-08 14:00-16:00"))
+        XCTAssertEqual(ordinary.clock.start, 1400)
+        XCTAssertEqual(ordinary.clock.end, 1600)
+        let overnight = try XCTUnwrap(USTCExamSchedule(" 2027-01-08 星期五 23:00 – 00:00 "))
+        XCTAssertEqual(overnight.clock.startDate(on: day), day.addingTimeInterval(23 * 3600))
+        XCTAssertEqual(overnight.clock.endDate(on: day), day.addingTimeInterval(24 * 3600))
+        let incomplete = try XCTUnwrap(USTCExamSchedule("2027-01-08 0：00至待定"))
+        XCTAssertEqual(incomplete.clock.start, 0)
+        XCTAssertNil(incomplete.clock.end)
+    }
+
     func testOvernightEndIsOnTheFollowingCampusDay() {
         let exam = ExamClock(start: 2300, end: 100)
         XCTAssertEqual(exam.startDate(on: day), day.addingTimeInterval(23 * 3600))
@@ -20,6 +49,17 @@ final class ExamClockTests: XCTestCase {
         XCTAssertFalse(midnight.isOvernight)
         XCTAssertEqual(midnight.displayText, "00:00 – 00:00")
         XCTAssertEqual(ExamClock(start: 2300, end: 0).endDate(on: day), day.addingTimeInterval(86400))
+    }
+
+    func testWidgetDatesIncludeOnlyUpcomingChangesAndCampusMidnight() {
+        let now = day.addingTimeInterval(22 * 3600)
+        let start = day.addingTimeInterval(23 * 3600)
+        let midnight = day.addingTimeInterval(24 * 3600)
+        let end = day.addingTimeInterval(25 * 3600)
+        let later = day.addingTimeInterval(48 * 3600)
+        XCTAssertEqual(ExamClock.widgetDates(at: now, changes: []), [now, midnight])
+        XCTAssertEqual(ExamClock.widgetDates(at: now, changes: [end, later, day, start, start, now, midnight]),
+                       [now, start, midnight, end])
     }
 
     func testIncompleteClocksDoNotPublishTheFilteringBoundary() {

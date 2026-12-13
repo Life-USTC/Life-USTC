@@ -2,9 +2,10 @@ import SwiftUI
 
 struct ExamView: View {
     let exam: Exam
+    let date: Date
 
     var examColor: Color {
-        exam.daysLeft <= 7 ? .red.opacity(0.8) : exam.color.opacity(0.8)
+        exam.daysLeft(at: date) <= 7 ? .red.opacity(0.8) : exam.color.opacity(0.8)
     }
 
     var body: some View {
@@ -29,9 +30,9 @@ struct ExamView: View {
             Spacer()
 
             VStack(alignment: .trailing) {
-                ExamStatusLabel(exam: exam)
+                ExamStatusLabel(exam: exam, date: date)
                     .font(.subheadline.bold())
-                    .foregroundStyle(exam.isFinished ? Color.secondary : examColor)
+                    .foregroundStyle(exam.isFinished(at: date) ? Color.secondary : examColor)
 
                 Text(exam.clock.displayText)
                     .font(.caption.monospacedDigit())
@@ -52,7 +53,7 @@ struct ExamView: View {
         }
         .environment(\.calendar, ProductCalendar.calendar)
         .environment(\.timeZone, ProductCalendar.timeZone)
-        .if(exam.isFinished) {
+        .if(exam.isFinished(at: date)) {
             $0.grayscale(1.0)
         }
     }
@@ -60,14 +61,15 @@ struct ExamView: View {
 
 struct ExamStatusLabel: View {
     let exam: Exam
+    let date: Date
 
     var body: some View {
-        if exam.isFinished {
-            Text("Finished")
+        if exam.isFinished(at: date) {
+            Text("Ended")
         } else if let start = exam.publishedStart {
-            if start > .now {
+            if start > date {
                 Text(start, style: .relative)
-            } else if exam.hasEndTime {
+            } else if exam.publishedEnd != nil {
                 Text("In progress")
             } else {
                 Text("Started")

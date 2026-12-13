@@ -141,7 +141,6 @@
 "Description" = "说明";
 "More" = "更多";
 "Less" = "收起";
-"No More Exam!" = "暂无考试！";
 
 "Score" = "成绩单";
 "Semester: %@" = "选择学期：%@";
@@ -172,13 +171,13 @@
 
 "%@ days left" = "%@天后";
 "1 day left" = "明天";
-"Finished" = "已结束";
+"Ended" = "已结束";
 
 "Exam Settings" = "考试设置";
-"Exam name to hide" = "隐藏显示的考试名";
+"Show these exams last" = "将这些考试排在最后";
 "Name" = "名称";
 "Save exams to calendar" = "保存考试日程到日历";
-"When exam contains these words, they will be shown at the bottom even they comes first in time" = "如果考试名称中包含这些词，它们将会被显示在最下方，即使它们的时间比其他考试早";
+"Matching courses appear last within each exam group. Widgets use the same order." = "课程名包含这些关键词的考试会排在各分组最后。小组件也会按此顺序显示。";
 "Add new" = "新增";
 "Health Check" = "健康打卡";
 
@@ -221,7 +220,7 @@
 "%@+%@D" = "%@%@天后";
 "Exams" = "考试";
 "Exam" = "考试";
-"Show upcoming exam" = "显示接下来的考试安排";
+"Show upcoming exams" = "显示接下来的考试安排";
 "Curriculum" = "课表";
 "Show today's curriculum." = "显示今天的课程表";
 "Finished" = "已完成";
@@ -279,7 +278,7 @@
 "Credit: " = "学分：";
 
 "Allow widget to refresh data" = "允许小组件刷新数据";
-"Total: %@ exams" = "共 %@ 场考试";
+"Total: %@" = "共 %@ 场";
 "Total: %@ lectures" = "共 %@ 节课";
 
 "Login to USTC" = "登录到中国科大";
@@ -300,6 +299,7 @@
 "Subscriptions, your personal calendar, and notifications are linked to your Life@USTC account." = "订阅、个人日历和通知与您的 Life@USTC 账户关联。";
 "Sign In" = "登录";
 "Ends %@" = "结束于 %@";
+"Couldn’t load all exams. Try again." = "未能加载全部考试，请重试。";
 "Time unavailable" = "时间未知";
 "Source missing" = "源数据缺失";
 "Open" = "报名中";

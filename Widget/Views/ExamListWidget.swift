@@ -2,37 +2,42 @@ import SwiftUI
 
 struct ExamListWidget: View {
     let exams: [Exam]
-    var numberToShow: Int = 2
+    let date: Date
+    let numberToShow: Int
 
     var body: some View {
         Group {
             if exams.isEmpty {
                 ContentUnavailableView(
-                    "No More Exam!",
+                    "No Exams",
                     systemImage: "calendar.badge.checkmark"
                 )
-
             } else {
                 VStack(spacing: 0) {
                     HStack(alignment: .bottom) {
                         ExamTitleView()
                         Spacer()
 
-                        Text(String(format: "Total: %@ exams".localized, String(exams.count)))
-                            .font(.system(.caption, design: .monospaced, weight: .light))
+                        Text(String(format: "Total: %@".localized, exams.count.formatted()))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
                     }
                     .padding(.bottom, 10)
 
-                    VStack(alignment: .leading, spacing: 5) {
-                        ForEach(exams.prefix(numberToShow), id: \.id) { exam in
-                            ExamView(exam: exam)
+                    ViewThatFits(in: .vertical) {
+                        ForEach(Array(exams.prefix(numberToShow).indices.reversed()), id: \.self) { last in
+                            VStack(alignment: .leading, spacing: 5) {
+                                ForEach(exams.prefix(through: last), id: \.id) { exam in
+                                    ExamView(exam: exam, date: date)
+                                }
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
                         }
                     }
 
-                    Spacer()
+                    Spacer(minLength: 0)
                 }
             }
         }
-        .dynamicTypeSize(.medium)
     }
 }

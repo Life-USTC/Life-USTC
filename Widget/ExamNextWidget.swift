@@ -9,62 +9,28 @@ import SwiftData
 import SwiftUI
 import WidgetKit
 
-struct ExamNextProvider: TimelineProvider {
-    func makeEntry(for _date: Date = Date()) -> ExamNextEntry {
-        return ExamNextEntry()
-    }
-
-    func placeholder(in _: Context) -> ExamNextEntry {
-        return makeEntry()
-    }
-
-    func getSnapshot(in _: Context, completion: @escaping (ExamNextEntry) -> Void) {
-        Task {
-            let entry = makeEntry()
-            completion(entry)
-        }
-    }
-
-    func getTimeline(
-        in _: Context,
-        completion: @escaping (Timeline<Entry>) -> Void
-    ) {
-        Task {
-            let entry = makeEntry()
-            let timeline = Timeline(entries: [entry], policy: .atEnd)
-            completion(timeline)
-        }
-    }
-}
-
-struct ExamNextEntry: TimelineEntry {
-    let date = Date()
-}
-
 struct ExamNextWidgetEntryView: View {
-    @Environment(\.widgetFamily) var widgetFamily
-    var entry: ExamNextProvider.Entry
+    let entry: ExamProvider.Entry
 
-    @Query(sort: \Exam.startDate, order: .forward) var _exams: [Exam]
+    @AppStorage(ExamOrder.preferenceKey, store: .appGroup) private var showLast: [String] = []
+    @Query private var allExams: [Exam]
 
     var exam: Exam? {
-        _exams.first { !$0.isFinished }
+        allExams.staged(showFinishedExams: false, at: entry.date, showLast: showLast).first
     }
 
     var body: some View {
-        VStack {
-            ExamDayWidget(exam: exam)
-        }
-        .padding(3)
-        .widgetBackground(Color.clear)
+        ExamDayWidget(exam: exam, date: entry.date)
+            .padding(3)
+            .widgetBackground(Color.clear)
     }
 }
 
 struct ExamNextWidget: Widget {
-    let kind: String = "ExamNextWidget"
+    let kind = ExamWidgetKind.next
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: ExamNextProvider()) { entry in
+        StaticConfiguration(kind: kind, provider: ExamProvider()) { entry in
             ExamNextWidgetEntryView(entry: entry)
                 .modelContainer(SwiftDataStack.modelContainer)
         }

@@ -5,77 +5,63 @@
 //  Created by TiankaiMa on 2023/1/22.
 //
 
-import Intents
 import SwiftData
 import SwiftUI
 import WidgetKit
 
 struct ExamProvider: TimelineProvider {
-    func makeEntry(for _date: Date = Date()) -> ExamEntry {
-        return ExamEntry()
-    }
-
     func placeholder(in _: Context) -> ExamEntry {
-        return makeEntry()
+        ExamEntry(date: .now)
     }
 
     func getSnapshot(in _: Context, completion: @escaping (ExamEntry) -> Void) {
-        Task {
-            let entry = makeEntry()
-            completion(entry)
-        }
+        completion(ExamEntry(date: .now))
     }
 
-    func getTimeline(
-        in _: Context,
-        completion: @escaping (Timeline<Entry>) -> Void
-    ) {
-        Task {
-            let entry = makeEntry()
-
-            let timeline = Timeline(entries: [entry], policy: .atEnd)
-            completion(timeline)
+    func getTimeline(in _: Context, completion: @escaping (Timeline<ExamEntry>) -> Void) {
+        Task { @MainActor in
+            let now = Date()
+            do {
+                let exams = try SwiftDataStack.modelContext.fetch(FetchDescriptor<Exam>())
+                let changes = exams.flatMap { [$0.publishedStart, $0.publishedEnd].compactMap { $0 } }
+                let entries = ExamClock.widgetDates(at: now, changes: changes).map(ExamEntry.init)
+                completion(Timeline(entries: entries, policy: .atEnd))
+            } catch {
+                // Retry a failed read instead of waiting for the next campus day.
+                completion(Timeline(entries: [ExamEntry(date: now)], policy: .after(now.addingTimeInterval(900))))
+            }
         }
     }
 }
 
 struct ExamEntry: TimelineEntry {
-    let date = Date()
+    let date: Date
 }
 
 struct ExamWidgetEntryView: View {
     @Environment(\.widgetFamily) var widgetFamily
-    var entry: ExamProvider.Entry
+    let entry: ExamProvider.Entry
 
-    @Query(sort: \Exam.startDate, order: .forward) var _exams: [Exam]
+    @AppStorage(ExamOrder.preferenceKey, store: .appGroup) private var showLast: [String] = []
+    @Query private var allExams: [Exam]
 
     var exams: [Exam] {
-        _exams.staged(showFinishedExams: false)
+        allExams.staged(showFinishedExams: false, at: entry.date, showLast: showLast)
     }
 
     var body: some View {
-        VStack {
-            if widgetFamily == .systemMedium {
-                ExamListWidget(
-                    exams: exams,
-                    numberToShow: 2
-                )
-            } else if widgetFamily == .systemLarge {
-                ExamListWidget(
-                    exams: exams,
-                    numberToShow: 6
-                )
-            }
-        }
-        .padding(3)
-        .widgetBackground(
-            Color.clear
+        ExamListWidget(
+            exams: exams,
+            date: entry.date,
+            numberToShow: widgetFamily == .systemMedium ? 2 : 6
         )
+        .padding(3)
+        .widgetBackground(Color.clear)
     }
 }
 
 struct ExamWidget: Widget {
-    let kind: String = "ExamWidget"
+    let kind = ExamWidgetKind.list
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: ExamProvider()) { entry in
@@ -87,6 +73,6 @@ struct ExamWidget: Widget {
             .systemLarge,
         ])
         .configurationDisplayName("Exams")
-        .description("Show upcoming exam")
+        .description("Show upcoming exams")
     }
 }
