@@ -1,0 +1,231 @@
+name: Projected native follow-ups
+
+on:
+  push:
+    branches:
+      - diagnose/207-apple-preflight
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GOCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-cache
+  GOMODCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-mod-cache
+
+jobs:
+  apple_preflight:
+    name: Apple preflight (${{ matrix.family }})
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - family: iPhone
+            device: iPhone 17
+    env:
+      TEST_DEVICE: ${{ matrix.device }}
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      ACTION_SIM_NAME: Life-USTC Preflight-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.family }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Require only the isolated control on the candidate
+        run: |
+          test "$(git rev-parse 'HEAD^^{tree}')" = fdb4dc0d9737b9ccb0ffdb9aaf7c510280dae97f
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/ios-preflight.yaml
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: Packages/LifeClientCore/Mobile/go.mod
+          cache-dependency-path: Packages/LifeClientCore/Mobile/go.sum
+
+      - name: Build Client Core bindings
+        run: scripts/prepare-client-core.sh
+
+      - name: Cache Swift packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
+
+      - name: Setup .xcodeproj
+        run: |
+          brew install xcodegen
+          xcodegen --spec project.yml
+
+      - name: Verify canonical toolchain and create owned simulator
+        run: |
+          mkdir -p TestResults
+          xcodebuild -version | tee TestResults/xcode-version.txt
+          test "$(xcodebuild -version)" = $'Xcode 26.6\nBuild version 17F113'
+          xcrun --sdk iphonesimulator --show-sdk-version | tee TestResults/sdk-version.txt
+          test "$(cat TestResults/sdk-version.txt)" = 26.5
+          xcrun simctl list runtimes --json > TestResults/runtimes.json
+          python3 - <<'PY_RUNTIME'
+          import json
+          runtimes = json.load(open('TestResults/runtimes.json'))['runtimes']
+          runtime = [r for r in runtimes if r['identifier'] == 'com.apple.CoreSimulator.SimRuntime.iOS-26-5']
+          assert len(runtime) == 1 and runtime[0]['isAvailable'], runtime
+          assert runtime[0]['version'] == '26.5' and runtime[0]['buildversion'] == '23F77', runtime
+          PY_RUNTIME
+          TEST_DEVICE_ID=$(xcrun simctl create "$ACTION_SIM_NAME" "$TEST_DEVICE" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
+          echo "TEST_DEVICE_ID=$TEST_DEVICE_ID" >> "$GITHUB_ENV"
+          printf 'name=%s\nuuid=%s\nrevision=%s\n' "$ACTION_SIM_NAME" "$TEST_DEVICE_ID" "$(git rev-parse HEAD)" > TestResults/owned-simulator.txt
+          xcrun simctl boot "$TEST_DEVICE_ID"
+
+      - name: Download both tested native package resolutions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49158034752
+          pattern: native-packages-49158034752-1-*
+          path: TestResults/native-packages
+          merge-multiple: false
+
+      - name: Install the seven retained native packages
+        id: action_resolution
+        run: |
+          python3 scripts/package_resolution.py consume \
+            --inputs TestResults/native-packages --lock Life-USTC.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
+            --baseline TestResults/Package.original.resolved \
+            --checkout 59c556279a12597dd103bd1692122e95f9707bf4 --tree f4061eecc3b8f647066b349f2d71a647ac562cd5 \
+            --run 49158034752 --attempt 1
+
+          python3 - <<'PY_RETAINED'
+          import hashlib, json
+          from pathlib import Path
+          proof = Path('TestResults/Package.original.resolved')
+          assert hashlib.sha256(proof.read_bytes()).hexdigest() == '12bf82159a92d08a0171f6f50604eb1465ccecf8fef63e565c6dc6771dceb653'
+          data = json.loads(proof.read_bytes())
+          removed = {'rxswift', 'swiftui-introspect', 'loremswiftum', 'screenshotpreventing-ios'}
+          assert len(data['pins']) == 11 and {pin['identity'] for pin in data['pins']} >= removed
+          data['pins'] = [pin for pin in data['pins'] if pin['identity'] not in removed]
+          assert len(data['pins']) == 7
+          assert hashlib.sha256(json.dumps(data['pins'], sort_keys=True).encode()).hexdigest() == '501b3fa00862e6e27452cbfdc652fbc0a2748b94d88e9cf57c113bdc6e681cda'
+          text = json.dumps(data, indent=2) + '\n'
+          Path('TestResults/Package.native.resolved').write_text(text)
+          Path('Life-USTC.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved').write_text(text)
+          PY_RETAINED
+
+      - name: Verify the resolved native packages
+        id: preflight_resolution
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project Life-USTC.xcodeproj \
+            -scheme Life-USTC-UITests \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile
+          python3 scripts/package_resolution.py compare \
+            --lock Life-USTC.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved --baseline TestResults/Package.native.resolved \
+            --output TestResults/Package.before.resolved
+
+      - name: Wait for the owned iPhone
+        id: native_boot
+        run: xcrun simctl bootstatus "$TEST_DEVICE_ID" -b
+
+      - name: Run all app tests
+        run: |
+          xcodebuild test \
+            -project Life-USTC.xcodeproj \
+            -scheme Life-USTC-Tests \
+            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -resultBundlePath TestResults/unit.xcresult \
+            -quiet
+
+      - name: Run the five new UI journeys
+        if: "!cancelled() && steps.native_boot.outcome == 'success'"
+        timeout-minutes: 25
+        run: |
+          xcodebuild test \
+            -project Life-USTC.xcodeproj \
+            -scheme Life-USTC-UITests \
+            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
+            -parallel-testing-enabled NO \
+            -only-testing:Life-USTC-UITests/CampusJourneyTests/testFeatureLayoutPersistsAndSearchShowsMatchingServicesOrAnEmptyState \
+            -only-testing:Life-USTC-UITests/CampusJourneyTests/testUniversityTimetableReturnsToTheFirstRouteOnDayChangeAtLargeType \
+            -only-testing:Life-USTC-UITests/CampusJourneyTests/testUniversityTimetableShowsPublishedTimesAndDistinguishesEmptySunday \
+            -only-testing:Life-USTC-UITests/E2ETests/testAdditionalCoursesRetriesPublicCatalogAndPreservesSelection \
+            -only-testing:Life-USTC-UITests/E2ETests/testBlackboardShowsBothDemoDeadlinesInCampusTime \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -resultBundlePath TestResults/ui.xcresult \
+            -quiet
+
+      - name: Check both result bundles and all expected case names
+        if: "!cancelled() && steps.native_boot.outcome == 'success'"
+        run: |
+          for mode in unit ui; do
+            if [[ -d "TestResults/$mode.xcresult" ]]; then
+              xcrun xcresulttool get test-results tests --path "TestResults/$mode.xcresult" --compact >"TestResults/$mode-tests.json"
+            fi
+          done
+          python3 - <<'PY_CASE'
+          import hashlib, json, os
+          from pathlib import Path
+          def cases(nodes):
+              for node in nodes:
+                  if node['nodeType'] == 'Test Case':
+                      yield node
+                  yield from cases(node.get('children', []))
+          for suite, count, expected in [
+              ('unit', 616, '05b44e3a1086f0a7c45f0474d764e1c3d3e2bfe794ea144bd9d374b0c5ce88f2'),
+              ('ui', 5, '89f2e6a3e15fc605380c04ef6481b5adc184b7d4958fc34e171ff35bfac95cd6')
+          ]:
+              report = json.loads(Path(f'TestResults/{suite}-tests.json').read_bytes())
+              device, = report['devices']
+              assert device['deviceId'].lower() == os.environ['TEST_DEVICE_ID'].lower()
+              results = list(cases(report['testNodes']))
+              names = sorted(test['nodeIdentifier'].removesuffix('()') for test in results)
+              assert len(names) == count and len(set(names)) == count, (suite, len(names))
+              assert hashlib.sha256(json.dumps(names).encode()).hexdigest() == expected, names
+              assert all(test['result'] == 'Passed' for test in results)
+              print(f'{suite} passed all {count} expected cases on the owned device.')
+          PY_CASE
+
+      - name: Verify preflight packages unchanged
+        if: always()
+        run: |
+          python3 scripts/package_resolution.py compare \
+            --lock Life-USTC.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved --baseline TestResults/Package.native.resolved \
+            --output TestResults/Package.after.resolved
+
+      - name: Dispose preflight simulator
+        if: always() && env.TEST_DEVICE_ID != ''
+        run: |
+          xcrun simctl list devices --json > TestResults/devices-before-cleanup.json
+          python3 - <<'PY_OWNED'
+          import json, os
+          devices = [d for group in json.load(open('TestResults/devices-before-cleanup.json'))['devices'].values() for d in group]
+          owned = [d for d in devices if d['udid'] == os.environ['TEST_DEVICE_ID']]
+          assert len(owned) == 1 and owned[0]['name'] == os.environ['ACTION_SIM_NAME'], owned
+          PY_OWNED
+          xcrun simctl shutdown "$TEST_DEVICE_ID" || true
+          xcrun simctl delete "$TEST_DEVICE_ID"
+          xcrun simctl list devices --json > TestResults/devices-after-cleanup.json
+          python3 - <<'PY_ABSENT'
+          import json, os
+          devices = [d for group in json.load(open('TestResults/devices-after-cleanup.json'))['devices'].values() for d in group]
+          assert all(d['udid'] != os.environ['TEST_DEVICE_ID'] for d in devices)
+          PY_ABSENT
+          echo 'cleanup=verified-absent' >> TestResults/owned-simulator.txt
+
+      - name: Upload preflight results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preflight-${{ matrix.family }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/
+          if-no-files-found: error
