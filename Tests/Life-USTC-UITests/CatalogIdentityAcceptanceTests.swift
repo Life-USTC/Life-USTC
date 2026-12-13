@@ -305,8 +305,11 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
             let endpoints = pan.offsets(in: application.frame)
             let start = app.coordinate(withNormalizedOffset: endpoints.start)
             let end = app.coordinate(withNormalizedOffset: endpoints.end)
-            // At default velocity a short drag can coast past both edges of a large label.
-            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: 150, thenHoldForDuration: 0.2)
+            // Short drags can coast past a label. Longer ones must leave time for both captures.
+            start.press(
+                forDuration: 0.05, thenDragTo: end,
+                withVelocity: abs(pan.shift) >= 180 ? 250 : 150, thenHoldForDuration: 0.2
+            )
         }
     }
 
@@ -397,6 +400,9 @@ private struct IdentityPan {
             let lastCoveredLine = field.minY + covered
             limit = min(limit, lastCoveredLine - viewport.minY - 96)
             distance = covered - field.height
+        } else if field.height <= viewport.height / 2 {
+            // A short drag can spring back as the large navigation title expands.
+            distance = viewport.midY - field.midY
         } else if field.minY < viewport.minY {
             distance = viewport.minY - field.minY
         } else {
