@@ -5,165 +5,126 @@
 //  Created by TiankaiMa on 2022/12/17.
 //
 
-import Reeeed
 import SwiftUI
 
+struct FeatureSection: Identifiable {
+    let id: String
+    let features: [FeatureWithView]
+
+    private static let order = ["Public", "AAS", "Meeting Rooms", "Web", "Feed"]
+
+    static func matching(
+        _ search: String,
+        in sections: [String: [FeatureWithView]],
+        localize: (String) -> String = { $0.localized }
+    ) -> [FeatureSection] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return sections.compactMap { key, features -> FeatureSection? in
+            let matches = features.filter { feature in
+                query.isEmpty || [feature.title, feature.subTitle].contains { field in
+                    !field.isEmpty && (field.localizedStandardContains(query)
+                        || localize(field).localizedStandardContains(query))
+                }
+            }
+            return matches.isEmpty ? nil : FeatureSection(id: key, features: matches)
+        }.sorted { first, second in
+            let lhs = order.firstIndex(of: first.id) ?? order.count
+            let rhs = order.firstIndex(of: second.id) ?? order.count
+            return lhs == rhs ? first.id < second.id : lhs < rhs
+        }
+    }
+}
+
 struct FeaturesView: View {
-    enum Style: String, CaseIterable {
-        case list
-        case grid
+    private enum Style: String {
+        case list, grid
 
-        var imageName: String {
-            switch self {
-            case .list:
-                return "list.bullet.below.rectangle"
-            case .grid:
-                return "square.grid.2x2"
-            }
-        }
-
-        func next() -> Style {
-            let allCases = Style.allCases
-            let currentIndex = allCases.firstIndex(of: self)!
-            let nextIndex = (currentIndex + 1) % allCases.count
-            return allCases[nextIndex]
-        }
+        var next: Style { self == .grid ? .list : .grid }
+        var icon: String { self == .grid ? "square.grid.2x2" : "list.bullet.below.rectangle" }
+        var action: LocalizedStringKey { self == .grid ? "Show as Grid" : "Show as List" }
     }
 
-    @AppStorage("featureViewStyle") var style: Style = .grid
-
-    @State var searchText = ""
-
-    let gridItemLayout = [
-        GridItem(.adaptive(minimum: 125)),
-        GridItem(.adaptive(minimum: 125)),
-        GridItem(.adaptive(minimum: 125)),
-        GridItem(.adaptive(minimum: 125)),
-    ]
-
-    let sectionPriority: [LocalizedStringKey: Int] = [
-        "Public": 1,
-        "AAS": 2,
-        "Meeting Rooms": 3,
-        "Web": 4,
-        "Feed": 5,
-    ]
-
-    var features: [LocalizedStringKey: [FeatureWithView]] {
-        collectFeatures()
-    }
-
-    var featuresSearched: [LocalizedStringKey: [FeatureWithView]] {
-        guard !searchText.isEmpty else { return features }
-
-        var result: [LocalizedStringKey: [FeatureWithView]] = [:]
-        for (key, value) in features {
-            let filtered = value.filter { feature in
-                String(describing: feature.title).lowercased().contains(searchText.lowercased())
-                    || String(describing: feature.subTitle).lowercased().contains(searchText.lowercased())
-            }
-            if !filtered.isEmpty { result[key] = filtered }
-        }
-        return result
-    }
-
-    var gridView: some View {
-        VStack {
-            Spacer()
-                .frame(height: 10)
-            ForEach(
-                featuresSearched.sorted(by: { sectionPriority[$0.key] ?? 10 < sectionPriority[$1.key] ?? 10 }),
-                id: \.key
-            ) { key, features in
-                VStack(alignment: .leading) {
-                    Text(key)
-                        .font(.title2)
-                        .fontWeight(.medium)
-                        .padding(.top, 20)
-                        .padding(.leading, 20)
-                    LazyVGrid(columns: gridItemLayout) {
-                        ForEach(features, id: \.self) { feature in
-                            NavigationLink {
-                                AnyView(feature.destinationView())
-                            } label: {
-                                Label(feature.title, systemImage: feature.image)
-                                    .labelStyle(FeatureLabelStyle())
-                            }
-                            .accessibilityIdentifier(feature.identifier ?? "")
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 10)
-                }
-                .background {
-                    RoundedRectangle(cornerRadius: 15)
-                        .fill(Color("BackgroundWhite"))
-                }
-                .padding(.bottom, 30)
-            }
-        }
-    }
-
-    var listView: some View {
-        List {
-            ForEach(
-                featuresSearched.sorted(by: { sectionPriority[$0.key] ?? 10 < sectionPriority[$1.key] ?? 10 }),
-                id: \.key
-            ) { key, features in
-                Section {
-                    ForEach(features, id: \.id) { feature in
-                        NavigationLink {
-                            AnyView(feature.destinationView())
-                        } label: {
-                            Label(feature.title, systemImage: feature.image)
-                                .symbolRenderingMode(.hierarchical)
-                        }
-                        .accessibilityIdentifier(feature.identifier ?? "")
-                    }
-                } header: {
-                    Text(key)
-                }
-            }
-        }
-    }
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage("featureViewStyle") private var style: Style = .grid
+    @State private var searchText = ""
 
     var body: some View {
+        let sections = FeatureSection.matching(searchText, in: collectFeatures())
         Group {
             switch style {
             case .grid:
-                ScrollView(showsIndicators: false) {
-                    VStack {
-                        gridView
-                            .padding(.horizontal, 18)
-                        Spacer()
-                            .frame(height: 70)
+                grid(sections)
+            case .list:
+                List {
+                    ForEach(sections) { section in
+                        Section(LocalizedStringKey(section.id)) {
+                            ForEach(section.features) { feature in
+                                link(feature)
+                            }
+                        }
                     }
                 }
-                .background(Color(.systemGroupedBackground))
-            case .list:
-                listView
+            }
+        }
+        .overlay {
+            if sections.isEmpty {
+                ContentUnavailableView.search(text: searchText)
             }
         }
         .navigationTitle("Features")
         .accountToolbar()
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 Button {
-                    withAnimation {
-                        style = style.next()
-                    }
+                    withAnimation { style = style.next }
                 } label: {
-                    Label("Switch", systemImage: style.next().imageName)
+                    Label(style.next.action, systemImage: style.next.icon)
                 }
             }
         }
         .searchable(text: $searchText)
     }
-}
 
-extension FeaturesView {
-    func collectFeatures() -> [LocalizedStringKey: [FeatureWithView]] {
-        var results: [LocalizedStringKey: [FeatureWithView]] = [:]
+    private func grid(_ sections: [FeatureSection]) -> some View {
+        ScrollView {
+            LazyVStack(spacing: 20) {
+                ForEach(sections) { section in
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(LocalizedStringKey(section.id))
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                        LazyVGrid(columns: FeatureLabelStyle.columns(for: typeSize), spacing: 12) {
+                            ForEach(section.features) { feature in
+                                link(feature)
+                            }
+                        }
+                    }
+                    .padding(16)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+
+    private func link(_ feature: FeatureWithView) -> some View {
+        NavigationLink {
+            AnyView(feature.destinationView())
+        } label: {
+            let label = Label(LocalizedStringKey(feature.title), systemImage: feature.image)
+            if style == .grid {
+                label.labelStyle(FeatureLabelStyle())
+            } else {
+                label.symbolRenderingMode(.hierarchical)
+            }
+        }
+        .accessibilityIdentifier(feature.identifier ?? "")
+    }
+
+    private func collectFeatures() -> [String: [FeatureWithView]] {
+        var results: [String: [FeatureWithView]] = [:]
 
         results["Public"] = [
             .init(
@@ -199,14 +160,6 @@ extension FeaturesView {
             ),
         ]
 
-        for (key, features) in SchoolSystem.current.features {
-            if results.keys.contains(key) {
-                results[key]! += features
-            } else {
-                results[key] = features
-            }
-        }
-
-        return results
+        return results.merging(SchoolSystem.current.features, uniquingKeysWith: +)
     }
 }

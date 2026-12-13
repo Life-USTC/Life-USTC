@@ -26,7 +26,7 @@ struct School {
 
     let firstLoginView: (@escaping () -> Void) -> AnyView
     let settings: [SettingWithView]
-    let features: [LocalizedStringKey: [FeatureWithView]]
+    let features: [String: [FeatureWithView]]
 
     let setCookiesBeforeWebView: ((URL) async throws -> Void)?
     let reeedEnabledMode: (URL) -> ReeedEnabledMode

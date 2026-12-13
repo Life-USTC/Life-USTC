@@ -15,6 +15,27 @@ extension View {
     }
 }
 
+/// A tap and the one-second timer can acknowledge the same login.
+struct LoginConfirmation {
+    private(set) var id: UUID?
+
+    mutating func begin() -> UUID {
+        let id = UUID()
+        self.id = id
+        return id
+    }
+
+    mutating func finish(_ id: UUID) -> Bool {
+        guard self.id == id else { return false }
+        cancel()
+        return true
+    }
+
+    mutating func cancel() {
+        id = nil
+    }
+}
+
 struct USTCCASLoginView: View {
     @AppStorage("ustcStudentType", store: .appGroup) var ustcStudentType: USTCStudentType = .graduate
     @LoginClient(.ustcCAS) var ustcCasClient: USTCCASClient
@@ -23,6 +44,7 @@ struct USTCCASLoginView: View {
     @StateObject var ustcCASViewModel = UstcCasViewModel.shared
     @State var showFailedAlert = false
     @State var showSuccessAlert = false
+    @State private var confirmation = LoginConfirmation()
     @State var failedMessage: LocalizedStringKey = "Double check your username and password"
     enum Field: Int, Hashable {
         case username
@@ -154,44 +176,54 @@ struct USTCCASLoginView: View {
         .alert(
             "Login Success",
             isPresented: $showSuccessAlert,
-            actions: {
+            presenting: confirmation.id,
+            actions: { id in
                 Button("OK") {
-                    showSuccessAlert = false
-                    onSuccess?()
+                    finishLogin(id)
                 }
             },
-            message: {
+            message: { _ in
                 Text("You're good to go")
             }
         )
+        .onDisappear {
+            confirmation.cancel()
+            showSuccessAlert = false
+        }
         .if(title != nil) { view in
             view.navigationTitle(title!)
         }
         .toolbar(.hidden, for: .tabBar)
     }
 
+    private func finishLogin(_ id: UUID) {
+        guard confirmation.finish(id) else { return }
+        showSuccessAlert = false
+        onSuccess?()
+    }
+
     func checkAndLogin() {
         focusField = nil
+        let id = confirmation.begin()
 
         Task {
             do {
                 let result = try await ustcCASViewModel.checkAndLogin()
                 if result {
+                    guard confirmation.id == id else { return }
                     showSuccessAlert = true
 
-                    // close after 1 second
-                    DispatchQueue.main.asyncAfter(
-                        deadline: .now() + .seconds(1)
-                    ) {
-                        showSuccessAlert = false
-                        onSuccess?()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(1)) {
+                        finishLogin(id)
                     }
                     return
                 }
 
+                guard confirmation.finish(id) else { return }
                 failedMessage = "Double check your username and password"
                 showFailedAlert = true
             } catch {
+                guard confirmation.finish(id) else { return }
                 failedMessage = LocalizedStringKey(error.localizedDescription)
                 showFailedAlert = true
             }

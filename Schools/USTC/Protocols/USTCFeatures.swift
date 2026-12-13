@@ -9,9 +9,9 @@ import SwiftUI
 
 extension FeatureWithView {
     init(
-        name: LocalizedStringKey,
+        name: String,
         image: String,
-        description: LocalizedStringKey,
+        description: String,
         url: String,
         markUp: Bool = false
     ) {
@@ -27,7 +27,7 @@ extension FeatureWithView {
             title: name,
             subTitle: description,
             destinationView: {
-                Browser(url: finalURL, title: name)
+                Browser(url: finalURL, title: LocalizedStringKey(name))
             }
         )
     }
@@ -61,7 +61,7 @@ enum USTCFeatures {
                 url: "https://catalog.ustc.edu.cn/query/classroom"
             ),
             .init(
-                name: "Calendar",
+                name: "Academic Calendar",
                 image: "calendar",
                 description: "教学日历",
                 url: "https://www.teach.ustc.edu.cn/calendar/",
@@ -163,7 +163,7 @@ enum USTCFeatures {
 
             ),
             .init(
-                name: "Second Classroom",
+                name: "Second Classroom Website",
                 image: "2.circle",
                 description: "第二课堂",
                 url: "https://young.ustc.edu.cn/login/ustc-h5-product/pages/logtransit/logtransit",
@@ -241,7 +241,7 @@ enum USTCFeatures {
 }
 
 extension USTCSchool {
-    static var ustcFeatures: [LocalizedStringKey: [FeatureWithView]] {
+    static var ustcFeatures: [String: [FeatureWithView]] {
         [
             "Web": USTCFeatures.ustcWebFeatures,
             "Meeting Rooms": USTCFeatures.ustcMeetingRoomFeatures,

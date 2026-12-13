@@ -8,23 +8,32 @@
 import SwiftUI
 
 struct FeatureLabelStyle: LabelStyle {
+    static func columns(for size: DynamicTypeSize) -> [GridItem] {
+        let count = size.isAccessibilitySize ? 1 : (size >= .xxLarge ? 3 : 4)
+        return Array(repeating: GridItem(.flexible(), alignment: .top), count: count)
+    }
+
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .center, spacing: 0) {
             configuration.icon
                 .foregroundColor(Color.accentColor)
                 .font(.title)
                 .symbolRenderingMode(.hierarchical)
-                .frame(width: 50, height: 50)
-                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
             configuration.title
                 .foregroundColor(.primary)
-                .lineLimit(2, reservesSpace: true)
                 .font(.caption)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
     }
 }
 
 struct FeaturePreview: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var features: [FeatureWithView] = [
         .init(
             image: "book",
@@ -58,14 +67,12 @@ struct FeaturePreview: View {
         ),
     ]
     var body: some View {
-        LazyVGrid(
-            columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
-        ) {
+        LazyVGrid(columns: FeatureLabelStyle.columns(for: typeSize), spacing: 12) {
             ForEach(features) { feature in
                 NavigationLink {
                     AnyView(feature.destinationView())
                 } label: {
-                    Label(feature.title, systemImage: feature.image)
+                    Label(LocalizedStringKey(feature.title), systemImage: feature.image)
                         .labelStyle(FeatureLabelStyle())
                 }
             }
