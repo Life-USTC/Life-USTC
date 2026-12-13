@@ -3,6 +3,7 @@ import SwiftUI
 struct ServerWorkspaceExamsView: View {
     @State private var model = ServerWorkspaceExamsModel()
     @Bindable private var account = ServerAccountStore.shared
+    @AppStorage(ExamOrder.preferenceKey, store: .appGroup) private var showLast: [String] = []
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -15,7 +16,7 @@ struct ServerWorkspaceExamsView: View {
                     Picker("Semester", selection: $model.semesterID) {
                         Text("All semesters").tag(Optional<Int>.none)
                         ForEach(model.semesters) { semester in
-                            Text(semester.nameCn).tag(Optional(semester.id))
+                            Text(ServerCatalogDisplay.semesterName(semester)).tag(Optional(semester.id))
                         }
                     }
                     .accessibilityIdentifier("workspace.exams.semester")
@@ -27,11 +28,11 @@ struct ServerWorkspaceExamsView: View {
                                 .accessibilityIdentifier("workspace.exams.retry")
                         }
                     }
-                    if model.exams.isEmpty && !model.isLoading && model.error == nil {
+                    let groups = model.groups(at: context.date, showLast: showLast)
+                    if groups.isEmpty && !model.isLoading && model.error == nil {
                         ContentUnavailableView("No Exams", systemImage: "graduationcap",
                                                description: Text("No exams are published for these subscriptions."))
                     }
-                    let groups = model.groups(at: context.date)
                     examSection("Upcoming exams", exams: groups.upcoming)
                     examSection("Date unavailable", exams: groups.undated)
                     examSection("Past exams", exams: groups.past)
@@ -43,11 +44,8 @@ struct ServerWorkspaceExamsView: View {
         .accessibilityIdentifier("workspace.exams.list")
         .environment(\.timeZone, ProductCalendar.timeZone)
         .environment(\.calendar, ProductCalendar.calendar)
-        .task(id: account.sessionRevision) { await model.load() }
+        .task(id: account.sessionRevision) { await model.loadIfNeeded() }
         .refreshable { await model.load() }
-        .onReceive(NotificationCenter.default.publisher(for: .serverSubscriptionsDidChange)) { _ in
-            Task { await model.load() }
-        }
         .overlay { if model.isLoading && model.exams.isEmpty { ProgressView() } }
     }
 
@@ -57,14 +55,14 @@ struct ServerWorkspaceExamsView: View {
             Section(title) {
                 ForEach(exams) { exam in
                     NavigationLink {
-                        ServerWorkspaceExamDetailView(examID: exam.id)
+                        ServerWorkspaceExamDetailView(examID: exam.id, model: model)
                     } label: {
                         VStack(alignment: .leading, spacing: 8) {
                             exam.identity()
-                            ServerWorkspaceExamTimeView(exam: exam)
-                            let rooms = exam.examRooms.compactMap(\.room).filter { !$0.isEmpty }
+                            ExamTimeLabel(date: exam.examDate, clock: exam.clock)
+                            let rooms = exam.examRooms.roomSummary
                             if !rooms.isEmpty {
-                                Label(rooms.joined(separator: ", "), systemImage: "mappin.and.ellipse")
+                                Label(rooms, systemImage: "mappin.and.ellipse")
                                     .font(.subheadline)
                             }
                         }
@@ -80,8 +78,13 @@ struct ServerWorkspaceExamsView: View {
 
 struct ServerWorkspaceExamDetailView: View {
     let examID: Int
-    @State private var model = ServerWorkspaceExamsModel()
+    @State private var model: ServerWorkspaceExamsModel
     @Bindable private var account = ServerAccountStore.shared
+
+    init(examID: Int, model: ServerWorkspaceExamsModel? = nil) {
+        self.examID = examID
+        _model = State(initialValue: model ?? ServerWorkspaceExamsModel())
+    }
 
     var body: some View {
         List {
@@ -100,14 +103,14 @@ struct ServerWorkspaceExamDetailView: View {
                 if let exam = model.exam(id: examID) {
                     Section {
                         exam.identity(prominence: .detail)
-                        ServerWorkspaceExamTimeView(exam: exam)
+                        ExamTimeLabel(date: exam.examDate, clock: exam.clock)
                         if let batch = exam.examBatch {
                             LabeledContent("Exam batch", value: ServerCatalogDisplay.name(batch.nameCn, batch.nameEn))
                         }
                         if let mode = exam.examMode, !mode.isEmpty { LabeledContent("Exam mode", value: mode) }
                     }
                     Section("Exam room") {
-                        let rooms = exam.examRooms.compactMap(\.room).joined(separator: ", ")
+                        let rooms = exam.examRooms.roomSummary
                         if rooms.isEmpty { Text("Room unavailable").foregroundStyle(.secondary) }
                         else { Label(rooms, systemImage: "mappin.and.ellipse") }
                     }
@@ -127,11 +130,8 @@ struct ServerWorkspaceExamDetailView: View {
         .accessibilityIdentifier("workspace.exam.detail")
         .environment(\.timeZone, ProductCalendar.timeZone)
         .environment(\.calendar, ProductCalendar.calendar)
-        .task(id: account.sessionRevision) { await model.load() }
+        .task(id: account.sessionRevision) { await model.loadIfNeeded() }
         .refreshable { await model.load() }
-        .onReceive(NotificationCenter.default.publisher(for: .serverSubscriptionsDidChange)) { _ in
-            Task { await model.load() }
-        }
         .overlay { if model.isLoading && model.exam(id: examID) == nil { ProgressView() } }
     }
 }
@@ -145,36 +145,5 @@ private extension ServerWorkspaceExam {
             semester: section.semester.map { ServerCatalogDisplay.semesterName($0) },
             prominence: prominence
         )
-    }
-}
-
-private struct ServerWorkspaceExamTimeView: View {
-    let exam: ServerWorkspaceExam
-
-    private var date: Text {
-        if let date = exam.examDate {
-            return Text(date, format: .dateTime.year().month().day())
-        }
-        return Text("Date unavailable")
-    }
-
-    var body: some View {
-        Label {
-            let time = Text(exam.clock.displayText).monospacedDigit()
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) {
-                    date
-                    Text("·").foregroundStyle(.secondary).accessibilityHidden(true)
-                    time
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    date
-                    time
-                }
-            }
-        } icon: {
-            Image(systemName: "calendar")
-        }
-        .font(.subheadline)
     }
 }

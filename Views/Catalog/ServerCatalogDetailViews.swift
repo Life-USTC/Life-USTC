@@ -267,7 +267,7 @@ struct ServerSectionDetailView: View {
                                 Text(exam.examDate ?? String(localized: "Date unavailable"))
                                 Text(ExamClock(start: exam.startTime, end: exam.endTime).displayText)
                                     .monospacedDigit()
-                                let rooms = exam.examRooms?.compactMap(\.room).joined(separator: ", ") ?? ""
+                                let rooms = exam.examRooms?.roomSummary ?? ""
                                 if !rooms.isEmpty { Label(rooms, systemImage: "mappin.and.ellipse").font(.caption) }
                             }
                         }

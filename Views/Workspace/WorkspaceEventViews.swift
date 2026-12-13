@@ -69,6 +69,16 @@ private struct WorkspaceEventDestination: View {
     }
 }
 
+extension ServerPersonalCalendarEvent {
+    var agendaTimeLabel: String? {
+        guard let at else { return nil }
+        // An untimed exam still has a midnight anchor for date grouping.
+        let start = hasTime == false ? nil : at
+        guard start != nil || endsAt != nil else { return nil }
+        return YoungFormatting.dateRange(start, endsAt, includeYear: true)
+    }
+}
+
 struct WorkspaceEventLabel: View {
     let event: ServerPersonalCalendarEvent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -96,14 +106,11 @@ struct WorkspaceEventLabel: View {
                     Text(LocalizedStringKey(typeTitle)).font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            if let at = event.at {
-                if event.hasTime == false {
-                    Text(YoungCalendarDate.dateString(at)).font(.subheadline)
-                    Text("Time unavailable").font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text(YoungFormatting.dateRange(at, event.endsAt, includeYear: true))
-                        .font(.subheadline).foregroundStyle(.primary)
-                }
+            if let label = event.agendaTimeLabel {
+                Text(label).font(.subheadline).foregroundStyle(.primary)
+            } else if let at = event.at {
+                Text(YoungCalendarDate.dateString(at)).font(.subheadline)
+                Text("Time unavailable").font(.caption).foregroundStyle(.secondary)
             } else {
                 Text("Date unavailable").font(.subheadline).foregroundStyle(.secondary)
             }

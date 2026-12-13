@@ -284,3 +284,11 @@ struct ServerExamRoom: Codable, Identifiable {
     let room: String?
     let count: Int?
 }
+
+extension [ServerExamRoom] {
+    var roomSummary: String {
+        compactMap { $0.room?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+}

@@ -50,9 +50,12 @@ establish production authentication.
   their kinds are preserved.
 - Subscriptions group by semester and show teachers. Meeting rows retain their
   teaching week, teacher links and available campus/building context.
-- A complete subscribed-section snapshot refreshes the existing timetable and
-  exam cache. Explicit meeting dates win over weekly patterns; failed partial
-  reads retain the preceding snapshot. An empty subscription set clears it.
+- A combined refresh builds the timetable and exam cache from the same set of
+  subscribed section details. Explicit meeting dates win over weekly patterns.
+  An exam-only refresh reads the current subscriptions and pages through
+  `/api/workspace/exams` for active sections. Retired sections still use their
+  individual details so earlier exams remain available. Failed or partial reads
+  preserve the previous cache. Empty subscriptions clear the corresponding data.
 - The personal calendar reads the complete paginated date-range endpoint and
   includes classes, exams, assignment/task deadlines and Young activities.
 
@@ -77,8 +80,20 @@ mutation failures retain the draft or confirmed state. Shared homework includes
 complete subscription coverage, server completion timestamps and the
 teaching-assistant rule that a passed deadline archives work without manual
 completion. Compact homework rows show major assignment and group work flags
-when set. The exam list shows each returned semester and retains past semesters
-and unknown dates.
+when set.
+
+The exam list and detail share one account-scoped snapshot. Upcoming, undated
+and past exams stay separate. “Show these exams last” changes the order within
+each group. The semester filter survives a refresh while that semester remains
+available.
+
+Exam times follow the Shanghai campus calendar. An end earlier than the start
+falls on the following day. An exam moves to the past at its published end,
+or at the last millisecond of its campus day when no end was provided.
+Unknown dates stay in the list and have no widget or calendar entry.
+The personal agenda uses midnight only to group untimed exams by date.
+An end time without a start is labeled as an end. An incomplete interval
+exports as a single calendar day with the known time in its notes.
 
 The calendar subscription screen copies or shares the private URL supplied by
 the server. Missing access and failed reads have explicit recovery states; the
@@ -199,8 +214,6 @@ Its Todos and subscriptions fixtures remain website capabilities; the app's
 existing local university demo is a separate data source.
 
 Private Blackboard data is never automatically published as shared homework.
-Undated exams cannot be represented as instants in the existing Widget cache;
-the complete native exam list must retain their unknown-date state.
 
 ## Verification
 
