@@ -327,7 +327,6 @@
 "%d activities have unknown dates" = "%d 个活动日期未知";
 "These activities are retained even when the source has no date for the selected time basis." = "即使源数据缺少所选时间依据的日期，这些活动仍会保留。";
 "Open activities with no date for the activity time basis." = "打开活动时间未知的活动。";
-"Activities with unknown dates" = "日期未知的活动";
 "No Activities with Unknown Dates" = "没有日期未知的活动";
 "No Activities" = "暂无活动";
 "Every matching activity has a date." = "匹配的活动均有日期。";
@@ -349,8 +348,6 @@
 "Series sessions" = "子活动";
 "Reminder and calendar" = "提醒和日历";
 "Registration" = "报名";
-"Registration is completed on the official Young website." = "报名请在第二课堂官方网站完成。";
-"Open official signup" = "打开官方报名页面";
 "Comments" = "评论";
 "Organizer updates" = "主办方动态";
 "Follow organizer" = "关注主办方";
@@ -859,7 +856,19 @@
 
 "Sessions and Security Activity" = "会话与安全活动";
 
-"In source signup list" = "报名列表在列";
+"Undated activities" = "日期未知的活动";
+"Activity status" = "活动状态";
+"Source status" = "校方状态";
+"Signup window" = "报名时间";
+"Upcoming activity" = "活动未开始";
+"Activity in progress" = "活动进行中";
+"Activity ended" = "活动已结束";
+"Registration has not started" = "报名未开始";
+"Registration open" = "报名中";
+"Registration closed" = "报名已结束";
+"Registration availability unknown" = "报名状态待确认";
+"Open Young website" = "打开第二课堂官网";
+"In source signup list" = "在校方报名列表中";
 
 "%d in source signup list" = "%d 项报名列表在列";
 
@@ -907,7 +916,7 @@
 "Activity filters" = "活动筛选";
 "Enter the exact category shown on an activity." = "输入活动中显示的完整类别名称。";
 "Source signup list" = "来源报名列表";
-"Not in source signup list" = "报名列表未在列";
+"Not in source signup list" = "未在校方报名列表中";
 "Source list membership does not indicate whether registration is open." = "是否在来源报名列表中，不代表当前是否可以报名。";
 "Selected organizer" = "已选组织者";
 "Filter by date" = "按日期筛选";

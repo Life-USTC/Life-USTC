@@ -201,7 +201,7 @@ struct ServerYoungEvent: Codable, Identifiable, Hashable {
         return organizer
     }
 
-    var officialSignupURL: URL? {
+    var officialWebsiteURL: URL? {
         URL(string: "https://young.ustc.edu.cn")
     }
 

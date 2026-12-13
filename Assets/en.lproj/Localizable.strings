@@ -479,6 +479,21 @@
 
 "Sessions and Security Activity" = "Sessions and Security Activity";
 
+"Undated activities" = "Undated activities";
+"Activity time" = "Activity time";
+"Activity status" = "Activity status";
+"Source status" = "Source status";
+"Signup window" = "Signup window";
+"Upcoming activity" = "Upcoming activity";
+"Activity in progress" = "Activity in progress";
+"Activity ended" = "Activity ended";
+"Source missing" = "Source missing";
+"Registration" = "Registration";
+"Registration has not started" = "Registration has not started";
+"Registration open" = "Registration open";
+"Registration closed" = "Registration closed";
+"Registration availability unknown" = "Registration availability unknown";
+"Open Young website" = "Open Young website";
 "In source signup list" = "In source signup list";
 
 "%d in source signup list" = "%d in source signup list";

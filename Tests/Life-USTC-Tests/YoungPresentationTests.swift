@@ -30,15 +30,107 @@ final class YoungPresentationTests: XCTestCase {
     }
 
     func testUpstreamStatusTakesPrecedenceOverActiveFlag() throws {
-        XCTAssertEqual(YoungFormatting.eventStatus(try event("active", status: "  Registration starts soon  ")),
-                       "Registration starts soon")
-        XCTAssertEqual(YoungFormatting.eventStatus(try event("closed", status: "Source registration paused", active: false)),
-                       "Source registration paused")
+        let active = try event("active", status: "  Registration starts soon  ")
+        let paused = try event("closed", status: "Source registration paused", active: false)
+        XCTAssertEqual(status(active).publication, "Registration starts soon")
+        XCTAssertEqual(status(paused).publication, "Source registration paused")
+        XCTAssertTrue(status(paused).summary.contains("Source registration paused"))
     }
 
-    func testAbsentOrBlankStatusUsesLocalizedOpenAndClosedFallbacks() throws {
-        XCTAssertEqual(YoungFormatting.eventStatus(try event("active", status: " \n ")), "Open".localized)
-        XCTAssertEqual(YoungFormatting.eventStatus(try event("closed", active: false)), "Closed".localized)
+    func testBlankStatusAndMissingDatesNeverInferRegistrationFromMembership() throws {
+        for active in [true, false] {
+            let activity = try event("unknown", start: nil, end: nil, status: " \n ", active: active)
+            XCTAssertNil(status(activity).activity)
+            XCTAssertNil(status(activity).registration)
+            XCTAssertEqual(status(activity).summary,
+                           (active ? "In source signup list" : "Not in source signup list").localized)
+        }
+        let noDates = try event("coded", status: "报名中", signupCode: "26", requiresSignup: true)
+        XCTAssertEqual(status(noDates).registration, .unconfirmed)
+        XCTAssertNil(status(noDates).publication)
+        XCTAssertEqual(noDates.officialWebsiteURL?.absoluteString, "https://young.ustc.edu.cn")
+    }
+
+    func testRegistrationUsesConfirmedWindowAndStopsAtTheFirstEndingBoundary() throws {
+        let event = try event("activity", signupCode: "26", requiresSignup: true, opens: 10, closes: 55)
+        XCTAssertEqual(status(event, at: 9).registration, .upcoming)
+        XCTAssertEqual(status(event, at: 10).registration, .open)
+        XCTAssertEqual(status(event, at: 54).registration, .open)
+        XCTAssertEqual(status(event, at: 55).registration, .closed)
+        XCTAssertEqual(status(event, at: 55).activity, .upcoming)
+        XCTAssertEqual(status(event, at: 60).activity, .ongoing)
+        XCTAssertEqual(status(event, at: 120).activity, .ended)
+        let late = try self.event("late", signupCode: "26", requiresSignup: true, opens: 10, closes: 180)
+        XCTAssertEqual(status(late, at: 120).registration, .closed)
+        XCTAssertEqual(YoungEventStatus.transitions(for: event, now: instant(15)), [15, 55, 60, 120].map(instant))
+    }
+
+    func testClosedSignupAndPublicationAreSeparateFromAnOngoingActivity() throws {
+        let explicit = try event("club", status: "报名已结束", active: false, requiresSignup: true)
+        XCTAssertEqual(status(explicit).activity, .ongoing)
+        XCTAssertEqual(status(explicit).registration, .closed)
+        let publication = try event("hours", status: "学时公示中", signupCode: "28")
+        XCTAssertEqual(status(publication).publication, "学时公示中")
+        XCTAssertEqual(status(publication).registration, .closed)
+        XCTAssertTrue(status(publication).summary.contains("学时公示中"))
+        let stale = try event("stale", status: " 报名已结束 ", signupCode: "26", requiresSignup: true,
+                              opens: 30, closes: 100)
+        XCTAssertEqual(status(stale).registration, .closed)
+    }
+
+    func testOnlyConfirmedSignupFactsPermitAnOpenLabel() throws {
+        let inactive = try event("unlisted", active: false, signupCode: "26", requiresSignup: true, opens: 10, closes: 120)
+        let optional = try event("optional", signupCode: "26", requiresSignup: false, opens: 10, closes: 120)
+        let missing = try event("missing", signupCode: "26", requiresSignup: true, opens: 10, closes: 120, missing: true)
+        let unknown = try event("unknown", signupCode: "26", opens: 10, closes: 120)
+        let wrongCode = try event("not-signup", activityCode: "26", requiresSignup: true, opens: 10, closes: 120)
+        let noStart = try event("no-start", signupCode: "26", requiresSignup: true, closes: 120)
+        let noEnd = try event("no-end", signupCode: "26", requiresSignup: true, opens: 10)
+        XCTAssertEqual(status(optional).registration, .notRequired)
+        XCTAssertEqual(status(missing).registration, .missing)
+        for activity in [inactive, unknown, wrongCode, noStart, noEnd] {
+            XCTAssertEqual(status(activity).registration, .unconfirmed, activity.youngId)
+        }
+        XCTAssertNil(status(try event("reversed", start: 120, end: 60)).activity)
+        XCTAssertNil(status(try event("start-only", end: nil)).activity)
+    }
+
+    func testModuleNamesUseFullLabelsWithoutChangingOriginalQueryValues() {
+        XCTAssertEqual(YoungModule.choices.map(\.id), ["德", "智", "体", "美", "劳"])
+        XCTAssertEqual(YoungModule.choices.map(\.code), ["d", "z", "t", "m", "l"])
+        XCTAssertEqual(YoungModule.choices.map(\.title), ["德育", "智育", "体育", "美育", "劳育"])
+        for module in YoungModule.choices {
+            XCTAssertEqual(YoungModule.title(module.id, code: nil), module.title)
+            XCTAssertEqual(YoungModule.title(module.title, code: nil), module.title)
+            XCTAssertEqual(YoungModule.title(nil, code: module.code), module.title)
+            XCTAssertEqual(YoungModule.title(module.code, code: nil), module.title)
+        }
+        XCTAssertEqual(YoungModule.title("未来模块", code: "z"), "未来模块")
+        XCTAssertNil(YoungModule.title(" ", code: nil))
+    }
+
+    func testActivityRangeFollowsTheReadersLocaleAndShanghaiDay() {
+        let start = instant(16 * 60 + 30)
+        let end = instant(17 * 60)
+        let english = YoungFormatting.dateRange(start, end, locale: Locale(identifier: "en_US"))
+        let chinese = YoungFormatting.dateRange(start, end, locale: Locale(identifier: "zh_CN"))
+        XCTAssertTrue(english.contains("Jan 2"), english)
+        XCTAssertTrue(chinese.contains("1月2日"), chinese)
+        XCTAssertEqual(english.components(separatedBy: "Jan 2").count, 2)
+        XCTAssertTrue(chinese.contains("0:30"), chinese)
+        XCTAssertTrue(chinese.contains("1:00"), chinese)
+        let heading = YoungFormatting.dayTitle(start, locale: Locale(identifier: "en_US"))
+        XCTAssertTrue(heading.contains("Friday") && heading.contains("Jan 2"), heading)
+        let overnight = YoungFormatting.dateRange(instant(15 * 60), end, locale: Locale(identifier: "en_US"))
+        XCTAssertTrue(overnight.contains("Jan 1") && overnight.contains("Jan 2"), overnight)
+    }
+
+    private func instant(_ minutes: Int) -> Date {
+        Date(timeIntervalSince1970: Double(minutes * 60))
+    }
+
+    private func status(_ event: ServerYoungEvent, at minute: Int = 90) -> YoungEventStatus {
+        YoungEventStatus(event, now: instant(minute))
     }
 
     func testConflictsUseClassesExamsAndActivitiesButNotDeadlines() throws {
@@ -135,7 +227,8 @@ final class YoungPresentationTests: XCTestCase {
 
     private func event(
         _ id: String, start: Int? = 60, end: Int? = 120, intervals: [(Int, Int)]? = nil,
-        status: String? = nil, active: Bool = true
+        status: String? = nil, active: Bool = true, activityCode: String? = nil, signupCode: String? = nil,
+        requiresSignup: Bool? = nil, opens: Int? = nil, closes: Int? = nil, missing: Bool = false
     ) throws -> ServerYoungEvent {
         var value: [String: Any] = ["youngId": id, "name": id, "isActive": active,
                                     "upstreamOrganizerIds": [], "upstreamSponsorIds": [], "tagIds": [],
@@ -144,6 +237,12 @@ final class YoungPresentationTests: XCTestCase {
         value["endAt"] = end.map(timestamp)
         value["conflictIntervals"] = intervals.map { $0.map { ["startAt": timestamp($0.0), "endAt": timestamp($0.1)] } }
         value["status"] = status
+        value["signupStatusCode"] = signupCode
+        value["activityStatusCode"] = activityCode
+        value["requiresSignup"] = requiresSignup
+        value["applyStartAt"] = opens.map(timestamp)
+        value["applyEndAt"] = closes.map(timestamp)
+        value["sourceMissing"] = missing
         return try decode(value)
     }
 
