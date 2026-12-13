@@ -277,9 +277,11 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
             let to = target.maxY <= viewport.maxY ? target.height : viewport.maxY - target.minY
             let fits = viewport.contains(target)
             // A near-fitting field may use overlapping originals instead of chasing a narrow alignment window.
-            let readablePrefix = from == 0 && to >= min(target.height, viewport.height / 2)
+            let readablePrefix = from == 0 && to >= min(target.height, viewport.height / 3)
             if fits || covered > 0 || readablePrefix {
-                guard from <= covered && to > covered else { throw failure("Readable identity segments must overlap without gaps") }
+                guard from <= covered, to > covered, part == 0 || covered - from >= 16 else {
+                    throw failure("Readable identity segments must overlap and extend coverage")
+                }
                 if checkTextHit && part == 0 {
                     let field = container.staticTexts.matching(NSPredicate(format: "label == %@", label)).element
                     guard field.isHittable else { throw failure("Detail text is not hittable: \(label)") }
@@ -303,7 +305,8 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
             let endpoints = pan.offsets(in: application.frame)
             let start = app.coordinate(withNormalizedOffset: endpoints.start)
             let end = app.coordinate(withNormalizedOffset: endpoints.end)
-            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.2)
+            // At default velocity a short drag can coast past both edges of a large label.
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: 150, thenHoldForDuration: 0.2)
         }
     }
 
@@ -389,8 +392,10 @@ private struct IdentityPan {
         let distance: CGFloat
         var limit = min(300, viewport.height - 64)
         if covered > 0 {
-            let visible = covered - max(0, viewport.minY - field.minY)
-            limit = min(limit, visible - 16)
+            // The last covered line can move all the way to the top of the pane.
+            // Leave space for scroll momentum and a shared strip in the two originals.
+            let lastCoveredLine = field.minY + covered
+            limit = min(limit, lastCoveredLine - viewport.minY - 96)
             distance = covered - field.height
         } else if field.minY < viewport.minY {
             distance = viewport.minY - field.minY
