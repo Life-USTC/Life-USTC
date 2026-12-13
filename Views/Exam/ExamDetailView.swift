@@ -4,34 +4,43 @@ import SwiftUI
 struct ExamDetailView: View {
     @AppStorage(ExamOrder.preferenceKey, store: .appGroup) private var showLast: [String] = []
     @Query private var exams: [Exam]
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var date = Date.now
     @State private var isRefreshing = false
     @State private var refreshError: String?
     @State private var refreshID = 0
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            List {
-                if let refreshError {
-                    ListLoadErrorRow(message: refreshError, isLoading: isRefreshing) { await refresh() }
-                }
-                Section {
-                    if exams.isEmpty && !isRefreshing && refreshError == nil {
-                        ContentUnavailableView("No Exams", systemImage: "calendar.badge.checkmark")
-                    } else {
-                        ForEach(exams.staged(at: context.date, showLast: showLast)) { exam in
-                            ExamCardView(exam: exam, date: context.date)
-                        }
+        List {
+            if let refreshError {
+                ListLoadErrorRow(message: refreshError, isLoading: isRefreshing) { await refresh() }
+            }
+            Section {
+                if exams.isEmpty && !isRefreshing && refreshError == nil {
+                    ContentUnavailableView("No Exams", systemImage: "calendar.badge.checkmark")
+                } else {
+                    ForEach(exams.staged(at: date, showLast: showLast)) { exam in
+                        ExamCardView(exam: exam, date: date)
                     }
-                } footer: {
-                    Text("disclaimer")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
+            } footer: {
+                Text("disclaimer")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Exams")
-        .navigationBarTitleDisplayMode(.inline)
         .accountToolbar()
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                let now = Date.now
+                date = now
+                guard let minute = ProductCalendar.calendar.dateInterval(of: .minute, for: now) else { return }
+                do { try await Task.sleep(for: .seconds(minute.end.timeIntervalSince(now))) }
+                catch { return }
+            }
+        }
         .task(id: refreshID) { await refresh() }
         .refreshable { await refresh() }
         .overlay { if isRefreshing && exams.isEmpty { ProgressView() } }
