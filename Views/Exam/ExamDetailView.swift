@@ -30,6 +30,7 @@ struct ExamDetailView: View {
             }
         }
         .navigationTitle("Exams")
+        .navigationBarTitleDisplayMode(.inline)
         .accountToolbar()
         .task(id: refreshID) { await refresh() }
         .refreshable { await refresh() }
