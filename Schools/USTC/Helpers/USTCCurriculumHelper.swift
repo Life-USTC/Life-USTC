@@ -3,21 +3,41 @@ import LifeClientCore
 import SwiftData
 import SwiftUI
 
+func curriculumCourseIDs(_ enrolled: [Int], adding additional: [Int]?) -> [Int] {
+    // The graduate list can contain repeated matches. Keep the original
+    // request sequence unless the user has an additional-course selection.
+    guard let additional else { return enrolled }
+    var seen = Set<Int>()
+    return (enrolled + additional).filter { seen.insert($0).inserted }
+}
+
 @MainActor
 func updateCourse(
     semester: Semester,
     courseIDs: [Int],
-    service: USTCStaticService = USTCStaticService(),
-    context: ModelContext? = nil
+    service: any USTCCourseSource,
+    context: ModelContext,
+    extraIDs: Set<Int> = [],
+    owner: USTCExtraCourseOwner? = nil,
+    validate: () throws -> Void = { try Task.checkCancellation() },
+    save: (ModelContext) throws -> Void = { try $0.save() }
 ) async throws {
     for courseID in courseIDs {
+        try validate()
         let parsed = try await service.fetchCourse(semesterId: semester.jw_id, courseId: courseID)
+        try validate()
         let courseID = parsed.id
-        let context = context ?? SwiftDataStack.modelContext
+        let isExtra = extraIDs.contains(courseID)
+        var preserveExisting = false
 
+        // Save the course and its complete set of replacement lectures together.
         let course = try context.upsert(
             predicate: #Predicate<Course> { $0.jw_id == courseID },
             update: { existing in
+                if isExtra && owner?.owns(existing) != true {
+                    preserveExisting = true
+                    return
+                }
                 existing.name = parsed.name
                 existing.courseCode = parsed.courseCode
                 existing.lessonCode = parsed.lessonCode
@@ -47,8 +67,10 @@ func updateCourse(
                 )
                 newCourse.semester = semester
                 return newCourse
-            }
+            },
+            save: false
         )
+        if preserveExisting { continue }
 
         for item in parsed.lectures {
             let lecture = Lecture(
@@ -65,60 +87,16 @@ func updateCourse(
 
             context.insert(lecture)
             lecture.course = course
-            course.lectures.append(lecture)
         }
 
-        try! context.save()
-    }
-}
-
-@MainActor
-func updateUnderGraduateCurriculum(semester: Semester) async throws {
-    @LoginClient(.ustcAAS) var ustcAASClient: USTCAASClient
-    @AppStorage("USTCAdditionalCourseIDList") var additionalCourseIDList: [String: [Int]] = [:]
-
-    if try await !_ustcAASClient.requireLogin() {
-        throw BaseError.runtimeError("UstcUgAAS Not logined")
-    }
-
-    let service = USTCAASService()
-    let studentID = try await service.fetchStudentID()
-    let courseIDs = try await {
-        var courseIDs = try await service.fetchLessonIDs(semesterID: semester.jw_id, studentID: studentID)
-
-        if additionalCourseIDList.keys.contains(semester.jw_id) {
-            courseIDs = Array(Set(courseIDs + additionalCourseIDList[semester.jw_id]!))
+        if isExtra { owner?.record(course) }
+        do {
+            try save(context)
+        } catch {
+            context.rollback()
+            throw error
         }
-
-        return courseIDs
-    }()
-
-    try await updateCourse(semester: semester, courseIDs: courseIDs)
-}
-
-@MainActor
-func updateGraduateCurriculum(semester: Semester) async throws {
-    @AppStorage("USTCAdditionalCourseIDList") var additionalCourseIDList: [String: [Int]] = [:]
-    @LoginClient(.ustcCAS) var casClient: USTCCASClient
-
-    if !(try await _casClient.requireLogin()) {
-        throw BaseError.runtimeError("UstcCAS Not logined")
     }
-
-    let service = USTCStaticService()
-    try await service.establishGraduateAppSession()
-
-    let courseIDs = try await {
-        var courseIDs = try await service.fetchGraduateCourseIDs(semesterId: semester.jw_id)
-
-        if additionalCourseIDList.keys.contains(semester.jw_id) {
-            courseIDs = Array(Set(courseIDs + additionalCourseIDList[semester.jw_id]!))
-        }
-
-        return courseIDs
-    }()
-
-    try await updateCourse(semester: semester, courseIDs: courseIDs)
 }
 
 extension USTCSchool {
@@ -133,60 +111,33 @@ extension USTCSchool {
             return
         }
 
-        // Fall back to legacy USTC scraping
-        AppLogger.logger(for: "USTCCurriculum").info("Using USTC scraping for curriculum update")
+        // This import is local. A newly signed-in account must never inherit it.
+        AppLogger.logger(for: "USTCCurriculum").info("Importing local university timetable")
         try await updateCurriculumFromUSTC()
     }
 
     @MainActor
     static func updateCurriculumFromUSTC() async throws {
         @AppStorage("ustcStudentType", store: .appGroup) var ustcStudentType: USTCStudentType = .graduate
-
-        let curriculum = try SwiftDataStack.modelContext.upsert(
-            predicate: #Predicate<Curriculum> { $0.uniqueID == 0 },
-            update: { _ in },
-            create: { Curriculum() }
-        )
-        let data = try await USTCStaticService().fetchSemestersData()
-        try! SwiftDataStack.modelContext.save()
-
-        for item in try USTCStatic.parseSemesters(data) {
-            let semesterID = item.id
-            let semesterName = item.name
-            let semesterStartDate = Date(timeIntervalSince1970: item.startDate)
-            let semesterEndDate = Date(timeIntervalSince1970: item.endDate)
-
-            let semester = try SwiftDataStack.modelContext.upsert(
-                predicate: #Predicate<Semester> { $0.jw_id == semesterID },
-                update: { existing in
-                    existing.name = semesterName
-                    existing.startDate = semesterStartDate
-                    existing.endDate = semesterEndDate
-                },
-                create: {
-                    Semester(
-                        jw_id: semesterID,
-                        name: semesterName,
-                        startDate: semesterStartDate,
-                        endDate: semesterEndDate
-                    )
-                }
-            )
-
-            semester.curriculum = curriculum
-            try! SwiftDataStack.modelContext.save()
-
-            switch ustcStudentType {
-            case .undergraduate:
-                try await updateUnderGraduateCurriculum(semester: semester)
-            case .graduate:
-                if semester.isCurrent {
-                    try await updateGraduateCurriculum(semester: semester)
+        @AppStorage(AdditionalCourseSelection.key) var additionalCourses: [String: [Int]] = [:]
+        let revision = ServerClient.shared.sessionRevision
+        let studentType = ustcStudentType
+        let additional = additionalCourses
+        try await USTCCurriculumRefresh.shared.run(
+            in: SwiftDataStack.container(forDemo: false), studentType: studentType, additional: additional,
+            isCurrent: {
+                !SwiftDataStack.isPresentingDemo && !ServerClient.shared.isAuthenticated
+                    && ServerClient.shared.sessionRevision == revision
+                    && ustcStudentType == studentType && additionalCourses == additional
+            },
+            authenticate: {
+                switch studentType {
+                case .undergraduate:
+                    return try await LoginClient(USTCAASClient.ustcAAS).requireLogin()
+                case .graduate:
+                    return try await LoginClient(USTCCASClient.ustcCAS).requireLogin()
                 }
             }
-        }
-
-        // Push scraped curriculum data to server (best-effort, non-blocking)
-        ServerSync.syncCurriculumInBackground()
+        )
     }
 }

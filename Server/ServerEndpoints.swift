@@ -22,6 +22,7 @@ enum ServerEndpoint {
 
     // Semesters
     case listSemesters(page: Int?, pageSize: Int?)
+    case semesterSectionIndex(jwId: Int)
     case currentSemester
     case catalogMetadata
 
@@ -162,6 +163,8 @@ enum ServerEndpoint {
             return ("upsertDescription", [:])
         case .listSemesters:
             return ("listSemesters", [:])
+        case .semesterSectionIndex(let jwId):
+            return ("getSemesterSectionIndex", ["jwId": String(jwId)])
         case .catalogMetadata:
             return ("getMetadata", [:])
         case .currentSemester:

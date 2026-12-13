@@ -11,10 +11,10 @@ import SwiftData
 import SwiftUI
 
 struct CurriculumDetailView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("HideWeekendinCurriculum") var hideWeekend = true
 
     @Query(sort: \Semester.startDate, order: .forward) var semesters: [Semester]
-    @Query(sort: \Lecture.startDate, order: .forward) var lecturesQuery: [Lecture]
 
     @State var showLandscape: Bool = {
         if UIDevice.current.userInterfaceIdiom == .pad {
@@ -23,19 +23,21 @@ struct CurriculumDetailView: View {
         return UIDevice.current.orientation.isLandscape
     }()
     @State var showCurriculumDetails = false
+    @State private var refresh = LocalLearningRefresh()
 
-    @State var referenceDate: Date = Date()
+    @State private var today = Date.now
+    @State private var selectedWeek: Date?
+    var referenceDate: Date { selectedWeek ?? today }
     var todayStart: Date { ProductCalendar.dayStart(referenceDate) }
     var weekStart: Date { todayStart.startOfWeek() }
     var weekEnd: Date { ProductCalendar.weekRange(containing: referenceDate).upperBound }
 
     var isCurrentWeek: Bool {
-        ProductCalendar.weekRange(containing: referenceDate).contains(Date())
+        ProductCalendar.weekRange(containing: referenceDate).contains(today)
     }
 
     var currentSemester: Semester? {
-        let day = ProductCalendar.dayStart(referenceDate)
-        return semesters.first { ($0.startDate ... $0.endDate).contains(day) }
+        semesters.first { $0.containsCampusDay(referenceDate) }
             ?? semesters.first {
                 ProductCalendar.teachingWeekNumber(
                     containing: referenceDate, semesterStart: $0.startDate, semesterEnd: $0.endDate
@@ -49,13 +51,6 @@ struct CurriculumDetailView: View {
             containing: referenceDate,
             semesterStart: currentSemester.startDate, semesterEnd: currentSemester.endDate
         )
-    }
-
-    var lectures: [Lecture] {
-        lecturesQuery
-            .filter {
-                ProductCalendar.weekRange(containing: referenceDate).contains($0.startDate)
-            }
     }
 
     @ViewBuilder
@@ -89,26 +84,27 @@ struct CurriculumDetailView: View {
         VStack {
             detailBarView
 
-            if showLandscape {
-                CurriculumChartView(
-                    lectures: lectures,
-                    referenceDate: referenceDate,
-                    behavior: SchoolSystem.current.curriculumBehavior,
-                )
-            } else {
-                CurriculumWeekViewVerticalNew(
-                    lectures: lectures,
-                    referenceDate: referenceDate,
-                    hideWeekend: hideWeekend
-                )
-            }
+            CurriculumWeekView(
+                referenceDate: referenceDate, now: today,
+                showLandscape: showLandscape, hideWeekend: hideWeekend
+            )
         }
         .navigationTitle("Curriculum")
         .accountToolbar()
-        .task {
-            Task {
-                try await Curriculum.update()
+        .task(id: scenePhase == .active ? showLandscape : nil) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                let now = Date.now
+                today = now
+                // Only the landscape chart has a moving current-time line.
+                let interval: Calendar.Component = showLandscape ? .minute : .day
+                guard let tick = ProductCalendar.calendar.dateInterval(of: interval, for: now) else { return }
+                do { try await Task.sleep(for: .seconds(tick.end.timeIntervalSince(now))) }
+                catch { return }
             }
+        }
+        .task {
+            _ = await refresh.run(Curriculum.update)
         }
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
@@ -127,13 +123,7 @@ struct CurriculumDetailView: View {
 
                 CalendarExportButton(export: .curriculum)
 
-                Button {
-                    Task {
-                        try await Curriculum.update()
-                    }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
+                CurriculumRefreshButton(refresh: refresh)
 
                 Button {
                     showCurriculumDetails = true
@@ -149,11 +139,8 @@ struct CurriculumDetailView: View {
                         return
                     }
 
-                    if value.translation.width < 0 {
-                        referenceDate = ProductCalendar.addingDays(7, to: referenceDate)
-                    } else {
-                        referenceDate = ProductCalendar.addingDays(-7, to: referenceDate)
-                    }
+                    let next = ProductCalendar.addingDays(value.translation.width < 0 ? 7 : -7, to: referenceDate)
+                    selectedWeek = ProductCalendar.weekRange(containing: next).contains(today) ? nil : next
                 }
         )
         .onRotate { newOrientation in
@@ -171,6 +158,7 @@ struct CurriculumDetailView: View {
         .sheet(isPresented: $showCurriculumDetails) {
             NavigationStack {
                 CurriculumListView(
+                    refresh: refresh,
                     dismissAction: {
                         showCurriculumDetails = false
                     }
@@ -179,5 +167,37 @@ struct CurriculumDetailView: View {
         }
         .environment(\.calendar, ProductCalendar.calendar)
         .environment(\.timeZone, ProductCalendar.timeZone)
+    }
+}
+
+private struct CurriculumWeekView: View {
+    @Query private var lectures: [Lecture]
+    let referenceDate: Date
+    let now: Date
+    let showLandscape: Bool
+    let hideWeekend: Bool
+
+    init(referenceDate: Date, now: Date, showLandscape: Bool, hideWeekend: Bool) {
+        self.referenceDate = referenceDate
+        self.now = now
+        self.showLandscape = showLandscape
+        self.hideWeekend = hideWeekend
+        let week = ProductCalendar.weekRange(containing: referenceDate)
+        _lectures = Query(Lecture.scheduled(startingIn: week))
+    }
+
+    var body: some View {
+        if showLandscape {
+            CurriculumChartView(
+                lectures: lectures,
+                referenceDate: referenceDate,
+                behavior: SchoolSystem.current.curriculumBehavior,
+                now: now
+            )
+        } else {
+            CurriculumWeekViewVertical(
+                lectures: lectures, referenceDate: referenceDate, hideWeekend: hideWeekend
+            )
+        }
     }
 }

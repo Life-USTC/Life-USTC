@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct LectureCardView: View {
-    var lecture: Lecture
+    let lecture: Lecture
+    let showDetails: Bool
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -13,28 +14,39 @@ struct LectureCardView: View {
                 }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(lecture.startDate.clockTime)
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                Text(ProductCalendar.clockLabel(for: lecture.startDate))
+                    .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .layoutPriority(2)
 
                 Group {
                     Text(lecture.name)
-                        .lineLimit(2, reservesSpace: false)
-                        .font(.system(size: 10, weight: .light))
-                    Text(lecture.location)
-                        .lineLimit(2, reservesSpace: false)
-                        .font(.system(size: 12, weight: .light, design: .monospaced))
+                        .lineLimit(2)
+                        .font(.caption2)
+                        .layoutPriority(1)
+                    if !lecture.location.isEmpty {
+                        Text(lecture.location)
+                            .lineLimit(2)
+                            .font(.system(.caption, design: .monospaced))
+                    }
                 }
 
-                Spacer()
+                Spacer(minLength: 0)
 
-                if lecture.length >= 2 {
+                if showDetails {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(lecture.teacherName)
-                            .lineLimit(1, reservesSpace: false)
-                            .font(.system(size: 8))
+                        if !lecture.teacherName.isEmpty {
+                            Text(lecture.teacherName)
+                                .lineLimit(1)
+                                .font(.caption2)
+                                .minimumScaleFactor(0.8)
+                        }
 
-                        Text(lecture.endDate.clockTime)
-                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        Text(ProductCalendar.clockLabel(for: lecture.endDate))
+                            .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
                     .hStackTrailing()
                 }

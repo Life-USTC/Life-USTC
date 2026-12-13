@@ -233,7 +233,7 @@ enum ServerDataProvider {
         for curriculum in try context.fetch(FetchDescriptor<Curriculum>()) { context.delete(curriculum) }
     }
 
-    private static func meetingDate(_ schedule: ServerScheduleEntry, semester: ServerSemester?) -> Date? {
+    nonisolated static func meetingDate(_ schedule: ServerScheduleEntry, semester: ServerSemester?) -> Date? {
         if let date = schedule.date { return ProductCalendar.date(from: date) }
         guard let start = semester?.startDate,
               let weekIndex = schedule.weekIndex, weekIndex >= 1,

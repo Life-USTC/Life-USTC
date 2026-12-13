@@ -67,6 +67,49 @@ final class FeedReaderTests: XCTestCase {
         XCTAssertTrue(after.isRead(source.feeds[2]))
     }
 
+    func testDefaultReadCutoffUsesShanghaiMidnightAndKeepsIndividualMarkers() throws {
+        let firstUnread = try XCTUnwrap(ISO8601DateFormatter().date(from: "2025-11-25T16:00:00Z"))
+        let articles = source("News", titles: ["Old", "At midnight", "Already read"]).feeds
+        articles[0].datePosted = firstUnread.addingTimeInterval(-1)
+        articles[1].datePosted = firstUnread
+        let marked = articles[2].url.absoluteString
+        let state = FeedReadState(urls: [marked], cutoff: nil)
+        XCTAssertEqual(articles.map(state.isRead), [true, false, true])
+        XCTAssertEqual(Set(state.markingRead(articles)), [articles[1].url.absoluteString, marked])
+    }
+
+    func testOldNonGregorianDefaultsDoNotMarkAllNewPostsReadOrReopenOldOnes() throws {
+        let articles = source("News", titles: ["Old", "New", "Already read"]).feeds
+        articles[0].datePosted = try XCTUnwrap(ProductCalendar.date(from: "2024-01-01"))
+        articles[1].datePosted = try XCTUnwrap(ProductCalendar.date(from: "2026-01-01"))
+        let marked = articles[2].url.absoluteString
+        let calendars: [Calendar.Identifier] = [
+            .buddhist, .chinese, .coptic, .ethiopicAmeteMihret, .ethiopicAmeteAlem,
+            .hebrew, .indian, .islamic, .islamicCivil, .islamicTabular, .islamicUmmAlQura,
+            .japanese, .persian, .republicOfChina,
+        ]
+        for identifier in calendars {
+            for offset in [-12, 8, 14] {
+                var device = Calendar(identifier: identifier)
+                device.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: offset * 3600))
+                let saved = device.date(from: DateComponents(year: 2025, month: 11, day: 26))
+                let state = FeedReadState(urls: [marked], cutoff: saved)
+                XCTAssertEqual(articles.map(state.isRead), [true, false, true], "\(identifier) GMT\(offset)")
+            }
+        }
+    }
+
+    func testAStoredCutoffKeepsItsOriginalInstant() throws {
+        let articles = source("News", titles: ["Before", "At cutoff"]).feeds
+        for value in ["2025-11-26T08:00:00Z", "2026-08-09T03:02:01Z"] {
+            let saved = try XCTUnwrap(ISO8601DateFormatter().date(from: value))
+            articles[0].datePosted = saved.addingTimeInterval(-1)
+            articles[1].datePosted = saved
+            let state = FeedReadState(urls: [], cutoff: saved)
+            XCTAssertEqual(articles.map(state.isRead), [true, false])
+        }
+    }
+
     @MainActor
     func testRefreshSkipsHiddenSourcesIncludingChangesDuringLoading() async throws {
         let sources = ["Hidden", "Library", "News"].map { source($0) }

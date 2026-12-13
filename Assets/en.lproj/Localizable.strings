@@ -1,13 +1,60 @@
-"casHint" = "This service is brought to you by USTC CAS server, not this app.\nFor more information, see Settings > Legal > Disclaimer";
+"casHint" = "USTC verifies your account. Life@USTC saves your username and password in Keychain to sign you in to campus services.";
 "casFullHint" = "This service is brought to you by USTC CAS server, not this app.\nFor more information and license agreement, checkout https://passport.ustc.edu.cn/\nWhen dealing with your username and password, we only store it on your device and follow industry standards.\nWe use your username & password to skip the verification process on webpage/API services by validating the token in the background in a 15-minute cycle(if actively used). That means we simulate user's behaviour and send out requests as if they were sent by users. This doesn't viloate USTC CAS's License Agreement, but they are subject to change without pre-notice.\nThis process could potentially trigger warnings of USTC, and could potentially fail. In turn, We do NOT take any responsiblity and/or make any commitment about this feature's usability, USE THIS FEATURE AT YOUR OWN RISK.\n";
 
-"additionalCoursesWelcomeTitle" = "Add Additional Courses";
-"additionalCoursesWelcomeDescription" = "You can add extra courses like sit-in or TA courses in Settings > Select Additional Course. They will appear in your curriculum alongside your regular courses.";
+"additionalCoursesWelcomeTitle" = "Choose extra courses";
+"additionalCoursesWelcomeDescription" = "Add courses you audit or help teach to your local timetable. You can change your choices later in Settings.";
+"Select Additional Course" = "Extra Courses";
+"Graduate timetables only include the current semester." = "Graduate timetables only include the current semester.";
+"Current semester" = "Current semester";
+"Choose courses you audit or help teach. Refresh your local timetable to see them. Your enrollment and subscriptions stay the same." = "Choose courses you audit or help teach. Refresh your local timetable to see them. Your enrollment and subscriptions stay the same.";
+"Course, teacher, or code" = "Course, teacher, or code";
+"No courses this semester" = "No courses this semester";
+"Couldn’t load the course catalog." = "Couldn’t load the course catalog.";
 "widgetsWelcomeTitle" = "Add Widgets to Home Screen";
 "widgetsWelcomeDescription" = "Long press on your Home Screen, tap '+', and search for 'Life@USTC' to add curriculum and exam widgets for quick access.";
 "Next" = "Next";
+"OK" = "OK";
+"You're good to go" = "You’re good to go.";
+"Debug Mode" = "Debug Mode";
+"Disable" = "Disable";
+"Debug logs and advanced settings are available." = "Debug logs and advanced settings are available.";
+"Debug mode is off." = "Debug mode is off.";
+"Academic Calendar" = "Academic Calendar";
+"Second Classroom Website" = "Second Classroom Website";
+"Show as List" = "Show as List";
+"Show as Grid" = "Show as Grid";
+"Manage your tasks" = "Manage your tasks";
+"Activities, organizers, calendars, and reminders" = "Activities, organizers, calendars, and reminders";
+
+/* USTC service descriptions searched from Features. */
+"教学秘书联系方式" = "Contact a teaching secretary";
+"查询教室使用情况" = "Check classroom availability";
+"教学日历" = "Academic calendar";
+"本科生教务系统" = "Undergraduate academic system";
+"研究生教务系统" = "Graduate academic system";
+"选课结果" = "Course selection results";
+"本科教育提升计划 - 网络课程平台" = "Online courses for the undergraduate education program";
+"教学质量管理平台" = "Teaching quality management";
+"预约中区研讨室/青年之家会议室" = "Book a seminar room on Central Campus or a meeting room at Youth House";
+"西区未来学习中心" = "Future Learning Center on West Campus";
+"高新校区交流体验中心" = "Exchange and Experience Center on Gaoxin Campus";
+"艺术教学中心场馆预约" = "Book a venue at the Arts Education Center";
+"亲友入校" = "Campus access for family and friends";
+"第二课堂" = "Second Classroom activities";
+"预约/查看物理实验课程" = "Book or view physics lab sessions";
+"学生体测" = "Student fitness test";
+"科大邮箱" = "USTC email";
+"遗失、查询记录、门禁权限等" = "Report a lost campus card, check transactions and manage door access";
+"申请/修改网络通、重置密码" = "Manage campus internet access and reset your password";
+"图书馆" = "University library";
+"助教管理系统" = "Teaching assistant management";
+"国际交流" = "International exchange";
+"奖学金、助学金、勤工助学等" = "Scholarships, financial aid and work-study programs";
+"评课社区" = "Course reviews";
+
 "Next Lecture" = "Next Lecture";
 "Show the next upcoming lecture" = "Show the next upcoming lecture";
+"No upcoming lectures" = "No upcoming lectures";
 "Next Exam" = "Next Exam";
 "Show upcoming exams" = "Show upcoming exams";
 "Ended" = "Ended";
@@ -16,7 +63,7 @@
 "Matching courses appear last within each exam group. Widgets use the same order." = "Matching courses appear last within each exam group. Widgets use the same order.";
 "Show the next upcoming exam" = "Show the next upcoming exam";
 
-"disclaimer" = "Double check with information provided on your school's website. Information here might be incorrect or out-dated. We take no responsiblity for any of that.";
+"disclaimer" = "Check your university’s website for the latest information. We take no responsibility for inaccurate or outdated information shown here.";
 
 "即停" = "Stop briefly";
 
@@ -58,6 +105,17 @@
 "Teaching assistant" = "Teaching assistant";
 "Sign in to manage your section subscriptions." = "Sign in to manage your section subscriptions.";
 "Server Account" = "Server Account";
+"User" = "User";
+"Signed in" = "Signed in";
+"Not signed in" = "Not signed in";
+"Loading account…" = "Loading account…";
+"Sign in for Todos, Comments & sync" = "Sign in for Todos, Comments & sync";
+"Sign in to Life@USTC to manage tasks, post comments and sync your data." = "Sign in to Life@USTC to manage tasks, post comments and sync your data.";
+"Sign In" = "Sign In";
+"Sign Out" = "Sign Out";
+"Server Info" = "Server Info";
+"Server" = "Server";
+"Sign-in status" = "Sign-in status";
 "Find teaching sections" = "Find teaching sections";
 "Subscriptions organize your workspace and do not change official course enrollment." = "Subscriptions organize your workspace and do not change official course enrollment.";
 "Unsubscribe" = "Unsubscribe";
@@ -169,6 +227,7 @@
 "Homework Status" = "Homework Status";
 "Sign in to view your subscribed homework." = "Sign in to view your subscribed homework.";
 "No Homework" = "No Homework";
+"Couldn’t refresh Blackboard assignments." = "Couldn’t refresh Blackboard assignments.";
 "No shared homework matches this status." = "No shared homework matches this status.";
 "Shared Homework" = "Shared Homework";
 "No completion required" = "No completion required";
@@ -445,6 +504,7 @@
 "~ marks a timetable estimate between two known stop times. Unknown times cannot identify a next departure." = "~ marks a timetable estimate between two known stop times. Unknown times cannot identify a next departure.";
 "Loading campus links…" = "Loading campus links…";
 "Loading bus timetable…" = "Loading bus timetable…";
+"Couldn’t load the bus timetable." = "Couldn’t load the bus timetable.";
 "Loading weather…" = "Loading weather…";
 "Loading room map…" = "Loading room map…";
 "Searching campus…" = "Searching campus…";
@@ -505,6 +565,8 @@
 "Account deletion requires confirmation on the website." = "Account deletion requires confirmation on the website.";
 "Refresh Account" = "Refresh Account";
 "Account Management" = "Account Management";
+"Open-source libraries" = "Open-source libraries";
+"Additional thanks" = "Additional thanks";
 
 "Sessions and Security Activity" = "Sessions and Security Activity";
 

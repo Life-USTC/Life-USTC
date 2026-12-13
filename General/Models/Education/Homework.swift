@@ -19,12 +19,21 @@ final class Homework {
         Color.fromSeed(courseName)
     }
 
-    var isFinished: Bool {
-        Date() > dueDate
+    func deadlinePassed(at date: Date) -> Bool {
+        dueDate <= date
     }
 
-    var daysLeft: Int {
-        Calendar.current.dateComponents([.day], from: Date(), to: dueDate).day ?? 0
+    func daysLeft(at date: Date) -> Int {
+        ProductCalendar.calendar.dateComponents(
+            [.day], from: ProductCalendar.dayStart(date), to: ProductCalendar.dayStart(dueDate)
+        ).day ?? 0
+    }
+
+    func deadlineLabel(locale: Locale) -> String {
+        dueDate.formatted(Date.FormatStyle(
+            date: .abbreviated, time: .shortened, locale: locale,
+            calendar: ProductCalendar.calendar, timeZone: ProductCalendar.timeZone
+        ))
     }
 
     init(
@@ -38,26 +47,24 @@ final class Homework {
     }
 }
 
-extension Homework: Comparable {
-    static func < (lhs: Homework, rhs: Homework) -> Bool {
-        lhs.dueDate < rhs.dueDate
-    }
-}
-
 extension Homework {
     static func update() async throws {
         try await SchoolSystem.current.updateHomework()
     }
 }
 
-extension [Homework] {
-    /// Sorts homework so that unfinished ones appear first (chronological).
-    /// If showFinishedHomework is true, finished ones appear last (reverse chronological).
-    func staged(showFinishedHomework: Bool = true) -> [Homework] {
-        let unfinished = self.filter { !$0.isFinished }.sorted()
-        if showFinishedHomework {
-            return unfinished + self.filter(\.isFinished).sorted().reversed()
+/// The SwiftData query returns ascending deadlines. Split once so a deadline
+/// crossed during rendering cannot place the same assignment in both groups.
+struct HomeworkSchedule {
+    let rows: [Homework]
+    let nextUpdate: Date?
+
+    init(sortedByDeadline assignments: [Homework], at date: Date) {
+        let first = assignments.firstIndex { !$0.deadlinePassed(at: date) } ?? assignments.endIndex
+        let upcoming = assignments[first...]
+        rows = Array(upcoming) + assignments[..<first].reversed()
+        nextUpdate = upcoming.first.map {
+            min($0.dueDate, ProductCalendar.dayRange(containing: date).upperBound)
         }
-        return unfinished
     }
 }

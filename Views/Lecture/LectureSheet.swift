@@ -5,32 +5,40 @@
 //  Created by TianKai Ma on 2024/4/15.
 //
 
-import SwiftData
 import SwiftUI
-import SwiftyJSON
 
 struct LectureSheetView: View {
-    var lecture: Lecture
+    @Environment(\.locale) private var locale
+    let lecture: Lecture
 
-    @State var buildingImageURL: URL? = nil
+    @State private var buildingImageURL: URL?
 
     var body: some View {
-        NavigationStack {
+        ScrollView {
             VStack {
-                HStack(alignment: .bottom) {
-                    lectureInfoSection
-                    Spacer()
-                    courseDetailsSection
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top) {
+                        lectureInfoSection.fixedSize(horizontal: true, vertical: false)
+                        Spacer()
+                        courseDetailsSection.fixedSize(horizontal: true, vertical: false)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        lectureInfoSection
+                        courseDetailsSection
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding([.top, .horizontal])
 
                 buildingImageSection
-
-                Spacer()
             }
         }
-        .presentationDetents([.fraction(0.45)])
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .environment(\.calendar, ProductCalendar.calendar)
+        .environment(\.timeZone, ProductCalendar.timeZone)
         .task {
+            guard !lecture.location.isEmpty else { return }
             buildingImageURL = try? await BuildingImgMapping.getImageURL(for: lecture.location)
         }
     }
@@ -39,42 +47,40 @@ struct LectureSheetView: View {
         VStack(alignment: .leading) {
             titleView
 
+            Text(lecture.startDate, style: .date)
+                .font(.subheadline)
             HStack {
-                Text(lecture.startDate.clockTime + "-" + lecture.endDate.clockTime)
-                if let startIndex = lecture.startIndex, let endIndex = lecture.endIndex {
-                    Text("(\(startIndex)-\(endIndex))")
+                Text(verbatim: lecture.timeRangeLabel(locale: locale))
+                if let periods = USTCTeachingPeriods.published(first: lecture.startIndex, last: lecture.endIndex) {
+                    Text(verbatim: "(\(periods.lowerBound)–\(periods.upperBound))")
                 }
             }
             .foregroundStyle(.secondary)
             .bold()
 
-            Text("@" + lecture.location)
-                .foregroundStyle(.secondary)
-                .bold()
+            if !lecture.location.isEmpty {
+                Label(lecture.location, systemImage: "mappin.and.ellipse")
+                    .foregroundStyle(.secondary)
+                    .bold()
+            }
         }
     }
 
     var titleView: some View {
         Text(lecture.name)
-            .font(.title)
-            .fontWeight(.medium)
-            .background {
-                GeometryReader { geo in
-                    Rectangle()
-                        .fill((lecture.course?.color ?? .accentColor).opacity(0.3))
-                        .frame(width: geo.size.width + 10, height: geo.size.height / 2)
-                        .offset(x: -5, y: geo.size.height / 2)
-                }
-            }
+            .font(.title2.bold())
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     var courseDetailsSection: some View {
         VStack(alignment: .leading) {
-            HStack(alignment: .bottom) {
-                Text("Teacher: ")
-                    .foregroundStyle(.secondary)
-                Text(lecture.teacherName)
-                    .lineLimit(1)
+            if !lecture.teacherName.isEmpty {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Teacher: ")
+                        .foregroundStyle(.secondary)
+                    Text(lecture.teacherName)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if let credit = lecture.course?.credit {
                 HStack(alignment: .bottom) {
@@ -110,19 +116,24 @@ struct LectureSheetView: View {
 }
 
 struct LectureSheetModifier: ViewModifier {
+    @Environment(\.locale) private var locale
     var lecture: Lecture
 
     @State var showPopUp: Bool = false
 
     func body(content: Content) -> some View {
-        content
-            .onTapGesture {
-                UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-                showPopUp = true
-            }
-            .sheet(isPresented: $showPopUp) {
-                LectureSheetView(lecture: lecture)
-            }
+        Button {
+            UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+            showPopUp = true
+        } label: {
+            content.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("curriculum.lecture")
+        .accessibilityLabel(Text(verbatim: lecture.spokenSummary(locale: locale)))
+        .sheet(isPresented: $showPopUp) {
+            LectureSheetView(lecture: lecture)
+        }
     }
 }
 

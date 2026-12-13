@@ -20,7 +20,13 @@ final class Semester {
     var endDate: Date
 
     var isCurrent: Bool {
-        startDate ... endDate ~= Date().stripTime()
+        containsCampusDay(.now)
+    }
+
+    func containsCampusDay(_ date: Date) -> Bool {
+        guard startDate <= endDate else { return false }
+        let day = ProductCalendar.dayStart(date)
+        return ProductCalendar.dayStart(startDate) <= day && day <= ProductCalendar.dayStart(endDate)
     }
 
     init(

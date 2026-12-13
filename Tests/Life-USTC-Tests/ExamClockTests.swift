@@ -72,8 +72,8 @@ final class ExamClockTests: XCTestCase {
         let midnight = day.addingTimeInterval(24 * 3600)
         let end = day.addingTimeInterval(25 * 3600)
         let later = day.addingTimeInterval(48 * 3600)
-        XCTAssertEqual(CampusTimeRange.widgetDates(at: now, changes: []), [now, midnight])
-        XCTAssertEqual(CampusTimeRange.widgetDates(at: now, changes: [end, later, day, start, start, now, midnight]),
+        XCTAssertEqual(ProductCalendar.widgetDates(at: now, changes: []), [now, midnight])
+        XCTAssertEqual(ProductCalendar.widgetDates(at: now, changes: [end, later, day, start, start, now, midnight]),
                        [now, start, midnight, end])
     }
 

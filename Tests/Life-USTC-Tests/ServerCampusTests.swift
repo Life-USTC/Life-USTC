@@ -145,7 +145,343 @@ final class ServerCampusTests: XCTestCase {
     }
 
     @MainActor
-    func testBusPreferenceReadFailureNeverWritesDefaultsAndRetryKeepsAnExplicitSelection() async {
+    func testBusTimetableRetryRestoresSavedRouteWithoutWritingPreferences() async throws {
+        let suite = "bus-retry-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let recent = try JSONEncoder().encode(ServerRecentBusRoute(origin: 1, destination: 2))
+        defaults.set(recent, forKey: ServerBusPlannerModel.recentRouteKey)
+        var unavailable = true
+        MockURLProtocol.requestHandler = { request in
+            if request.url?.path == "/api/catalog/bus" {
+                if unavailable { return try self.response(request, ["error": "Unavailable"], status: 503) }
+                return try self.response(request, self.timetable())
+            }
+            return try self.response(request, ["preference": self.preference(origin: 2, showDeparted: true)])
+        }
+        let model = ServerBusPlannerModel(client: client, defaults: defaults)
+
+        await model.load()
+        XCTAssertNotNil(model.error)
+        XCTAssertNil(model.timetable)
+        XCTAssertFalse(model.canSavePreference)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map { $0.url?.path }, ["/api/catalog/bus"])
+
+        unavailable = false
+        await model.load()
+        XCTAssertNil(model.error)
+        XCTAssertNil(model.preferenceFailure)
+        XCTAssertEqual(model.origin, 2)
+        XCTAssertEqual(model.destination, 3)
+        XCTAssertTrue(model.showDeparted)
+        XCTAssertFalse(model.canSavePreference)
+        XCTAssertEqual(defaults.data(forKey: ServerBusPlannerModel.recentRouteKey), recent)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map { $0.url?.path }, [
+            "/api/catalog/bus", "/api/catalog/bus", "/api/workspace/bus-preferences",
+        ])
+        XCTAssertTrue(MockURLProtocol.capturedRequests.allSatisfy { $0.httpMethod == "GET" })
+    }
+
+    @MainActor
+    func testSelectingStopsBeforeLoadingATimetableDoesNotStartRequests() async {
+        let model = ServerBusPlannerModel(client: client)
+        model.selectOrigin(1)
+        model.selectDestination(2)
+        XCTAssertNil(model.departureRequest(locale: "en-us"))
+        await model.refreshDepartures(locale: "en-us")
+        await model.savePreference()
+        XCTAssertTrue(MockURLProtocol.capturedRequests.isEmpty)
+    }
+
+    @MainActor
+    func testFailedVersionChangeHidesStaleTripsAndKeepsThePickerAvailableForRetry() async throws {
+        var unavailable = true
+        let alternate: [String: Any] = [
+            "id": 2, "key": "alternate", "title": "Alternate", "importedAt": "2035-09-15T10:30:00+08:00",
+        ]
+        MockURLProtocol.requestHandler = { request in
+            if request.url?.path == "/api/catalog/bus" {
+                var payload = self.timetable()
+                payload["availableVersions"] = [alternate]
+                if self.queryItems(request)["versionKey"] == "alternate" {
+                    if unavailable { return try self.response(request, ["error": "Unavailable"], status: 503) }
+                    payload["version"] = alternate
+                    payload["trips"] = [self.trip(times: [700, nil, 731])]
+                }
+                return try self.response(request, payload)
+            }
+            return try self.response(request, ["preference": self.preference(origin: 2)])
+        }
+        let model = ServerBusPlannerModel(client: client)
+        await model.load()
+        model.setShowDeparted(true)
+        XCTAssertTrue(model.canSavePreference)
+        XCTAssertEqual(model.timetable?.trips.first?.stopTimes.first?.minutesSinceMidnight, 600)
+        model.versionKey = "alternate"
+        XCTAssertNil(model.timetable)
+        XCTAssertNil(model.departureRequest(locale: "en-us"))
+        XCTAssertFalse(model.canSavePreference)
+
+        await model.load()
+        XCTAssertNotNil(model.error)
+        XCTAssertNil(model.timetable)
+        XCTAssertEqual(model.availableVersions?.map(\.key), ["alternate"])
+        XCTAssertNil(model.departureRequest(locale: "en-us"))
+        XCTAssertFalse(model.canSavePreference)
+        await model.refreshDepartures(locale: "en-us")
+        await model.savePreference()
+
+        unavailable = false
+        await model.load()
+        XCTAssertNil(model.error)
+        XCTAssertEqual(model.timetable?.trips.first?.stopTimes.first?.minutesSinceMidnight, 700)
+        XCTAssertEqual(model.departureRequest(locale: "en-us")?.query.versionKey, "alternate")
+        XCTAssertTrue(model.showDeparted)
+        XCTAssertTrue(model.canSavePreference)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map { $0.url?.path }, [
+            "/api/catalog/bus", "/api/workspace/bus-preferences", "/api/catalog/bus", "/api/catalog/bus",
+        ])
+        XCTAssertTrue(MockURLProtocol.capturedRequests.allSatisfy { $0.httpMethod == "GET" })
+    }
+
+    @MainActor
+    func testReturningToPreviousTimetableKeepsEditsAndIgnoresItsEarlierDepartureQuery() async throws {
+        try await withLoadedBusPlanner { _, model in
+            model.selectOrigin(2)
+            model.setShowDeparted(true)
+            try await startRefresh(model).complete("Current")
+            XCTAssertEqual(model.next?.message, "Current")
+            XCTAssertNotNil(model.routeResult)
+
+            let previous = await startRefresh(model)
+            model.versionKey = "alternate"
+            XCTAssertNil(model.timetable)
+            XCTAssertNil(model.next)
+            XCTAssertNil(model.routeResult)
+            model.versionKey = nil
+            XCTAssertNotNil(model.timetable)
+            XCTAssertEqual(model.origin, 2)
+            XCTAssertTrue(model.showDeparted)
+            try await previous.complete("Stale")
+            XCTAssertNil(model.next)
+            XCTAssertNil(model.routeResult)
+            try await startRefresh(model).complete("Updated")
+            XCTAssertEqual(model.next?.message, "Updated")
+        }
+    }
+
+    @MainActor
+    func testBusPreferenceRetryStopsOnCancellationOrAccountChange() async throws {
+        MockURLProtocol.requestHandler = { request in
+            if request.url?.path == "/api/catalog/bus" { return try self.response(request, self.timetable()) }
+            return try self.response(request, ["error": "Unavailable"], status: 503)
+        }
+        let model = ServerBusPlannerModel(client: client)
+        await model.load()
+        let failure = try XCTUnwrap(model.preferenceFailure)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 2)
+
+        let retry = Task { @MainActor in await model.retryPreference(failure) }
+        retry.cancel()
+        await retry.value
+        XCTAssertEqual(model.preferenceFailure?.message, failure.message)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 2)
+
+        let previous = client.sessionRevision
+        client.clearTokens()
+        client.accessToken = "replacement-owner"
+        await model.retryPreference(failure)
+        do {
+            _ = try await client.fetchBusPreference(expectedRevision: previous)
+            XCTFail("A stale preference read must never reach the replacement account")
+        } catch is CancellationError {}
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 2)
+        XCTAssertFalse(model.canSavePreference)
+    }
+
+    @MainActor
+    func testBusSaveRetryOnlyRepeatsTheUnchangedFailedRequest() async throws {
+        var unavailable = true
+        MockURLProtocol.requestHandler = { request in
+            if request.url?.path == "/api/catalog/bus" { return try self.response(request, self.timetable()) }
+            if request.httpMethod == "POST", unavailable {
+                return try self.response(request, ["error": "Unavailable"], status: 503)
+            }
+            return try self.response(request, ["preference": self.preference(origin: 2)])
+        }
+        let model = ServerBusPlannerModel(client: client)
+        await model.load()
+        model.setShowDeparted(true)
+        await model.savePreference()
+        let old = try XCTUnwrap(model.preferenceFailure)
+
+        model.selectOrigin(1)
+        XCTAssertNil(model.preferenceFailure)
+        await model.retryPreference(old)
+        XCTAssertTrue(model.canSavePreference)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 3)
+
+        await model.savePreference()
+        let current = try XCTUnwrap(model.preferenceFailure)
+        unavailable = false
+        await model.retryPreference(old)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 4)
+        await model.retryPreference(current)
+        await model.retryPreference(current)
+        XCTAssertNil(model.preferenceFailure)
+        XCTAssertFalse(model.canSavePreference)
+        let requests = MockURLProtocol.capturedRequests
+        XCTAssertEqual(requests.map(\.httpMethod), ["GET", "GET", "POST", "POST", "POST"])
+        let writes = try requests.filter { $0.httpMethod == "POST" }.map { try RequestBody.json($0) as NSDictionary }
+        XCTAssertEqual(writes.first?["preferredOriginCampusId"] as? Int, 2)
+        XCTAssertEqual(writes.last?["preferredOriginCampusId"] as? Int, 1)
+        XCTAssertEqual(writes.dropFirst().first, writes.last)
+    }
+
+    @MainActor
+    func testOlderRefreshCannotEndTheNextLoadOfTheSameTimetable() async throws {
+        try await withDeferredBusClient { client in
+            let model = ServerBusPlannerModel(client: client)
+            let first = expectation(description: "First timetable read started")
+            DeferredBusURLProtocol.onRequest = { first.fulfill() }
+            let previous = Task { await model.load() }
+            defer { previous.cancel() }
+            await fulfillment(of: [first], timeout: 2)
+            let second = expectation(description: "Second timetable read started")
+            DeferredBusURLProtocol.onRequest = { second.fulfill() }
+            let current = Task { await model.load() }
+            defer { current.cancel() }
+            await fulfillment(of: [second], timeout: 2)
+            let requests = DeferredBusURLProtocol.requests
+            guard requests.count == 2 else { return XCTFail("Expected two timetable reads") }
+
+            try requests[0].complete(["error": "Offline"], status: 503)
+            await previous.value
+            XCTAssertTrue(model.isLoading)
+            XCTAssertNil(model.error)
+            try requests[1].complete(timetable())
+            await current.value
+            XCTAssertFalse(model.isLoading)
+            XCTAssertNotNil(model.timetable)
+            XCTAssertNil(model.error)
+        }
+    }
+
+    @MainActor
+    func testLateTimetableCannotReplaceTheSelectedVersionOrRestoreAnOldError() async throws {
+        try await checkReplacedBusLoad(holding: "/api/catalog/bus")
+    }
+
+    @MainActor
+    func testLatePreferenceReadCannotReplaceTheSavedStopsOrRestoreAnOldError() async throws {
+        try await checkReplacedBusLoad(holding: "/api/workspace/bus-preferences")
+    }
+
+    @MainActor
+    private func checkReplacedBusLoad(holding path: String) async throws {
+        let timetablePath = "/api/catalog/bus"
+        let preferencePath = "/api/workspace/bus-preferences"
+        for status in [200, 503] {
+            try await withDeferredBusClient { client in
+                client.accessToken = "bus-owner"
+                let model = ServerBusPlannerModel(client: client)
+                let started = expectation(description: "First \(path) started")
+                var held: DeferredBusURLProtocol?
+                DeferredBusURLProtocol.onRequest = {
+                    guard let request = DeferredBusURLProtocol.requests.last else { return }
+                    if held == nil && request.request.url?.path == path {
+                        held = request
+                        started.fulfill()
+                        return
+                    }
+                    do {
+                        if request.request.url?.path == timetablePath {
+                            var payload = self.timetable()
+                            if self.queryItems(request.request)["versionKey"] == "alternate" {
+                                payload["version"] = ["id": 2, "key": "alternate", "title": "Alternate",
+                                                      "importedAt": "2035-09-15T10:30:00+08:00"]
+                            }
+                            try request.complete(payload)
+                        } else {
+                            try request.complete(["preference": self.preference(origin: 2, showDeparted: true)])
+                        }
+                    } catch {
+                        request.client?.urlProtocol(request, didFailWithError: error)
+                    }
+                }
+                let previous = Task { await model.load() }
+                defer { previous.cancel() }
+                await fulfillment(of: [started], timeout: 2)
+                let pending = try XCTUnwrap(held)
+                model.versionKey = "alternate"
+                await model.load()
+                XCTAssertEqual(model.timetable?.version?.key, "alternate")
+                XCTAssertEqual(model.origin, 2)
+
+                let stale = path == timetablePath ? timetable() : ["preference": preference(origin: 1)]
+                try pending.complete(stale, status: status)
+                await previous.value
+                XCTAssertEqual(model.timetable?.version?.key, "alternate")
+                XCTAssertEqual(model.origin, 2)
+                XCTAssertTrue(model.showDeparted)
+                XCTAssertNil(model.error)
+                XCTAssertNil(model.preferenceFailure)
+                XCTAssertFalse(model.isLoading)
+                let requests = DeferredBusURLProtocol.requests.map(\.request)
+                let initial = path == timetablePath ? [timetablePath] : [timetablePath, preferencePath]
+                XCTAssertEqual(requests.compactMap(\.url?.path), initial + [timetablePath, preferencePath])
+                XCTAssertTrue(requests.allSatisfy { $0.httpMethod == "GET" })
+            }
+        }
+    }
+
+    @MainActor
+    func testLateBusSaveLeavesNewEditsAndReplacementAccountsAlone() async throws {
+        try await withDeferredBusClient { client in
+            client.accessToken = "bus-owner"
+            let model = ServerBusPlannerModel(client: client)
+            var beforeReply: () -> Void = {}
+            var offline = false
+            DeferredBusURLProtocol.onRequest = {
+                guard let pending = DeferredBusURLProtocol.requests.last else { return }
+                if pending.request.httpMethod == "POST" {
+                    XCTAssertTrue(model.isSavingPreference)
+                    beforeReply()
+                }
+                do {
+                    if offline { throw URLError(.notConnectedToInternet) }
+                    let route = pending.request.url?.path == "/api/catalog/bus"
+                    try pending.complete(route ? self.timetable() : ["preference": self.preference(origin: 2)])
+                } catch {
+                    pending.client?.urlProtocol(pending, didFailWithError: error)
+                }
+            }
+            await model.load()
+            model.setShowDeparted(true)
+            beforeReply = { model.selectOrigin(1) }
+            await model.savePreference()
+            XCTAssertTrue(model.canSavePreference)
+            XCTAssertNil(model.preferenceFailure)
+
+            offline = true
+            beforeReply = { model.setShowDeparted(false) }
+            await model.savePreference()
+            XCTAssertTrue(model.canSavePreference)
+            XCTAssertNil(model.preferenceFailure)
+
+            beforeReply = {
+                client.clearTokens()
+                client.accessToken = "next-bus-owner"
+            }
+            await model.savePreference()
+            XCTAssertNil(model.preferenceFailure)
+            XCTAssertFalse(model.canSavePreference)
+            XCTAssertEqual(DeferredBusURLProtocol.requests.map(\.request.httpMethod), ["GET", "GET", "POST", "POST", "POST"])
+        }
+    }
+
+    @MainActor
+    func testBusPreferenceReadFailureNeverWritesDefaultsAndRetryKeepsAnExplicitSelection() async throws {
         var fail = true
         MockURLProtocol.requestHandler = { request in
             if request.url?.path == "/api/catalog/bus" { return try self.response(request, self.timetable()) }
@@ -158,7 +494,11 @@ final class ServerCampusTests: XCTestCase {
         await model.savePreference()
         XCTAssertFalse(MockURLProtocol.capturedRequests.contains { $0.httpMethod == "POST" })
         fail = false
-        await model.loadPreference()
+        let failure = try XCTUnwrap(model.preferenceFailure)
+        await model.retryPreference(failure)
+        await model.retryPreference(failure)
+        XCTAssertNil(model.preferenceFailure)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map(\.httpMethod), ["GET", "GET", "GET"])
         XCTAssertEqual(model.origin, 1, "Resolving saved preferences must not overwrite the in-progress explicit route choice")
         XCTAssertTrue(model.canSavePreference)
     }
@@ -188,10 +528,9 @@ final class ServerCampusTests: XCTestCase {
 
     @MainActor
     func testInvalidBusSelectionClearsLoadingBeforePreviousRequestsFinish() async throws {
-        try await withDeferredBusClient { client in
-            let invalidDestinations: [Int?] = [1, nil]
-            for destination in invalidDestinations {
-                let model = ServerBusPlannerModel(client: client)
+        let invalidDestinations: [Int?] = [1, nil]
+        for destination in invalidDestinations {
+            try await withLoadedBusPlanner { _, model in
                 model.selectOrigin(1)
                 model.selectDestination(2)
                 let previous = await startRefresh(model)
@@ -214,8 +553,7 @@ final class ServerCampusTests: XCTestCase {
 
     @MainActor
     func testBusRefreshKeepsRowsUntilReplacementAndIgnoresOlderSameRouteResponse() async throws {
-        try await withDeferredBusClient { client in
-            let model = ServerBusPlannerModel(client: client)
+        try await withLoadedBusPlanner { _, model in
             model.selectOrigin(1)
             model.selectDestination(2)
             try await startRefresh(model).complete("Initial")
@@ -236,8 +574,7 @@ final class ServerCampusTests: XCTestCase {
 
     @MainActor
     func testChangingRouteLocaleOrSessionClearsPreviouslyDisplayedBusTimes() async throws {
-        try await withDeferredBusClient { client in
-            let model = ServerBusPlannerModel(client: client)
+        try await withLoadedBusPlanner { client, model in
             model.selectOrigin(1)
             model.selectDestination(2)
             try await startRefresh(model).complete("Original")
@@ -257,6 +594,27 @@ final class ServerCampusTests: XCTestCase {
             XCTAssertNil(model.next)
             try await signedOut.complete("Signed out")
             XCTAssertEqual(model.next?.message, "Signed out")
+        }
+    }
+
+    @MainActor
+    private func withLoadedBusPlanner(
+        _ run: @MainActor (ServerClient, ServerBusPlannerModel) async throws -> Void
+    ) async throws {
+        try await withDeferredBusClient { client in
+            let suite = "bus-versions-\(UUID())"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let model = ServerBusPlannerModel(client: client, defaults: defaults)
+            DeferredBusURLProtocol.onRequest = {
+                guard let request = DeferredBusURLProtocol.requests.last else { return }
+                do { try request.complete(self.timetable()) }
+                catch { request.client?.urlProtocol(request, didFailWithError: error) }
+            }
+            await model.load()
+            DeferredBusURLProtocol.onRequest = nil
+            XCTAssertNotNil(model.timetable)
+            try await run(client, model)
         }
     }
 

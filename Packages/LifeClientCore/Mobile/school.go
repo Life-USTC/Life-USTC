@@ -59,6 +59,10 @@ func NativeSchoolEstablishGraduateAppSession(s *NativeSchool) error {
 	return s.client.EstablishGraduateAppSession(s.call.ctx)
 }
 
+func NativeSchoolFetchGraduateAppCourses(s *NativeSchool) ([]byte, error) {
+	return s.client.FetchGraduateAppCourses(s.call.ctx)
+}
+
 func NativeSchoolFetchStaticSemesters(s *NativeSchool, baseURL string) ([]byte, error) {
 	return s.client.FetchStaticSemesters(s.call.ctx, baseURL)
 }

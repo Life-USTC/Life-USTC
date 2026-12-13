@@ -27,8 +27,8 @@ extension ServerClient {
         try await request(.busNext(query))
     }
 
-    func fetchBusPreference() async throws -> ServerBusPreference {
-        let response: ServerBusPreferenceResponse = try await request(.busPreferences)
+    func fetchBusPreference(expectedRevision: UUID) async throws -> ServerBusPreference {
+        let response: ServerBusPreferenceResponse = try await request(.busPreferences, expectedRevision: expectedRevision)
         return response.preference
     }
 

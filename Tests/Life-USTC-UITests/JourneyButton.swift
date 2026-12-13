@@ -57,6 +57,10 @@ extension XCUIApplication {
                 return false
             }
         }
+        guard ProcessInfo.processInfo.systemUptime <= deadline else {
+            XCTFail("Control became ready after the deadline: \(name)", file: file, line: line)
+            return false
+        }
         button.tap()
         return true
     }

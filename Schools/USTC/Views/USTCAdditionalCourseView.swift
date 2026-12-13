@@ -1,169 +1,151 @@
-//
-//  USTC+AdditionalCourse.swift
-//  Life@USTC
-//
-//  Created by Tiankai Ma on 2023/10/15.
-//
-
 import SwiftUI
 
 struct USTCAdditionalCourseView: View {
-    @State var semesters: [Semester] = []
+    @Environment(\.locale) private var locale
+    @AppStorage("ustcStudentType", store: .appGroup) private var studentType: USTCStudentType = .graduate
 
     var body: some View {
-        List {
+        AdditionalCourseList {
+            try await USTCCurriculumCatalog.shared.terms().sorted { $0.startDate > $1.startDate }
+        } content: { terms in
             Section {
-                ForEach(semesters) { semester in
+                ForEach(terms) { term in
                     NavigationLink {
-                        USTCAdditionalCourseSemesterView(semester: semester)
+                        AdditionalCourseSectionView(term: term)
                     } label: {
-                        VStack(alignment: .leading) {
-                            Text(semester.name)
-                                .if(semester.isCurrent) {
-                                    $0.foregroundColor(.accentColor)
-                                }
-                            HStack {
-                                Text(
-                                    DateFormatter.localizedString(
-                                        from: semester.startDate,
-                                        dateStyle: .short,
-                                        timeStyle: .none
-                                    )
-                                )
-                                Text("-")
-                                Text(
-                                    DateFormatter.localizedString(
-                                        from: semester.endDate,
-                                        dateStyle: .short,
-                                        timeStyle: .none
-                                    )
-                                )
-                            }
-                            .font(.system(.caption, design: .monospaced))
-                            .bold(semester.isCurrent)
-                            .foregroundStyle(.secondary)
-                        }
+                        termLabel(term)
                     }
+                    .accessibilityIdentifier("additional_term_\(term.id)")
                 }
             } header: {
-                Text(
-                    "You can choose additional courses here, they would appear in your curriculum alongside other alongside other courses. This is useful for sit-in or TA courses"
-                )
-            }
-        }
-        .task {
-            Task {
-                semesters = try await USTCStaticService().fetchSemesters()
-                    .map { item in
-                        Semester(
-                            jw_id: item.id,
-                            name: item.name,
-                            startDate: Date(timeIntervalSince1970: item.startDate),
-                            endDate: Date(timeIntervalSince1970: item.endDate)
-                        )
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Choose courses you audit or help teach. Refresh your local timetable to see them. Your enrollment and subscriptions stay the same.")
+                    if studentType == .graduate {
+                        Text("Graduate timetables only include the current semester.")
                     }
-                    .sorted(by: { $0.startDate > $1.startDate })
+                }
+                .textCase(nil)
             }
         }
         .navigationTitle("Select Additional Course")
     }
+
+    private func termLabel(_ term: USTCCurriculumCatalog.Term) -> some View {
+        let current = term.contains(.now)
+        let style = Date.FormatStyle(
+            date: .abbreviated, time: .omitted, locale: locale,
+            calendar: ProductCalendar.calendar, timeZone: ProductCalendar.timeZone
+        )
+        return VStack(alignment: .leading, spacing: 4) {
+            if current {
+                Text("Current semester")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Color.accentColor)
+            }
+            Text(term.name)
+                .fontWeight(current ? .semibold : .regular)
+            Text(verbatim: "\(term.startDate.formatted(style)) – \(term.endDate.formatted(style))")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+    }
 }
 
-struct USTCAdditionalCourseSemesterView: View {
-    var semester: Semester
+private struct AdditionalCourseSectionView: View {
+    let term: USTCCurriculumCatalog.Term
+    @AppStorage(AdditionalCourseSelection.key) private var selected: [String: [Int]] = [:]
+    @State private var search = ""
 
-    @AppStorage("USTCAdditionalCourseIDList") var additioanlCourseIDList: [String: [Int]] = [:]
-
-    var additionalCourseIDListForThisSemester: [Int] {
-        get {
-            additioanlCourseIDList[semester.jw_id] ?? []
+    var body: some View {
+        AdditionalCourseList {
+            try await USTCCurriculumCatalog.shared.sectionIndex(semesterID: term.id).sections
+        } content: { sections in
+            let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matches = query.isEmpty ? sections : sections.filter { $0.matches(query) }
+            let chosen = Set(selected[String(term.id)] ?? [])
+            if sections.isEmpty {
+                ContentUnavailableView("No courses this semester", systemImage: "book.closed")
+            } else if matches.isEmpty {
+                ContentUnavailableView.search(text: query)
+            } else {
+                ForEach(matches, id: \.jwId) { section in
+                    courseRow(section, selected: chosen.contains(section.jwId))
+                }
+            }
         }
-        set {
-            additioanlCourseIDList[semester.jw_id] = newValue
-        }
+        .navigationTitle(term.name)
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Course, teacher, or code")
     }
 
-    @State var courses: [Course] = []
-    @State var searchKeyword: String = ""
-
-    var coursesToShow: [Course] {
-        guard searchKeyword.isEmpty else {
-            return courses.filter({
-                $0.name.contains(searchKeyword)
-                    || $0.teacherName.contains(searchKeyword)
-                    || $0.courseCode.contains(searchKeyword)
-                    || $0.lessonCode.contains(searchKeyword)
-            })
+    private func courseRow(_ section: USTCCurriculumCatalog.SectionIndex.Section, selected: Bool) -> some View {
+        Button {
+            AdditionalCourseSelection.toggle(section.jwId, in: term.id, selections: &self.selected)
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(section.name)
+                        .foregroundStyle(.primary)
+                    if !section.teacherNames.isEmpty {
+                        Text(section.teacherNames)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(section.code)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        return courses
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("additional_section_\(section.jwId)")
     }
+}
+
+private struct AdditionalCourseList<Item, Content: View>: View {
+    let load: () async throws -> [Item]
+    @ViewBuilder let content: ([Item]) -> Content
+
+    @State private var items: [Item]?
+    @State private var failed = false
+    @State private var attempt = 0
+    @State private var progress = LocalLearningRefresh()
 
     var body: some View {
         List {
-            ForEach(coursesToShow) { course in
-                Button {
-                    if additionalCourseIDListForThisSemester.contains(course.jw_id) {
-                        additioanlCourseIDList[semester.jw_id] = additionalCourseIDListForThisSemester.filter({
-                            $0 != course.jw_id
-                        })
-                    } else {
-                        additioanlCourseIDList[semester.jw_id] = additionalCourseIDListForThisSemester + [course.jw_id]
-                    }
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading) {
-                            HStack(alignment: .bottom) {
-                                Text(course.name)
-                                Text(course.teacherName)
-                                    .font(.caption)
-                            }
-                            .foregroundColor(.primary)
-
-                            Text(course.lessonCode)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundColor(.secondary)
-                        }
-
-                        Spacer()
-
-                        if additionalCourseIDListForThisSemester.contains(course.jw_id) {
-                            Spacer()
-                            Image(systemName: "checkmark")
-                                .foregroundColor(.accentColor)
-                        }
-                    }
+            if failed {
+                Section {
+                    Button("Retry") { attempt += 1 }
+                        .accessibilityIdentifier("additional_courses_retry")
+                } header: {
+                    Text("Couldn’t load the course catalog.")
+                        .textCase(nil)
                 }
             }
-
-            if coursesToShow.isEmpty {
-                ContentUnavailableView(
-                    "No Course Found",
-                    systemImage: "book.closed"
-                )
+            if let items {
+                content(items)
+            } else if !failed {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
             }
         }
-        .navigationTitle(semester.name)
-        .task {
-            try? await updateCourses()
-        }
-        .refreshable {
-            Task {
-                try await updateCourses()
-            }
-        }
-        .searchable(text: $searchKeyword, placement: .navigationBarDrawer(displayMode: .always))
+        .task(id: attempt) { await reload() }
+        .refreshable { await reload() }
     }
 
-    func updateCourses() async throws {
-        let items = try await USTCStaticService().fetchCourseList(semesterId: semester.jw_id)
-        courses = items.map { item in
-            Course(
-                jw_id: item.id,
-                name: item.name,
-                courseCode: item.courseCode,
-                lessonCode: item.lessonCode,
-                teacherName: item.teacherName,
-            )
+    private func reload() async {
+        let result = await progress.run {
+            failed = false
+            let updated = try await load()
+            try Task.checkCancellation()
+            items = updated
         }
+        if case .failed = result { failed = true }
     }
 }

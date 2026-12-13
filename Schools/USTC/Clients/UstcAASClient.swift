@@ -5,10 +5,7 @@
 //  Created by TiankaiMa on 2022/12/16.
 //
 
-import SwiftSoup
-import SwiftUI
-import SwiftyJSON
-import WidgetKit
+import Foundation
 
 /// USTC Undergraduate Academic Affairs System
 class USTCAASClient: LoginClientProtocol {

@@ -1,9 +1,10 @@
 import SwiftUI
 
 struct CurriculumDayWidget: View {
-    let lecture: Lecture!
+    @Environment(\.locale) private var locale
+    let lecture: Lecture?
 
-    var mainView: some View {
+    private func mainView(_ lecture: Lecture) -> some View {
         VStack(alignment: .leading) {
             HStack {
                 CurriculumTitleView()
@@ -22,12 +23,19 @@ struct CurriculumDayWidget: View {
 
             Spacer()
 
-            Text(lecture.startDate.stripHMwithTimezone())
-                .font(.title3)
-                .fontWeight(.semibold)
-                .foregroundColor(.mint)
             HStack {
-                Text(lecture.endDate.stripHMwithTimezone())
+                Text(ProductCalendar.clockLabel(for: lecture.startDate))
+                    .font(.title3)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.mint)
+                Spacer(minLength: 4)
+                Text(ProductCalendar.shortDayLabel(for: lecture.startDate, locale: locale))
+                    .font(.caption)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            HStack {
+                Text(ProductCalendar.clockLabel(for: lecture.endDate))
                 Spacer()
                 Text(lecture.teacherName)
                     .lineLimit(1)
@@ -36,18 +44,15 @@ struct CurriculumDayWidget: View {
             .fontWeight(.regular)
             .foregroundColor(.gray.opacity(0.8))
         }
-        .if(lecture.isFinished) {
-            $0.grayscale(1.0)
-        }
     }
 
     var body: some View {
         Group {
-            if lecture != nil {
-                mainView
+            if let lecture {
+                mainView(lecture)
             } else {
                 ContentUnavailableView(
-                    "No courses today!",
+                    "No upcoming lectures",
                     systemImage: "moon.stars"
                 )
             }

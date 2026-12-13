@@ -1,6 +1,6 @@
 # Life@USTC iOS capabilities
 
-The [server specifications](https://github.com/Life-USTC/server/tree/a014bb4f299629a90f4974ede2f7dd70691b6751/docs/features)
+The [server specifications](https://github.com/Life-USTC/server/tree/8ad95c96289a535ac5fa119dc58af978beedbcb9/docs/features)
 define business behavior and permissions. [The client inventory](server-capabilities.json)
 maps each capability at that revision to its native, website or service entry
 point. It records where to find the code. Verification is tracked separately.
@@ -71,6 +71,31 @@ PATCH/DELETE `/api/workspace/subscriptions`, and PATCH
 with POST `/api/workspace/subscriptions/batch`. Catalog identities and permissions
 follow the pinned OpenAPI contract.
 
+### Local university timetable
+
+When signed out of Life@USTC, students can import a timetable through their
+university login. The app checks the public semester list before sign-in.
+Undergraduate timetables use the school's section IDs. Graduate timetables
+cover the current semester in Shanghai. The app matches graduate course codes
+on the device using the complete public list for that semester.
+
+The catalog client reads the public terms, the section index at
+`GET /api/catalog/semesters/{jwId}/section-index` and individual section
+details by school ID. It sends no cookies, authorization headers or private
+enrollment lists. Adding Life@USTC subscriptions requires the separate preview
+and confirmation flow.
+
+Choose **Add** during setup or **Extra Courses** in Settings. Search by title,
+teacher or code, then refresh the local timetable to apply selections. Retry
+keeps saved choices. After a successful refresh with confirmed enrollment,
+the app can remove an unchanged extra course that the same university sign-in
+added and the student deselected. It keeps older copies, edited courses and
+entries whose ownership is uncertain.
+
+A change of account or a switch to demo mode interrupts the import. Each
+course and its lectures are saved together. If a save fails, the last saved
+version remains available and courses already refreshed keep their updates.
+
 ## Learning workspace
 
 Workspace shows the current focus, urgent and upcoming items, and deadlines
@@ -78,6 +103,11 @@ grouped by today, the next three days and all pending work. Workspace and
 Calendar rows open the matching section, exam, homework, todo or activity.
 Each cached snapshot belongs to one account and period. A failed refresh
 keeps the last complete result for that selection and offers a retry.
+
+Blackboard keeps your saved assignments if a refresh fails or returns events
+without any readable deadlines. Choose Retry to try again. If some deadlines
+are readable, the list uses the last valid one for each assignment and course.
+An empty calendar clears the list.
 
 The todo list exhausts filtered pages and retains global completion counts.
 Editors send only changed fields and can explicitly clear notes or due dates;
@@ -274,3 +304,11 @@ are not changed to fill a row. Explicit meeting dates win over stored week
 positions; undated meetings retain the API's stored weekIndex and Mon1…Sun7
 weekday encoding, clipped to the stored semester dates. A selected calendar
 week label does not rewrite a rescheduled meeting's teaching week.
+
+Lecture cards, details, the landscape chart and widgets show Shanghai clock
+times and localized weekdays. The grid uses published period numbers 1–13
+when available. If numbers are missing or invalid, it estimates the occupied
+rows from the meeting times and keeps the card within the grid. This fallback
+never changes the original meeting times or claims estimated period numbers
+in the detail sheet. The chart marks out-of-hours meetings with their actual
+start time. Widget entries update at meeting boundaries and campus midnight.

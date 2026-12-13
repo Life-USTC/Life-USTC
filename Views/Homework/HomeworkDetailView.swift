@@ -9,66 +9,71 @@ import SwiftData
 import SwiftUI
 
 private struct HomeworkView: View {
+    @Environment(\.locale) private var locale
     let homework: Homework
+    let date: Date
 
     var body: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading) {
-                Text(homework.title)
-                    .font(.system(.title2, weight: .bold))
-                    .foregroundColor(homework.isFinished ? .gray : .primary)
+        let passed = homework.deadlinePassed(at: date)
+        let deadline = homework.deadlineLabel(locale: locale)
+        let status = passed ? Text("Deadline passed") : Text(homework.dueDate, style: .relative)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(homework.title)
+                .font(.headline)
+                .foregroundStyle(passed ? Color.secondary : Color.primary)
+            Text(homework.courseName)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
 
-                Text(homework.courseName)
-                    .font(.subheadline)
-                    .foregroundColor(.gray)
-
-                Spacer(minLength: 25)
-
-                HStack {
-                    Image(systemName: "calendar.badge.clock")
-                    Text(homework.dueDate, style: .date)
-                    Text(homework.dueDate, style: .time)
+            LabeledContent {
+                if passed {
+                    status.foregroundStyle(.secondary)
+                } else {
+                    status
+                        .fontWeight(.semibold)
+                        .foregroundStyle(homework.daysLeft(at: date) <= 1 ? .red : homework.color)
                 }
-                .font(.callout)
+            } label: {
+                Label(deadline, systemImage: "calendar.badge.clock")
             }
-
-            Spacer()
-
-            if homework.isFinished {
-                Text("Finished")
-                    .fontWeight(.bold)
-                    .foregroundColor(.gray)
-
-            } else {
-                Text(homework.dueDate, style: .relative)
-                    .fontWeight(.bold)
-                    .foregroundColor(
-                        homework.daysLeft <= 1 ? .red : homework.color
-                    )
-            }
+            .font(.callout)
         }
         .padding(.vertical, 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: [homework.title, homework.courseName, deadline].joined(separator: ", ")))
+        .accessibilityValue(status)
+        .accessibilityIdentifier("blackboard.assignment")
     }
 }
 
 struct HomeworkDetailView: View {
-    @Query(sort: \Homework.dueDate, order: .forward) var _homeworks: [Homework]
-
-    var homeworks: [Homework] {
-        _homeworks.staged()
-    }
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var date = Date.now
+    @Query(sort: \Homework.dueDate) private var assignments: [Homework]
+    @State private var refreshID = UUID()
+    @State private var refresh = LocalLearningRefresh()
+    @State private var refreshFailed = false
 
     var body: some View {
+        let schedule = HomeworkSchedule(sortedByDeadline: assignments, at: date)
         List {
+            if refreshFailed {
+                ListLoadErrorRow(
+                    message: "Couldn’t refresh Blackboard assignments.".localized,
+                    isLoading: refresh.isRefreshing
+                ) {
+                    refreshID = UUID()
+                }
+            }
             Section {
-                if homeworks.isEmpty {
+                if schedule.rows.isEmpty && !refreshFailed && !refresh.isRefreshing {
                     ContentUnavailableView(
                         "No Homework",
                         systemImage: "checkmark.seal.fill"
                     )
                 } else {
-                    ForEach(homeworks) { homework in
-                        HomeworkView(homework: homework)
+                    ForEach(schedule.rows) { homework in
+                        HomeworkView(homework: homework, date: date)
                     }
                 }
             } header: {
@@ -80,27 +85,41 @@ struct HomeworkDetailView: View {
             }
         }
         .navigationTitle("Homework (BB)")
+        .task(id: scenePhase == .active ? schedule.nextUpdate : nil) { [next = schedule.nextUpdate] in
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                let now = Date.now
+                date = now
+                guard let next, next > now else { return }
+                do { try await Task.sleep(for: .seconds(next.timeIntervalSince(now))) }
+                catch { return }
+            }
+        }
         .accountToolbar()
-        .task {
-            Task {
-                try await Homework.update()
-            }
-        }
-        .refreshable {
-            Task {
-                try await Homework.update()
-            }
-        }
+        .task(id: refreshID) { await load() }
+        .refreshable { await load() }
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 Button {
-                    Task {
-                        try await Homework.update()
-                    }
+                    refreshID = UUID()
                 } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
+                    if refresh.isRefreshing {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
                 }
+                .accessibilityLabel("Refresh")
+                .disabled(refresh.isRefreshing)
             }
+        }
+    }
+
+    private func load() async {
+        switch await refresh.run(Homework.update) {
+        case .refreshed: refreshFailed = false
+        case .failed: refreshFailed = true
+        case .skipped: break
         }
     }
 }

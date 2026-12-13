@@ -23,6 +23,10 @@ xcodegen --spec project.yml
 均从源码构建绑定。运行 `swift test --package-path Packages/LifeClientCore`
 可以验证 macOS 绑定。
 
+如需一次完成绑定构建、项目生成和 Debug 编译，可在仓库根目录运行
+`scripts/build.sh`。脚本会在检测到 `xcode-build-server` 时生成编辑器配置，
+在检测到 `xcbeautify` 时格式化构建日志。两者都可以省略。
+
 ## 截图
 
 | <img src="./Docs/Assets/Screenshot-01.png" /> | <img src="./Docs/Assets/Screenshot-02.png" /> | <img src="./Docs/Assets/Screenshot-03.png" /> | <img src="./Docs/Assets/Screenshot-04.png" /> |
