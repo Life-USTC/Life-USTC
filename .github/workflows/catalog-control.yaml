@@ -24,6 +24,8 @@ jobs:
         include:
           - family: iPhone
             device: iPhone 17
+          - family: iPad
+            device: iPad Pro 13-inch (M5)
     env:
       TEST_DEVICE: ${{ matrix.device }}
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
