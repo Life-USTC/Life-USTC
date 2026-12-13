@@ -1,0 +1,222 @@
+import SwiftData
+import XCTest
+@testable import Life_USTC
+
+final class FeedReaderTests: XCTestCase {
+    private let catalogURL = URL(string: "https://example.test/sources")!
+    private let cutoff = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func testPreviousPreferencesRoundTripWithoutLosingUnknownSources() throws {
+        XCTAssertEqual(FeedSelection.key, "feedSourceNameListToRemove")
+        var selection = try XCTUnwrap(FeedSelection(rawValue: #"["教务处","News","教务处"]"#))
+        XCTAssertFalse(selection.shows("教务处"))
+        selection.setVisible(true, name: "教务处")
+        selection.setVisible(false, name: "Library")
+        XCTAssertTrue(selection.shows("教务处"))
+        XCTAssertEqual(try XCTUnwrap([String](rawValue: selection.rawValue)).sorted(), ["Library", "News"])
+        XCTAssertEqual(FeedSelection(rawValue: selection.rawValue), selection)
+    }
+
+    func testHidingSelectionFiltersCachedArticlesAndSearchWithoutDeletingThem() {
+        let news = source("News", titles: ["First", "Campus news"])
+        let second = source("News", titles: ["Other news"], path: "second")
+        let library = source("Library", titles: ["Campus workshop", "Library hours"])
+        var selection = FeedSelection()
+        func reader(_ search: String = "") -> FeedReader {
+            FeedReader(sources: [news, second, library], selection: selection, selectedURL: news.url, search: search)
+        }
+
+        XCTAssertEqual(reader().articles.map(\.title), ["Campus news", "First"])
+        selection.setVisible(false, name: "News")
+        XCTAssertNil(reader().selected)
+        XCTAssertEqual(reader().sources.map(\.name), ["Library"])
+        XCTAssertEqual(reader("  LIBRARY\tCampus ").articles.map(\.title), ["Campus workshop"])
+        XCTAssertTrue(reader("news").articles.isEmpty)
+        selection.setVisible(false, name: "Library")
+        XCTAssertTrue(reader().sources.isEmpty)
+        XCTAssertTrue(reader().articles.isEmpty)
+        selection.setVisible(true, name: "News")
+        XCTAssertEqual(reader().articles.map(\.title), ["Campus news", "First"])
+        XCTAssertEqual(second.feeds.map(\.title), ["Other news"])
+    }
+
+    func testOpeningOneArticleAndMarkingResultsPreserveOtherUnreadArticles() {
+        let source = source("News", titles: ["Today", "Tomorrow", "Other"])
+        let hidden = self.source("Hidden", titles: ["Today"])
+        let other = self.source("Other", titles: ["Today"])
+        let state = FeedReadState(urls: ["https://example.test/old"], cutoff: cutoff)
+        XCTAssertFalse(state.isRead(source.feeds[0]))
+        let opened = FeedReadState(urls: state.markingRead([source.feeds[1]]), cutoff: cutoff)
+        XCTAssertTrue(opened.isRead(source.feeds[1]))
+        XCTAssertFalse(opened.isRead(source.feeds[0]))
+        XCTAssertFalse(opened.isRead(source.feeds[2]))
+
+        var selection = FeedSelection()
+        selection.setVisible(false, name: "Hidden")
+        let reader = FeedReader(sources: [source, hidden, other], selection: selection,
+                                selectedURL: source.url, search: "today")
+        let marked = opened.markingRead(reader.articles)
+        XCTAssertTrue(marked.contains("https://example.test/old"))
+        let after = FeedReadState(urls: marked, cutoff: cutoff)
+        XCTAssertTrue(after.isRead(source.feeds[0]))
+        XCTAssertTrue(after.isRead(source.feeds[1]))
+        XCTAssertFalse(after.isRead(source.feeds[2]))
+        XCTAssertFalse(after.isRead(hidden.feeds[0]))
+        XCTAssertFalse(after.isRead(other.feeds[0]))
+        source.feeds[2].datePosted = cutoff.addingTimeInterval(-1)
+        XCTAssertTrue(after.isRead(source.feeds[2]))
+    }
+
+    @MainActor
+    func testRefreshSkipsHiddenSourcesIncludingChangesDuringLoading() async throws {
+        let sources = ["Hidden", "Library", "News"].map { source($0) }
+        var selection = FeedSelection()
+        selection.setVisible(false, name: "Hidden")
+        var requests: [String] = []
+        try await Feed.refresh(sources: sources, selection: { selection }) { source in
+            requests.append(source.name)
+            selection.setVisible(false, name: "News")
+        }
+        XCTAssertEqual(requests, ["Library"])
+
+        selection.setVisible(false, name: "Library")
+        try await Feed.refresh(sources: sources, selection: { selection }) { _ in
+            XCTFail("No article requests are needed when all sources are hidden")
+        }
+    }
+
+    @MainActor
+    func testOneFailedFeedStillRefreshesTheRestAndReportsTheFailure() async throws {
+        let sources = ["Library", "News"].map { source($0) }
+        var requests: [String] = []
+        do {
+            try await Feed.refresh(sources: sources, selection: { FeedSelection() }) { source in
+                requests.append(source.name)
+                if source.name == "Library" { throw URLError(.timedOut) }
+            }
+            XCTFail("The reader must offer a retry")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .timedOut)
+        }
+        XCTAssertEqual(requests, ["Library", "News"])
+    }
+
+    @MainActor
+    func testCancellationStopsFurtherArticleRequests() async throws {
+        let sources = ["Library", "News"].map { source($0) }
+        let task = Task { @MainActor in
+            try await Feed.refresh(sources: sources, selection: { FeedSelection() }) { source in
+                XCTAssertEqual(source.name, "Library")
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }
+        do {
+            try await task.value
+            XCTFail("Cancellation should propagate to the caller")
+        } catch is CancellationError {}
+    }
+
+    @MainActor
+    func testCatalogOnlyRefreshMakesOneRequestAndPreservesArticlesOnInvalidResponse() async throws {
+        MockURLProtocol.reset()
+        defer { MockURLProtocol.reset() }
+        let session = MockURLProtocol.mockSession()
+        let context = try makeContext()
+        let entry: [String: Any] = [
+            "url": "https://example.test/news.xml", "locales": ["zh": "News"],
+            "icons": ["sf-symbols": "newspaper"], "color": "#7676D0",
+        ]
+        MockURLProtocol.stubJSON(["sources": [entry]])
+        let sources = try await FeedSource.update(from: catalogURL, session: session, context: context)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.compactMap(\.url), [catalogURL])
+        let news = try XCTUnwrap(sources.first)
+        XCTAssertEqual(news.image, "newspaper")
+        let article = Feed(title: "Existing article", keywords: [], datePosted: cutoff,
+                           url: URL(string: "https://example.test/article")!)
+        context.insert(article)
+        article.source = news
+        try context.save()
+
+        var renamed = entry
+        renamed["locales"] = ["zh": "Renamed"]
+        let invalid: [String: Any] = ["url": "/relative", "locales": ["zh": "Invalid"]]
+        let errors: [(Any, Int)] = [
+            (["sources": [renamed, invalid]], 200),
+            (["sources": [renamed, renamed]], 200),
+            (["unexpected": []], 200),
+            (["sources": [renamed]], 503),
+        ]
+        for (data, status) in errors {
+            MockURLProtocol.stubJSON(data, statusCode: status)
+            do {
+                _ = try await FeedSource.update(from: catalogURL, session: session, context: context)
+                XCTFail("An invalid catalog must not overwrite cached sources")
+            } catch {
+                XCTAssertEqual(news.name, "News")
+                XCTAssertEqual(news.feeds.map(\.title), ["Existing article"])
+                XCTAssertEqual(try context.fetchCount(FetchDescriptor<FeedSource>()), 1)
+                XCTAssertFalse(context.hasChanges)
+            }
+        }
+    }
+
+    @MainActor
+    func testArticleRefreshImportsRSSAndAtomWithoutFabricatingLinksOrOverwritingOnFailure() async throws {
+        MockURLProtocol.reset()
+        defer { MockURLProtocol.reset() }
+        let session = MockURLProtocol.mockSession()
+        let context = try makeContext()
+        let news = source("News")
+        context.insert(news)
+        let rss = Data("""
+        <rss version="2.0"><channel><title>News</title><link>https://example.test</link>
+          <description>News</description>
+          <item><title>News item</title><link>https://example.test/one</link></item>
+          <item><title>Missing link</title></item>
+          <item><title>Invalid link</title><link>file:///etc/example</link></item>
+        </channel></rss>
+        """.utf8)
+        MockURLProtocol.stubData(rss, contentType: "application/rss+xml")
+        try await Feed.update(for: news, session: session, context: context)
+        XCTAssertEqual(news.feeds.map(\.title), ["News item"])
+
+        let atom = Data("""
+        <feed xmlns="http://www.w3.org/2005/Atom"><title>News</title>
+          <entry><title>Second item</title><link href="https://example.test/two"/></entry>
+          <entry><title>Missing link</title></entry>
+        </feed>
+        """.utf8)
+        MockURLProtocol.stubData(atom, contentType: "application/atom+xml")
+        try await Feed.update(for: news, session: session, context: context)
+        XCTAssertEqual(news.feeds.map(\.title).sorted(), ["News item", "Second item"])
+        XCTAssertEqual(MockURLProtocol.capturedRequests.compactMap(\.url), [news.url, news.url])
+
+        MockURLProtocol.stubData(rss, statusCode: 503, contentType: "application/rss+xml")
+        do {
+            try await Feed.update(for: news, session: session, context: context)
+            XCTFail("HTTP failures must not be imported as articles")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .badServerResponse)
+        }
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Feed>()), 2)
+    }
+
+    @MainActor
+    private func makeContext() throws -> ModelContext {
+        let schema = Schema([FeedSource.self, Feed.self])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        return ModelContext(try ModelContainer(for: schema, configurations: [config]))
+    }
+
+    private func source(_ name: String, titles: [String] = [], path: String? = nil) -> FeedSource {
+        let url = URL(string: "https://example.test/")!.appendingPathComponent(path ?? name)
+        let source = FeedSource(url: url, name: name)
+        source.feeds = titles.enumerated().map { index, title in
+            let article = Feed(title: title, keywords: [], datePosted: cutoff.addingTimeInterval(Double(index)),
+                               url: url.appendingPathComponent(String(index)))
+            article.source = source
+            return article
+        }
+        return source
+    }
+}

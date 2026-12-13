@@ -1,5 +1,5 @@
 //
-//  FeedSetingsPage.swift
+//  FeedSettingsPage.swift
 //  Life@USTC
 //
 //  Created by Tiankai Ma on 2023/2/1.
@@ -8,9 +8,9 @@
 import SwiftData
 import SwiftUI
 
-struct FeedSetingsPage: View {
-    @Query(sort: \FeedSource.name, order: .forward) var sourceEntities: [FeedSource]
-    @AppStorage("feedSourceNameListToRemove") var removedNameList: [String] = []
+struct FeedSettingsPage: View {
+    @Query private var sources: [FeedSource]
+    @AppStorage(FeedSelection.key, store: .standard) private var selection = FeedSelection()
     @State private var refreshID = 0
     @State private var refreshError: String?
     var dismissAction: (() -> Void)? = nil
@@ -21,31 +21,15 @@ struct FeedSetingsPage: View {
                 ListLoadErrorRow(message: refreshError) { refreshID += 1 }
             }
             Section {
-                ForEach(sourceEntities.map(\.name), id: \.self) { name in
-                    Button {
-                        if removedNameList.contains(name) {
-                            removedNameList.removeAll(where: { $0 == name })
-                        } else {
-                            removedNameList.append(name)
-                        }
-                    } label: {
-                        HStack {
-                            Text(name)
-                                .foregroundColor(.primary)
-                            Spacer()
-                            if !removedNameList.contains(name) {
-                                Image(systemName: "checkmark.circle.fill")
-                            }
-                        }
-                    }
-                }
-            } header: {
-                HStack {
-                    Text("Feed source to show")
-                        .textCase(.none)
+                // The stored choice applies to every source with the same name.
+                ForEach(Set(sources.map(\.name)).sorted(), id: \.self) { name in
+                    Toggle(name, isOn: Binding(
+                        get: { selection.shows(name) },
+                        set: { selection.setVisible($0, name: name) }
+                    ))
                 }
             } footer: {
-                Text("A reload may be required for this to take effect.")
+                Text("Hidden sources stop refreshing. Turn a source back on to see its saved articles.")
             }
         }
         .toolbar {
@@ -57,8 +41,7 @@ struct FeedSetingsPage: View {
                 }
             }
 
-            // Show Done button only when dismissAction is provided
-            if let dismissAction = dismissAction {
+            if let dismissAction {
                 ToolbarItem(placement: .cancellationAction) {
                     Button {
                         dismissAction()

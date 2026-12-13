@@ -110,7 +110,7 @@ struct SettingsView: View {
 
             // MARK: - General
             Section {
-                NavigationLink("Feed Source Settings", destination: FeedSetingsPage())
+                NavigationLink("Feed Source Settings", destination: FeedSettingsPage())
                     .accessibilityIdentifier("settings_feed_settings")
                 NavigationLink("Exam Settings", destination: ExamSettingsPage())
                     .accessibilityIdentifier("settings_exam_settings")

@@ -203,8 +203,9 @@ final class E2ETests: XCTestCase {
 
         // Navigate to Feed tab
         selectTab("Feed")
-        // Feed tab should load without crash — just verify we navigated
-        sleep(1)
+        XCTAssertTrue(app.buttons["feed.settings"].waitForExistence(timeout: 5))
+        let article = app.descendants(matching: .any).matching(identifier: "feed.article").firstMatch
+        XCTAssertTrue(article.waitForExistence(timeout: 5), "The cached demo feed should be visible")
 
         selectTab("Activities")
         XCTAssertTrue(app.buttons["activities_list"].waitForExistence(timeout: 10))
