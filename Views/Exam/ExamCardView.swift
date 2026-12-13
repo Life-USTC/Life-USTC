@@ -2,78 +2,68 @@ import SwiftUI
 
 struct ExamCardView: View {
     let exam: Exam
+    let date: Date
 
-    var basicInfoView: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading) {
-                Text("\(exam.courseName)")
-                    .font(.system(.title2, weight: .medium))
-                    .foregroundColor(exam.isFinished ? .gray : .primary)
-                    .background {
-                        GeometryReader { geo in
-                            Rectangle()
-                                .fill(Color.accentColor.opacity(0.2))
-                                .frame(width: geo.size.width + 10, height: geo.size.height / 2)
-                                .offset(x: -5, y: geo.size.height / 2)
-                        }
+    var body: some View {
+        let finished = exam.isFinished(at: date)
+        VStack(alignment: .leading, spacing: 8) {
+            ServerSectionIdentityView(
+                courseName: exam.courseName.isEmpty ? nil : exam.courseName,
+                teachers: [], code: exam.lessonCode, semester: nil
+            )
+            ExamTimeLabel(date: exam.startDate, clock: exam.clock)
+            if !exam.detailLocation.isEmpty {
+                Label(exam.detailLocation, systemImage: "mappin.and.ellipse")
+                    .font(.subheadline)
+            }
+            if !exam.typeName.isEmpty || finished || exam.publishedStart != nil {
+                HStack(alignment: .firstTextBaseline) {
+                    if !exam.typeName.isEmpty {
+                        Text(exam.typeName).foregroundStyle(.secondary)
                     }
-
-                Text("\(exam.lessonCode)")
-                    .font(.system(.subheadline, design: .monospaced, weight: .light))
-                    .foregroundColor(.gray)
-            }
-
-            Spacer()
-
-            Text("\(exam.typeName)")
-                .font(.system(.subheadline, design: .monospaced, weight: .light))
-                .foregroundColor(.gray)
-        }
-    }
-
-    var timeInfoView: some View {
-        Group {
-            if exam.isFinished {
-                Text("Finished")
-                    .fontWeight(.bold)
-                    .foregroundColor(.gray)
-            } else {
-                Text(exam.startDate, style: .relative)
-                    .fontWeight(.bold)
-                    .foregroundColor(
-                        exam.daysLeft <= 7 ? .red : .accentColor
-                    )
-            }
-        }
-    }
-
-    var detailView: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Image(systemName: "location.fill.viewfinder")
-                    Text(exam.detailLocation)
+                    Spacer(minLength: 8)
+                    ExamStatusLabel(exam: exam, date: date)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(finished ? Color.secondary : Color.accentColor)
+                        .multilineTextAlignment(.trailing)
                 }
-
-                HStack(alignment: .top) {
-                    Image(systemName: "calendar.badge.clock")
-                    VStack(alignment: .leading) {
-                        Text(exam.startDate, style: .date)
-                        Text(exam.startDate ... exam.endDate)
-                    }
-                    Spacer()
-                }
+                .font(.subheadline)
             }
-            .font(.footnote)
-
-            timeInfoView
         }
+        .padding(.vertical, 4)
+        .environment(\.calendar, ProductCalendar.calendar)
+        .environment(\.timeZone, ProductCalendar.timeZone)
+    }
+}
+
+struct ExamTimeLabel: View {
+    let date: Date?
+    let clock: CampusTimeRange
+
+    private var dateLabel: Text {
+        if let date {
+            return Text(date, format: .dateTime.year().month().day())
+        }
+        return Text("Date unavailable")
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 25) {
-            basicInfoView
-            detailView
+        Label {
+            let time = Text(clock.displayText).monospacedDigit()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    dateLabel
+                    Text("·").foregroundStyle(.secondary).accessibilityHidden(true)
+                    time
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    dateLabel
+                    time
+                }
+            }
+        } icon: {
+            Image(systemName: "calendar")
         }
+        .font(.subheadline)
     }
 }

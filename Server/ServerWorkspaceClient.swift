@@ -4,6 +4,12 @@ extension Notification.Name {
     static let serverWorkspaceDidChange = Notification.Name("serverWorkspaceDidChange")
 }
 
+extension ServerError {
+    static var incompleteExamSnapshot: ServerError {
+        .serverError(NSLocalizedString("Couldn’t load all exams. Try again.", comment: "Incomplete exam snapshot"))
+    }
+}
+
 extension ServerClient {
     private func notifyWorkspaceChanged(revision: UUID) async throws {
         try await MainActor.run {
@@ -113,14 +119,36 @@ extension ServerClient {
     }
 
     func fetchSubscribedExamsPage(
-        page: Int = 1, pageSize: Int = 100, filters: ServerExamFilters = .init()
+        page: Int = 1, pageSize: Int = 100, filters: ServerExamFilters = .init(),
+        expectedRevision: UUID? = nil
     ) async throws -> PaginatedResponse<ServerWorkspaceExam> {
-        try await request(.listSubscribedExams(page: page, pageSize: pageSize, filters: filters))
+        try await request(.listSubscribedExams(page: page, pageSize: pageSize, filters: filters),
+                          expectedRevision: expectedRevision ?? sessionRevision)
     }
 
-    func fetchAllSubscribedExams(filters: ServerExamFilters = .init()) async throws -> [ServerWorkspaceExam] {
-        try await collectWorkspacePages(pageSize: 100) { page, pageSize in
-            try await fetchSubscribedExamsPage(page: page, pageSize: pageSize, filters: filters)
+    func fetchAllSubscribedExams(
+        filters: ServerExamFilters = .init(), expectedRevision: UUID? = nil
+    ) async throws -> [ServerWorkspaceExam] {
+        let revision = expectedRevision ?? sessionRevision
+        var expectedTotal: Int?
+        var seen: Set<Int> = []
+        return try await collectWorkspacePages(pageSize: 100) { page, pageSize in
+            let response = try await fetchSubscribedExamsPage(
+                page: page, pageSize: pageSize, filters: filters, expectedRevision: revision
+            )
+            let info = response.pagination
+            // A page can be individually valid while a subscription changes between pages.
+            // Never let a partial or overlapping result replace the app and widget caches.
+            let pages = info.total > 0 ? 1 + (info.total - 1) / pageSize : 1
+            guard info.pageSize == pageSize, info.total >= seen.count,
+                  info.totalPages == pages || (info.total == 0 && info.totalPages == 0),
+                  expectedTotal == nil || expectedTotal == info.total,
+                  response.data.count == min(pageSize, info.total - seen.count),
+                  response.data.allSatisfy({ seen.insert($0.id).inserted }) else {
+                throw ServerError.incompleteExamSnapshot
+            }
+            expectedTotal = info.total
+            return response
         }
     }
 

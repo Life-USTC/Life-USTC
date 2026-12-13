@@ -91,7 +91,8 @@ final class ServerContractTests: XCTestCase {
         ])
         let section = try await client.fetchSectionDetail(jwId: "42")
         XCTAssertEqual(section.schedules?.count, 1)
-        XCTAssertEqual(section.schedules?.first?.startTime.components.hour, 8)
+        XCTAssertEqual(section.schedules?.first?.clock.start, 800)
+        XCTAssertEqual(section.schedules?.first?.clock.end, 930)
     }
 
     func testSubscriptionImportUsesOneAdditiveRequestAndRetainsAllRoles() async throws {

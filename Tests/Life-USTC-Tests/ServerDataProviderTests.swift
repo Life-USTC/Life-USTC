@@ -1,3 +1,4 @@
+import EventKit
 import SwiftData
 import XCTest
 @testable import Life_USTC
@@ -29,6 +30,35 @@ final class ServerDataProviderTests: XCTestCase {
         XCTAssertEqual(lecture.startDate, date("2026-10-23T00:15:00Z"))
         XCTAssertEqual(lecture.endDate, date("2026-10-23T01:45:00Z"))
         XCTAssertEqual(lecture.location, "East 2201")
+    }
+
+    @MainActor
+    func testEmbeddedRoomReachesTheTimetableWithoutFetchingIndividualMeetings() async throws {
+        let context = try makeContext()
+        var detail = section(42, date: "2026-12-13T16:00:00Z", weekIndex: nil)
+        var meeting = try XCTUnwrap((detail["schedules"] as? [[String: Any]])?.first)
+        meeting["customPlace"] = " "
+        meeting["roomId"] = 4570
+        meeting["room"] = ["id": 4570, "jwId": 47, "namePrimary": "GH-206", "code": "206"]
+        meeting["startTime"] = "23:30"
+        meeting["endTime"] = 30
+        var invalid = meeting
+        invalid["id"] = 410
+        invalid["startTime"] = "pending"
+        detail["schedules"] = [meeting, invalid]
+        stubSections([42: detail])
+
+        try await ServerDataProvider.updateCurriculum(client: makeClient(), context: context)
+
+        let rows = try context.fetch(FetchDescriptor<Lecture>())
+        XCTAssertEqual(rows.count, 1)
+        let lecture = try XCTUnwrap(rows.first)
+        XCTAssertEqual(lecture.location, "GH-206")
+        XCTAssertEqual(lecture.startDate, date("2026-12-14T15:30:00Z"))
+        XCTAssertEqual(lecture.endDate, date("2026-12-14T16:30:00Z"))
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map { $0.url?.path }, [
+            "/api/workspace/subscriptions/current", "/api/catalog/sections/42",
+        ])
     }
 
     @MainActor
@@ -222,6 +252,211 @@ final class ServerDataProviderTests: XCTestCase {
         XCTAssertEqual(MockURLProtocol.capturedRequests.map { $0.url!.path }, [
             "/api/workspace/subscriptions/current", "/api/catalog/sections/42",
         ])
+    }
+
+    @MainActor
+    func testStandaloneCacheUsesOneExamPageAcrossTwentyActiveSections() async throws {
+        let context = try makeContext()
+        try seedLearningSnapshot(context)
+        stubExamPages(total: 20)
+        try await ServerDataProvider.updateExams(client: makeClient(), context: context)
+
+        XCTAssertEqual(MockURLProtocol.capturedRequests.compactMap { $0.url?.path }, [
+            "/api/workspace/subscriptions/current", "/api/workspace/exams",
+        ])
+        let records = try context.fetch(FetchDescriptor<Exam>())
+        XCTAssertEqual(Set(records.map(\.lessonCode)), Set((1...20).map { "MATH.\($0)" }))
+        let first = try XCTUnwrap(records.first { $0.lessonCode == "MATH.1" })
+        XCTAssertEqual(first.courseName, "Calculus")
+        XCTAssertEqual(first.typeName, "Final")
+        XCTAssertEqual(first.classRoomName, "A101")
+        XCTAssertEqual(first.detailText, "Written")
+        XCTAssertEqual(first.publishedStart, date("2027-01-08T23:00:00+08:00"))
+        XCTAssertEqual(first.publishedEnd, date("2027-01-09T01:00:00+08:00"))
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Course>()).map(\.name), ["Cached course"])
+    }
+
+    @MainActor
+    func testStandaloneCacheCollectsEveryPageAndRetainsRetiredSections() async throws {
+        let context = try makeContext()
+        stubExamPages(total: 101, retired: true)
+        try await ServerDataProvider.updateExams(client: makeClient(), context: context)
+
+        XCTAssertEqual(MockURLProtocol.capturedRequests.compactMap { $0.url?.path }, [
+            "/api/workspace/subscriptions/current", "/api/workspace/exams",
+            "/api/workspace/exams", "/api/catalog/sections/999",
+        ])
+        let records = try context.fetch(FetchDescriptor<Exam>())
+        XCTAssertEqual(records.count, 102)
+        XCTAssertEqual(records.filter { $0.lessonCode == "MATH.999" }.count, 1)
+        let last = try XCTUnwrap(records.first { $0.classRoomName == "A201" })
+        XCTAssertNil(last.publishedEnd)
+    }
+
+    @MainActor
+    func testIncompleteOrFailedExamPagePreservesTheLastCache() async throws {
+        let context = try makeContext()
+        try seedLearningSnapshot(context)
+        for problem in ExamPageProblem.allCases {
+            MockURLProtocol.reset()
+            stubExamPages(total: 101, retired: true, problem: problem)
+            do {
+                try await ServerDataProvider.updateExams(client: makeClient(), context: context)
+                XCTFail("Invalid page should not replace the cache: \(problem)")
+            } catch {}
+            XCTAssertEqual(MockURLProtocol.capturedRequests.count, problem.affectsHistory ? 4 : 3)
+            XCTAssertEqual(try context.fetch(FetchDescriptor<Exam>()).map(\.courseName), ["Cached exam"])
+        }
+    }
+
+    @MainActor
+    func testAccountChangeDuringTheLastExamPagePreventsACacheWrite() async throws {
+        let context = try makeContext()
+        try seedLearningSnapshot(context)
+        let client = makeClient()
+        stubExamPages(total: 101) {
+            client.clearTokens()
+            client.accessToken = "different-owner"
+        }
+        do {
+            try await ServerDataProvider.updateExams(client: client, context: context)
+            XCTFail("A stale account must never replace the exam cache")
+        } catch is CancellationError {}
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 3)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Exam>()).map(\.courseName), ["Cached exam"])
+    }
+
+    func testStaleExamReaderCannotSendARequestAsTheNewAccount() async throws {
+        let client = makeClient()
+        let oldRevision = client.sessionRevision
+        client.clearTokens()
+        client.accessToken = "new-owner"
+        do {
+            _ = try await client.fetchAllSubscribedExams(expectedRevision: oldRevision)
+            XCTFail("An outdated reader cannot use a newer token")
+        } catch is CancellationError {}
+        XCTAssertTrue(MockURLProtocol.capturedRequests.isEmpty)
+    }
+
+    @MainActor
+    func testEmptyExamSubscriptionsNeedNoDetailOrExamRequests() async throws {
+        let context = try makeContext()
+        try seedLearningSnapshot(context)
+        stubSections([:])
+        try await ServerDataProvider.updateExams(client: makeClient(), context: context)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.compactMap { $0.url?.path }, ["/api/workspace/subscriptions/current"])
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Exam>()), 0)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Course>()), 1)
+    }
+
+    @MainActor
+    func testCachedExamClocksSurviveStorageAndCalendarExport() async throws {
+        let reader = try makeContext()
+        var detail = section(42, date: "2026-10-23", weekIndex: nil)
+        detail["exams"] = [
+            ["id": 801, "examDate": "2027-01-08", "startTime": 2300, "endTime": 100],
+            ["id": 802, "examDate": "2027-01-09", "startTime": 1400],
+            ["id": 803, "examDate": "2027-01-10"],
+            ["id": 804, "examDate": "2027-01-11", "endTime": 900],
+            ["id": 805, "startTime": 900, "endTime": 1100]
+        ] as [[String: Any]]
+        stubSections([42: detail])
+        try await ServerDataProvider.refreshLearningData(client: makeClient(), context: ModelContext(reader.container))
+        let exams = try reader.fetch(FetchDescriptor<Exam>(sortBy: [SortDescriptor(\.startDate)]))
+        XCTAssertEqual(exams.count, 4, "An undated exam must stay out of the dated widget cache")
+        guard exams.count == 4 else { return }
+
+        let midnight = date("2027-01-09T00:00:00+08:00")
+        let store = EKEventStore()
+        let overnight = exams[0]
+        XCTAssertEqual(overnight.publishedStart, midnight.addingTimeInterval(-3600))
+        XCTAssertEqual(overnight.publishedEnd, midnight.addingTimeInterval(3600))
+        XCTAssertFalse(overnight.isFinished(at: midnight.addingTimeInterval(1800)))
+        XCTAssertTrue(overnight.isFinished(at: midnight.addingTimeInterval(3600)))
+        let timedEvent = EKEvent(eventStore: store)
+        try CalendarEventFactory.applySchedule(of: overnight, to: timedEvent)
+        XCTAssertFalse(timedEvent.isAllDay)
+        XCTAssertEqual(timedEvent.startDate, overnight.publishedStart)
+        XCTAssertEqual(timedEvent.endDate, overnight.publishedEnd)
+
+        XCTAssertEqual(exams[1].publishedStart, date("2027-01-09T14:00:00+08:00"))
+        XCTAssertNil(exams[1].publishedEnd)
+        XCTAssertNil(exams[2].publishedStart)
+        XCTAssertNil(exams[2].publishedEnd)
+        XCTAssertNil(exams[3].publishedStart)
+        XCTAssertEqual(exams[3].publishedEnd, date("2027-01-11T09:00:00+08:00"))
+        for exam in exams.dropFirst() {
+            let day = ProductCalendar.dayRange(containing: exam.startDate)
+            let event = EKEvent(eventStore: store)
+            try CalendarEventFactory.applySchedule(of: exam, to: event)
+            XCTAssertTrue(event.isAllDay)
+            XCTAssertNil(event.timeZone)
+            let fields: Set<Calendar.Component> = [.year, .month, .day]
+            let campusDate = ProductCalendar.calendar.dateComponents(fields, from: exam.startDate)
+            let local = Calendar(identifier: .gregorian)
+            XCTAssertEqual(local.dateComponents(fields, from: try XCTUnwrap(event.startDate)), campusDate)
+            XCTAssertEqual(local.dateComponents(fields, from: try XCTUnwrap(event.endDate)), campusDate)
+            XCTAssertEqual(event.notes, exam.clock.displayText)
+            XCTAssertFalse(exam.clock.displayText.contains("00:00"))
+            if exam.publishedEnd == nil {
+                XCTAssertFalse(exam.isFinished(at: day.upperBound.addingTimeInterval(-0.002)))
+                XCTAssertTrue(exam.isFinished(at: day.upperBound.addingTimeInterval(-0.001)))
+            }
+        }
+    }
+
+    @MainActor
+    func testLegacyExamCacheDoesNotPublishAmbiguousMidnight() async throws {
+        let reader = try makeContext()
+        let writer = ModelContext(reader.container)
+        let day = date("2027-01-08T00:00:00+08:00")
+        let midnight = date("2027-01-09T00:00:00+08:00")
+        let record = Exam(
+            lessonCode: "A", courseName: "Course", typeName: "Exam",
+            startDate: day, endDate: day, classRoomName: "", classRoomBuildingName: "",
+            classRoomDistrict: "", description: ""
+        )
+        XCTAssertEqual(record.publishedStart, day)
+        XCTAssertEqual(record.publishedEnd, day)
+
+        // A store created before the presence flags has neither value.
+        record.hasStartTime = nil
+        record.hasEndTime = nil
+        writer.insert(record)
+        try writer.save()
+        let exam = try XCTUnwrap(try reader.fetch(FetchDescriptor<Exam>()).first)
+        XCTAssertNil(exam.publishedStart)
+        XCTAssertNil(exam.publishedEnd)
+        XCTAssertFalse(exam.isFinished(at: midnight.addingTimeInterval(-1)))
+
+        exam.startDate = midnight.addingTimeInterval(-3600)
+        exam.endDate = day.addingTimeInterval(3600)
+        let end = midnight.addingTimeInterval(3600)
+        XCTAssertEqual(exam.publishedEnd, end)
+        XCTAssertEqual([exam].staged(showFinishedExams: false, at: midnight).count, 1)
+        XCTAssertTrue([exam].staged(showFinishedExams: false, at: end).isEmpty)
+    }
+
+    func testExamPreferencesKeepUpcomingAndFinishedGroupsSeparate() {
+        let now = date("2027-01-08T12:00:00+08:00")
+        func exam(_ name: String, offset: TimeInterval) -> Exam {
+            Exam(
+                lessonCode: name, courseName: name, typeName: "Exam",
+                startDate: now.addingTimeInterval(offset), endDate: now.addingTimeInterval(offset + 60),
+                classRoomName: "", classRoomBuildingName: "", classRoomDistrict: "", description: ""
+            )
+        }
+        let exams = [
+            exam("Optional next", offset: 60), exam("Recent", offset: -600),
+            exam("Next", offset: 600), exam("Optional prior", offset: -120), exam("Older", offset: -900),
+        ]
+        let words = [" Optional ", "", "Optional"]
+        XCTAssertEqual(exams.staged(at: now, showLast: words).map(\.courseName),
+                       ["Next", "Optional next", "Recent", "Older", "Optional prior"])
+        XCTAssertEqual(exams.staged(showFinishedExams: false, at: now, showLast: words).map(\.courseName),
+                       ["Next", "Optional next"])
+        XCTAssertEqual(exams.staged(at: now).map(\.courseName),
+                       ["Optional next", "Next", "Optional prior", "Recent", "Older"])
     }
 
     @MainActor
@@ -562,6 +797,92 @@ final class ServerDataProviderTests: XCTestCase {
         context.insert(feed)
         feed.source = source
         try context.save()
+    }
+
+    private enum ExamPageProblem: CaseIterable {
+        case incomplete, duplicate, changedTotal, incorrectPages, unexpectedSection, unexpectedJWID, unavailable
+        case differentRetiredID, differentRetiredJWID, repeatedHistoricalExam
+
+        var affectsHistory: Bool {
+            [.differentRetiredID, .differentRetiredJWID, .repeatedHistoricalExam].contains(self)
+        }
+    }
+
+    private func stubExamPages(
+        total: Int, retired: Bool = false, problem: ExamPageProblem? = nil, onLastPage: (() -> Void)? = nil
+    ) {
+        MockURLProtocol.requestHandler = { request in
+            let url = try XCTUnwrap(request.url)
+            var status = 200
+            let body: [String: Any]
+            switch url.path {
+            case "/api/workspace/subscriptions/current":
+                var sections: [[String: Any]] = (1...20).map { id in
+                    ["id": id + 100, "jwId": id, "code": "MATH.\(id)", "kind": "regular", "retiredAt": NSNull()]
+                }
+                if retired {
+                    sections.append(["id": 1099, "jwId": 999, "code": "MATH.999", "kind": "regular",
+                                     "retiredAt": "2026-10-30T00:00:00+08:00"])
+                }
+                body = ["subscription": ["userId": "fixture-student", "sections": sections]]
+            case "/api/workspace/exams":
+                let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+                XCTAssertEqual(value("pageSize"), "100")
+                XCTAssertEqual(value("includeDateUnknown"), "false")
+                let page = try XCTUnwrap(value("page").flatMap(Int.init))
+                let offset = (page - 1) * 100
+                var rows = (offset..<min(offset + 100, total)).map { self.workspaceExam($0 + 1) }
+                var count = total
+                var pages = max(1, (total + 99) / 100)
+                if page == 2 {
+                    onLastPage?()
+                    switch problem {
+                    case .incomplete: rows = []
+                    case .duplicate: rows = [self.workspaceExam(1)]
+                    case .changedTotal: count += 1
+                    case .incorrectPages: pages = 1
+                    case .unexpectedSection: rows[0]["sectionId"] = 333
+                    case .unexpectedJWID:
+                        var section = try XCTUnwrap(rows[0]["section"] as? [String: Any])
+                        section["jwId"] = 0
+                        rows[0]["section"] = section
+                    case .unavailable: status = 503
+                    case .differentRetiredID, .differentRetiredJWID, .repeatedHistoricalExam, nil: break
+                    }
+                }
+                body = ["data": rows, "pagination": ["page": page, "pageSize": 100,
+                        "total": count, "totalPages": pages]]
+            case "/api/catalog/sections/999":
+                var detail = self.section(999, date: "2026-10-23", weekIndex: nil)
+                detail["retiredAt"] = "2026-10-30T00:00:00+08:00"
+                if problem == .differentRetiredID { detail["id"] = 333 }
+                if problem == .differentRetiredJWID { detail["jwId"] = 333 }
+                let examID = problem == .repeatedHistoricalExam ? 1 : 999
+                detail["exams"] = [["id": examID, "examDate": "2026-10-24"]]
+                body = detail
+            default:
+                status = 404
+                body = ["error": "Unexpected request"]
+            }
+            return (HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
+                                    headerFields: ["Content-Type": "application/json"])!,
+                    try JSONSerialization.data(withJSONObject: body))
+        }
+    }
+
+    private func workspaceExam(_ id: Int) -> [String: Any] {
+        let jwID = (id - 1) % 20 + 1
+        var row: [String: Any] = [
+            "id": id, "jwId": id + 1000, "sectionId": jwID + 100,
+            "examDate": "2027-01-08T00:00:00+08:00", "startTime": 2300,
+            "examBatch": ["id": 1, "nameCn": "Final"], "examMode": "Written",
+            "examRooms": [["id": id, "room": " A\(id + 100) "]],
+            "section": ["id": jwID + 100, "jwId": jwID, "code": "MATH.\(jwID)", "courseId": 11,
+                        "course": ["id": 11, "jwId": 1001, "code": "MATH", "nameCn": "Calculus"]],
+        ]
+        if id != 101 { row["endTime"] = 100 }
+        return row
     }
 
     private func stubSections(_ sections: [Int: [String: Any]], failingSection: Int? = nil,

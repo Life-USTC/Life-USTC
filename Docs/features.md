@@ -1,9 +1,9 @@
 # Life@USTC iOS capabilities
 
-The server's feature specifications define business behavior and permissions.
-[The client inventory](server-capabilities.json) maps every feature capability at
-its pinned server revision to the intended native, Web or service-only surface.
-Entries record source coverage, not a claim that every requirement is verified.
+The [server specifications](https://github.com/Life-USTC/server/tree/a014bb4f299629a90f4974ede2f7dd70691b6751/docs/features)
+define business behavior and permissions. [The client inventory](server-capabilities.json)
+maps each capability at that revision to its native, website or service entry
+point. It records where to find the code. Verification is tracked separately.
 The complete delivery outcome and remaining work live in
 [Task #101](https://github.com/Life-USTC/Life-USTC/issues/101).
 
@@ -11,8 +11,9 @@ The complete delivery outcome and remaining work live in
 
 The app opens with a Life@USTC sign-in or anonymous browsing choice. University
 CAS setup remains optional for grades and Blackboard assignments. The four main
-entries are Home, Calendar, Discover and Account, shared by iPhone and iPad.
-Discover retains the university tools and existing news-source reader.
+destinations are Workspace, Calendar, Campus and Activities. The account menu
+appears in the iPhone toolbar and the iPad sidebar. Campus includes the
+university tools and news reader.
 
 Life@USTC uses Authorization Code with PKCE through ASWebAuthenticationSession.
 The fixed public client is `life-ustc-ios`; its redirect is
@@ -41,6 +42,10 @@ establish production authentication.
 - Section details use stable server IDs for schedules, exams and subscription
   actions. Meeting lists exhaust the scoped section-schedules pagination,
   including retired sections. No course-name search fallback chooses a write target.
+- Catalog and timetable meetings use the Shanghai date of each timestamp.
+  The room label falls back from a nonblank custom place to the supplied room
+  name or code. Older section details that only include a numeric room ID
+  leave the location blank. The timetable makes no extra request per room.
 - Owners can inspect all subscribed semesters, append/remove one membership,
   and change its regular, auditor or teaching-assistant kind. These changes do
   not alter official university enrollment or replace other memberships.
@@ -50,9 +55,12 @@ establish production authentication.
   their kinds are preserved.
 - Subscriptions group by semester and show teachers. Meeting rows retain their
   teaching week, teacher links and available campus/building context.
-- A complete subscribed-section snapshot refreshes the existing timetable and
-  exam cache. Explicit meeting dates win over weekly patterns; failed partial
-  reads retain the preceding snapshot. An empty subscription set clears it.
+- A combined refresh builds the timetable and exam cache from the same set of
+  subscribed section details. Explicit meeting dates win over weekly patterns.
+  An exam-only refresh reads the current subscriptions and pages through
+  `/api/workspace/exams` for active sections. Retired sections still use their
+  individual details so earlier exams remain available. Failed or partial reads
+  preserve the previous cache. Empty subscriptions clear the corresponding data.
 - The personal calendar reads the complete paginated date-range endpoint and
   includes classes, exams, assignment/task deadlines and Young activities.
 
@@ -65,11 +73,11 @@ follow the pinned OpenAPI contract.
 
 ## Learning workspace
 
-Home reads the server action hierarchy: current focus, urgent items, upcoming
-items and today, next-three-day and all-pending deadline groups. Calendar and
-home rows open the matching section, exam, homework, todo or activity. Only the
-current account and selected period can expose a cached snapshot; failed reads
-within that boundary retain the last complete result and offer retry.
+Workspace shows the current focus, urgent and upcoming items, and deadlines
+grouped by today, the next three days and all pending work. Workspace and
+Calendar rows open the matching section, exam, homework, todo or activity.
+Each cached snapshot belongs to one account and period. A failed refresh
+keeps the last complete result for that selection and offers a retry.
 
 The todo list exhausts filtered pages and retains global completion counts.
 Editors send only changed fields and can explicitly clear notes or due dates;
@@ -77,8 +85,20 @@ mutation failures retain the draft or confirmed state. Shared homework includes
 complete subscription coverage, server completion timestamps and the
 teaching-assistant rule that a passed deadline archives work without manual
 completion. Compact homework rows show major assignment and group work flags
-when set. The exam list shows each returned semester and retains past semesters
-and unknown dates.
+when set.
+
+The exam list and detail share one account-scoped snapshot. Upcoming, undated
+and past exams stay separate. “Show these exams last” changes the order within
+each group. The semester filter survives a refresh while that semester remains
+available.
+
+Exam times follow the Shanghai campus calendar. An end earlier than the start
+falls on the following day. An exam moves to the past at its published end,
+or at the last millisecond of its campus day when no end was provided.
+Unknown dates stay in the list and have no widget or calendar entry.
+The personal agenda uses midnight only to group untimed exams by date.
+An end time without a start is labeled as an end. An incomplete interval
+exports as a single calendar day with the known time in its notes.
 
 The calendar subscription screen copies or shares the private URL supplied by
 the server. Missing access and failed reads have explicit recovery states; the
@@ -116,7 +136,7 @@ Markdown because its API does not provide historical rendered HTML.
 
 ## Campus and activity discovery
 
-Discover includes server publications and source filters, searchable campus links,
+Campus includes server publications and source filters, searchable campus links,
 account pins, bus routes and saved boarding preferences, weather provenance and
 forecasts, and room-map lookup. Campus search opens native catalog details. The
 legacy feed reader remains under University services.
@@ -184,14 +204,10 @@ Account security and administration retain their declared session-only Web
 boundaries. Service transports such as ingestion, GraphQL/MCP hosting and
 operational metrics do not require mobile screens.
 
-The pinned server inventory also includes a deployment-gated, read-only website
-demo. It uses a separate demo cookie and grants no OAuth or agent authority.
-Its Todos and subscriptions fixtures remain website capabilities; the app's
-existing local university demo is a separate data source.
+The native university demo uses a separate in-memory data store. It supplies
+sample data locally and grants no server account access.
 
 Private Blackboard data is never automatically published as shared homework.
-Undated exams cannot be represented as instants in the existing Widget cache;
-the complete native exam list must retain their unknown-date state.
 
 ## Verification
 

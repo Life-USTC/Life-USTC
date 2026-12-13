@@ -9,6 +9,11 @@
 "Next Lecture" = "Next Lecture";
 "Show the next upcoming lecture" = "Show the next upcoming lecture";
 "Next Exam" = "Next Exam";
+"Show upcoming exams" = "Show upcoming exams";
+"Ended" = "Ended";
+"Total: %@" = "Total: %@";
+"Show these exams last" = "Show these exams last";
+"Matching courses appear last within each exam group. Widgets use the same order." = "Matching courses appear last within each exam group. Widgets use the same order.";
 "Show the next upcoming exam" = "Show the next upcoming exam";
 
 "disclaimer" = "Double check with information provided on your school's website. Information here might be incorrect or out-dated. We take no responsiblity for any of that.";
@@ -177,6 +182,13 @@
 "Sign in to view exams for your subscriptions." = "Sign in to view exams for your subscriptions.";
 "No Exams" = "No Exams";
 "No exams are published for these subscriptions." = "No exams are published for these subscriptions.";
+"%@ – %@ (next day)" = "%@ – %@ (next day)";
+"Starts %@" = "Starts %@";
+"Ends %@" = "Ends %@";
+"Started" = "Started";
+"In progress" = "In progress";
+"Exam room" = "Exam room";
+"Teaching section" = "Teaching section";
 "Upcoming exams" = "Upcoming exams";
 "Past exams" = "Past exams";
 "Exam batch" = "Exam batch";
@@ -189,6 +201,7 @@
 "Homework" = "Homework";
 "Details" = "Details";
 "Deadline" = "Deadline";
+"Couldn’t load all exams. Try again." = "Couldn’t load all exams. Try again.";
 "Time unavailable" = "Time unavailable";
 
 "The description must be 4,000 characters or fewer." = "The description must be 4,000 characters or fewer.";
