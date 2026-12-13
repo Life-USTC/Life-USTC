@@ -20,16 +20,41 @@ struct AllSourceView: View {
     @State private var refreshID = 0
     @State private var refreshing = false
     @State private var refreshError: String?
+    @State private var failures = FeedFailures()
+
+    private struct RefreshScope: Equatable {
+        let account: UUID
+        let store: ObjectIdentifier
+    }
+
+    private var refreshScope: RefreshScope {
+        RefreshScope(account: ServerAccountStore.shared.sessionRevision,
+                     store: ObjectIdentifier(SwiftDataStack.modelContext))
+    }
 
     private var readState: FeedReadState { FeedReadState(urls: readURLs, cutoff: cutoff) }
 
     var body: some View {
         let reader = FeedReader(sources: sources, selection: selection, selectedURL: selectedURL, search: search)
         let state = readState
+        let scope = refreshScope
+        let affected = failures.affected(in: reader)
+        let failureMessage = FeedFailures.message(for: affected)
 
         List {
             if let refreshError {
                 ListLoadErrorRow(message: refreshError, isLoading: refreshing) { refreshID += 1 }
+            } else if let failureMessage {
+                let targets = Set(affected.map(\.url))
+                VStack(alignment: .leading, spacing: 8) {
+                    ListLoadErrorRow(message: failureMessage, isLoading: refreshing) {
+                        await refresh(retrying: targets, expected: scope)
+                    }
+                    if targets.count > 1 {
+                        Button("Review Sources") { showingSettings = true }
+                    }
+                }
+                .buttonStyle(.borderless)
             }
             if !reader.sources.isEmpty {
                 filters(reader, state: state)
@@ -48,7 +73,7 @@ struct AllSourceView: View {
                         .frame(maxWidth: .infinity)
                 } else if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     ContentUnavailableView.search(text: search)
-                } else if refreshError == nil {
+                } else if refreshError == nil, failureMessage == nil {
                     ContentUnavailableView {
                         Label("No Articles", systemImage: "newspaper")
                     } actions: {
@@ -65,6 +90,10 @@ struct AllSourceView: View {
             }
         }
         .listStyle(.plain)
+        .onChange(of: scope) {
+            failures = FeedFailures()
+            refreshError = nil
+        }
         .onChange(of: reader.selected?.url) { _, url in selectedURL = url }
         .searchable(text: $search)
         .navigationTitle("Feed")
@@ -90,7 +119,7 @@ struct AllSourceView: View {
         }
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
-                FeedSettingsPage { showingSettings = false }
+                FeedSettingsPage(failedURLs: failures.urls) { showingSettings = false }
             }
         }
     }
@@ -145,18 +174,26 @@ struct AllSourceView: View {
     }
 
     @MainActor
-    private func refresh() async {
-        guard !refreshing else { return }
+    private func refresh(retrying targets: Set<URL>? = nil, expected: RefreshScope? = nil) async {
+        let scope = refreshScope
+        guard !refreshing, expected == nil || expected == scope else { return }
         refreshing = true
         refreshError = nil
         defer { refreshing = false }
+        var failed = Set<URL>()
         do {
-            try await Feed.update()
+            try await Feed.update(only: targets) { scope == refreshScope }
+        } catch let error as FeedRefreshFailure {
+            failed = Set(error.failures.map(\.url))
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled else { return }
+            // A catalog failure on Retry must not turn that button into a full refresh.
+            guard !Task.isCancelled, scope == refreshScope, targets == nil else { return }
             refreshError = error.localizedDescription
+            return
         }
+        guard !Task.isCancelled, scope == refreshScope else { return }
+        failures.record(failed, retrying: targets)
     }
 }

@@ -366,6 +366,8 @@
 "Refresh List" = "Refresh List";
 "Couldn’t refresh %@." = "Couldn’t refresh %@.";
 "Couldn’t refresh %d sources." = "Couldn’t refresh %d sources.";
+"Review Sources" = "Review Sources";
+"Last refresh failed" = "Last refresh failed";
 "Unread" = "Unread";
 "Mark Displayed Articles as Read" = "Mark Displayed Articles as Read";
 "All Sources Hidden" = "All Sources Hidden";

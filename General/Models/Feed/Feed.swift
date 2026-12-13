@@ -50,10 +50,13 @@ final class Feed {
 
 extension Feed {
     @MainActor
-    static func update() async throws {
+    static func update(only requested: Set<URL>? = nil, isCurrent: () -> Bool) async throws {
+        guard isCurrent() else { throw CancellationError() }
         let sources = try await FeedSource.update()
-        try await refresh(sources: sources, selection: { .current }) { source in
-            guard !SwiftDataStack.isPresentingDemo else { throw CancellationError() }
+        try await refresh(
+            sources: sources, only: requested, selection: { .current },
+            isCurrent: { isCurrent() && !SwiftDataStack.isPresentingDemo }
+        ) { source in
             try await update(for: source, session: .shared)
         }
     }
@@ -61,12 +64,16 @@ extension Feed {
     @MainActor
     static func refresh(
         sources: [FeedSource],
+        only requested: Set<URL>? = nil,
         selection: () -> FeedSelection,
+        isCurrent: () -> Bool = { true },
         load: (FeedSource) async throws -> Void
     ) async throws {
-        var failures: [(source: String, error: Error)] = []
+        var failures: [(url: URL, error: Error)] = []
         for source in sources {
             try Task.checkCancellation()
+            guard isCurrent() else { throw CancellationError() }
+            if let requested, !requested.contains(source.url) { continue }
             // A source can be switched off while the previous request is in flight.
             guard selection().shows(source.name) else { continue }
             do {
@@ -74,7 +81,7 @@ extension Feed {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                failures.append((source.name, error))
+                failures.append((source.url, error))
             }
         }
         try Task.checkCancellation()
@@ -135,15 +142,8 @@ extension Feed {
     }
 }
 
-struct FeedRefreshFailure: LocalizedError {
-    let failures: [(source: String, error: Error)]
-
-    var errorDescription: String? {
-        if failures.count == 1, let source = failures.first?.source {
-            return String(format: NSLocalizedString("Couldn’t refresh %@.", comment: "Feed source"), source)
-        }
-        return String(format: NSLocalizedString("Couldn’t refresh %d sources.", comment: "Feed sources"), failures.count)
-    }
+struct FeedRefreshFailure: Error {
+    let failures: [(url: URL, error: Error)]
 }
 
 private struct Article {

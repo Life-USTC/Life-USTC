@@ -55,6 +55,33 @@ struct FeedReader {
     }
 }
 
+/// Keep failed URLs independently of names, which can change on a catalog refresh.
+struct FeedFailures {
+    private(set) var urls = Set<URL>()
+
+    mutating func record(_ failures: Set<URL>, retrying requested: Set<URL>?) {
+        if let requested {
+            urls.subtract(requested)
+            urls.formUnion(failures.intersection(requested))
+        } else {
+            urls = failures
+        }
+    }
+
+    func affected(in reader: FeedReader) -> [FeedSource] {
+        if let selected = reader.selected { return urls.contains(selected.url) ? [selected] : [] }
+        return reader.sources.filter { urls.contains($0.url) }
+    }
+
+    static func message(for sources: [FeedSource]) -> String? {
+        guard let first = sources.first else { return nil }
+        if sources.count == 1 {
+            return String(format: NSLocalizedString("Couldn’t refresh %@.", comment: "Feed source"), first.name)
+        }
+        return String(format: NSLocalizedString("Couldn’t refresh %d sources.", comment: "Feed sources"), sources.count)
+    }
+}
+
 struct FeedReadState {
     private let urls: Set<String>
     private let cutoff: Date

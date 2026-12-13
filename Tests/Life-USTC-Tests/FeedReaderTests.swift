@@ -86,6 +86,74 @@ final class FeedReaderTests: XCTestCase {
     }
 
     @MainActor
+    func testRetrySkipsSuccessfulHiddenAndRetiredSources() async throws {
+        let first = source("Library", titles: ["Saved"])
+        let second = source("Campus")
+        let retired = source("Retired")
+        let successful = source("News")
+        let failed = Set([first.url, second.url, retired.url])
+        var selection = FeedSelection()
+        var reads: [URL] = []
+        try await Feed.refresh(sources: [successful, first, second], only: failed, selection: { selection }) { item in
+            reads.append(item.url)
+            selection.setVisible(false, name: second.name)
+        }
+        XCTAssertEqual(reads, [first.url])
+        XCTAssertEqual(first.feeds.map(\.title), ["Saved"])
+
+        try await Feed.refresh(sources: [first, successful], only: [], selection: { selection }) { _ in
+            XCTFail("An empty retry cannot broaden into a full refresh")
+        }
+    }
+
+    @MainActor
+    func testRetryCannotStartAnotherReadAfterAnAccountOrStoreChange() async throws {
+        let sources = ["News", "Library"].map { source($0) }
+        var current = true
+        var reads: [URL] = []
+        do {
+            try await Feed.refresh(
+                sources: sources, only: Set(sources.map(\.url)), selection: { FeedSelection() },
+                isCurrent: { current }
+            ) { source in
+                reads.append(source.url)
+                current = false
+            }
+            XCTFail("A retry belongs to the session and store that started it")
+        } catch is CancellationError {}
+        XCTAssertEqual(reads, [sources[0].url])
+    }
+
+    func testFailuresFollowTheCurrentNamesAndSelectionWithoutRemovingCachedArticles() {
+        let news = source("News", titles: ["Saved"])
+        let other = source("Other")
+        let healthy = source("Campus")
+        var selection = FeedSelection()
+        func reader(_ selected: FeedSource? = nil) -> FeedReader {
+            FeedReader(sources: [news, other, healthy], selection: selection, selectedURL: selected?.url, search: "")
+        }
+        var failed = FeedFailures()
+        failed.record([news.url, other.url], retrying: nil)
+        XCTAssertEqual(failed.affected(in: reader()).map(\.url), [news.url, other.url])
+        XCTAssertEqual(failed.affected(in: reader(other)).map(\.url), [other.url])
+        XCTAssertTrue(failed.affected(in: reader(healthy)).isEmpty)
+        selection.setVisible(false, name: other.name)
+        news.name = "Renamed"
+        let shown = failed.affected(in: reader())
+        XCTAssertEqual(shown.map(\.name), ["Renamed"])
+        XCTAssertTrue(FeedFailures.message(for: shown)?.contains("Renamed") == true)
+        XCTAssertEqual(reader().articles.map(\.title), ["Saved"])
+
+        failed.record([healthy.url], retrying: [news.url])
+        XCTAssertEqual(failed.urls, [other.url])
+        XCTAssertNil(FeedFailures.message(for: failed.affected(in: reader())))
+        selection.setVisible(true, name: other.name)
+        XCTAssertEqual(failed.affected(in: reader()).map(\.url), [other.url])
+        failed.record([], retrying: nil)
+        XCTAssertTrue(failed.urls.isEmpty)
+    }
+
+    @MainActor
     func testOneFailedFeedStillRefreshesTheRestAndReportsTheFailure() async throws {
         let sources = ["Library", "News"].map { source($0) }
         var requests: [String] = []
@@ -96,7 +164,7 @@ final class FeedReaderTests: XCTestCase {
             }
             XCTFail("The reader must offer a retry")
         } catch let error as FeedRefreshFailure {
-            XCTAssertEqual(error.failures.map(\.source), ["Library"])
+            XCTAssertEqual(error.failures.map(\.url), [sources[0].url])
             XCTAssertEqual((error.failures.first?.error as? URLError)?.code, .timedOut)
         }
         XCTAssertEqual(requests, ["Library", "News"])
