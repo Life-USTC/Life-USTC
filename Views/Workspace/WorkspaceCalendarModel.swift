@@ -54,16 +54,17 @@ final class ServerWorkspaceCalendarModel {
 
     var agendaDays: [WorkspaceCalendarDay] {
         guard let range else { return [] }
+        let visibleEvents = events
         if mode == .week || mode == .day {
             return range.days.map { day in
                 let next = YoungCalendarDate.calendar.date(byAdding: .day, value: 1, to: day)!
-                return WorkspaceCalendarDay(date: day, events: events.filter { event in
+                return WorkspaceCalendarDay(date: day, events: visibleEvents.filter { event in
                     guard let at = event.at else { return false }
                     return at < next && (at >= day || (event.endsAt ?? at) > day)
                 })
             }
         }
-        let groups = Dictionary(grouping: events.filter { $0.at != nil }) {
+        let groups = Dictionary(grouping: visibleEvents.filter { $0.at != nil }) {
             max(YoungCalendarDate.dayStart($0.at!), range.start)
         }
         return groups.keys.sorted().map { WorkspaceCalendarDay(date: $0, events: groups[$0]!) }
