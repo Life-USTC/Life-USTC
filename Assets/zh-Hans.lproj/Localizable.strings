@@ -149,6 +149,8 @@
 "No More Exam!" = "暂无考试！";
 
 "Score" = "成绩单";
+"No Score Data" = "暂无成绩";
+"Your scores will appear here once available" = "成绩公布后将在这里显示。";
 "Semester: %@" = "选择学期：%@";
 "Sort by: %@" = "按%@排序";
 "Course Code" = "课程号";
@@ -432,6 +434,8 @@
 "Registered" = "已报名";
 "Online meeting information" = "线上会议信息";
 "Activity level" = "活动级别";
+"Hours" = "学时";
+"Capacity" = "名额";
 "Module" = "模块";
 "Participation format" = "参与形式";
 "Sponsor" = "主办单位";
