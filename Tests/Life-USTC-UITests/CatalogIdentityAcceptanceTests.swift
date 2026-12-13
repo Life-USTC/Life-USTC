@@ -53,8 +53,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         // Anonymous browsing still offers authentication for this exact current section.
         launch(signedIn: false)
         try openCatalog()
-        try sectionRow("catalog_section_42", page: "CatalogSection")
-        try open("catalog_section_42")
+        try sectionRow("catalog_section_42", page: "CatalogSection", open: true)
         try detailIdentity(page: "AnonymousSection")
         let signIn = app.buttons["section_sign_in"]
         try reveal(signIn)
@@ -73,8 +72,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
             title: chinese ? "课程详情" : "Course details", code: courseCodeLabel,
             labels: [courseCodeLabel, courseName], page: "CourseDetail"
         )
-        try sectionRow("catalog_section_42", page: "CourseHistory")
-        try open("catalog_section_42")
+        try sectionRow("catalog_section_42", page: "CourseHistory", open: true)
         try detailIdentity(page: "SectionDetail")
         let role = app.buttons["section_kind"]
         try reveal(role)
@@ -107,8 +105,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
 
         launch(signedIn: true)
         try open("home_subscriptions")
-        try sectionRow("subscription_42", page: "Subscriptions")
-        try open("subscription_42")
+        try sectionRow("subscription_42", page: "Subscriptions", open: true)
         try detailIdentity(page: "SubscribedSection")
         try back(to: app.buttons["subscription_42"])
         try open("subscriptions_import_codes")
@@ -137,8 +134,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         try openCatalog()
         let publicLink = app.buttons["catalog_public_schedule"].staticTexts.firstMatch
         try activate(publicLink)
-        try sectionRow("public_schedule_1001_section", page: "PublicSchedule", teachers: teacherName + ", Ada Teacher")
-        try open("public_schedule_1001_section")
+        try sectionRow("public_schedule_1001_section", page: "PublicSchedule", teachers: teacherName + ", Ada Teacher", open: true)
         try detailIdentity(page: "PublicScheduleSection")
         let publicRequests = Array(fixture.requests.dropFirst(firstPublicRequest))
         XCTAssertTrue(publicRequests.contains { $0.path == "/api/catalog/schedules" && $0.query["locale"] == (chinese ? "zh-cn" : "en-us") })
@@ -169,11 +165,22 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
     }
 
     @MainActor
-    private func sectionRow(_ id: String, page: String, teachers: String? = nil) throws {
+    private func sectionRow(_ id: String, page: String, teachers: String? = nil, open: Bool = false) throws {
         let teacherText = teachers ?? teacherName
         let row = app.buttons[id]
         try identity(row, fields: [courseName, teacherText, CatalogIdentityAcceptanceFacts.sectionCode, "2026 Fall"])
-        try captureIdentity(row, labels: [courseName, teacherText, sectionCodeLabel, semesterLabel], page: page)
+        let viewport = try captureIdentity(row, labels: [courseName, teacherText, sectionCodeLabel, semesterLabel], page: page)
+        guard open else { return }
+        // At maximum text size the row's center can be above the navigation bar.
+        // The final capture brings its exact semester label into the readable pane.
+        try reveal(row)
+        let semester = row.staticTexts.matching(NSPredicate(format: "label == %@", semesterLabel))
+        guard requireJourneyCondition("Missing tappable semester in \(id)", timeout: 10, condition: {
+            guard row.isEnabled && row.isHittable, semester.count == 1, semester.element.isHittable else { return false }
+            let frame = semester.element.frame
+            return !frame.isEmpty && viewport.contains(frame)
+        }) else { return }
+        semester.element.tap()
     }
 
     @MainActor
@@ -196,21 +203,24 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         try captureIdentity(header.element, labels: labels, page: page, checkTextHit: true)
     }
 
+    @discardableResult
     @MainActor
     private func captureIdentity(
         _ container: XCUIElement, labels: [String], page: String, checkTextHit: Bool = false
-    ) throws {
+    ) throws -> CGRect {
+        var lastViewport = CGRect.null
         for (index, label) in labels.enumerated() {
-            try captureIdentityField(
+            lastViewport = try captureIdentityField(
                 container, label: label, page: "\(page)-Field\(index + 1)", checkTextHit: checkTextHit
             )
         }
+        return lastViewport
     }
 
     @MainActor
     private func captureIdentityField(
         _ container: XCUIElement, label: String, page: String, checkTextHit: Bool
-    ) throws {
+    ) throws -> CGRect {
         let deadline = ProcessInfo.processInfo.systemUptime + 10
         var covered: CGFloat = 0
         var firstFrame: CGRect?
@@ -295,9 +305,9 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
                 capture("\(page)-Part\(part)")
                 covered = to
                 guard ProcessInfo.processInfo.systemUptime <= deadline else { throw failure("Identity capture exceeded its 10-second budget") }
-                if covered >= target.height { return }
+                if covered >= target.height { return viewport }
             }
-            guard action < 8 else { throw failure("Identity was not fully captured within eight native drags") }
+            guard action < 8 else { break }
             guard let pan = IdentityPan(field: target, viewport: viewport, covered: covered) else {
                 throw failure("No safe native pan for \(page) in \(viewport)")
             }
@@ -311,6 +321,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
                 withVelocity: abs(pan.shift) >= 180 ? 250 : 150, thenHoldForDuration: 0.2
             )
         }
+        throw failure("Identity was not fully captured within eight native drags")
     }
 
     // XCTest derives sizes by subtracting screen coordinates. A translation can cost
@@ -412,7 +423,13 @@ private struct IdentityPan {
         guard limit >= 48, distance != 0 else { return nil }
         // A 12pt drag left the native list stationary. Allow for the drag threshold
         // even when only a few points of the label extend below the visible pane.
-        let travel = min(limit, max(48, abs(distance) + 20))
+        var travel = min(limit, max(48, abs(distance) + 20))
+        if covered == 0 && field.height + 128 <= viewport.height {
+            // A fitting field can clear the clipped edge in one drag. Allow 48 points
+            // for the drag threshold and 80 for coast without losing the other edge.
+            let clipped = max(field.maxY - viewport.maxY, viewport.minY - field.minY)
+            travel = max(travel, min(viewport.height - 64, clipped + 48))
+        }
         shift = distance < 0 ? -travel : travel
     }
 
