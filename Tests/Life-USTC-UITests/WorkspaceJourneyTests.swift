@@ -84,7 +84,8 @@ final class WorkspaceJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["todo.edit.\(todoID)"].waitForExistence(timeout: 10))
         capture("Todos")
         open("todo.create")
-        replaceText("todo.title", old: "", new: "Prepare native journey notes")
+        let title = "Prepare native journey notes"
+        replaceText("todo.title", old: "", new: title)
         let notes = "Created through the app"
         let notesField = app.textFields["todo.notes"]
         XCTAssertTrue(notesField.waitForExistence(timeout: 10))
@@ -96,15 +97,25 @@ final class WorkspaceJourneyTests: XCTestCase {
         setDueDate(true)
         open("todo.save")
         waitForRequest("POST", "/api/workspace/todos")
-        let created = try XCTUnwrap(fixture.workspaceTodos.first { $0["title"] as? String == "Prepare native journey notes" })
+        let created = try XCTUnwrap(fixture.workspaceTodos.first { $0["title"] as? String == title })
         let id = try XCTUnwrap(created["id"] as? String)
         XCTAssertNotNil(created["dueAt"] as? String)
         XCTAssertEqual(created["content"] as? String, notes)
         XCTAssertTrue(app.buttons["todo.edit.\(id)"].waitForExistence(timeout: 10))
         back()
-        open("workspace_event_todo_due:\(id)")
+        let event = app.buttons["workspace_event_todo_due:\(id)"]
+        guard app.revealJourneyButton(event) || event.waitForExistence(timeout: 10) else {
+            XCTFail("Missing created todo on the workspace")
+            return
+        }
+        let titles = event.staticTexts.matching(NSPredicate(format: "label == %@", title))
+        guard requireJourneyCondition("Expected one actionable title inside the created todo", timeout: 10, condition: {
+            event.isEnabled && event.isHittable && titles.count == 1 && titles.element.isHittable
+        }) else { return }
+        titles.element.press(forDuration: 0.2)
         XCTAssertTrue(app.staticTexts["todo.detail.title"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["todo.detail.title"].label, "Prepare native journey notes")
+        XCTAssertEqual(app.staticTexts["todo.detail.title"].label, title)
+        XCTAssertFalse(app.menus.firstMatch.exists)
         capture("TodoDetail")
         let requestsBeforeCalendarReturn = fixture.requests.count
         selectTab("Calendar", index: 1)

@@ -56,19 +56,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         try chooseFilter("module", value: "智育")
         try chooseFilter("activityLevel", value: "校级")
         try chooseFilter("timeBasis", value: "Registration window")
-        let dateRange = app.switches["young.filters.dateRange"]
-        reveal(dateRange)
-        XCTAssertTrue(dateRange.waitForExistence(timeout: 10), "Missing switch: young.filters.dateRange")
-        let switches = dateRange.switches
-        XCTAssertTrue(switches.element.exists, "Missing native date-range switch")
-        let offSwitch = switches.matching(NSPredicate(format: "enabled == true AND value == '0'")).element
-        guard requireJourneyCondition(
-            "Expected an enabled, hittable date-range switch in the off position",
-            timeout: 10, condition: { offSwitch.isHittable }
-        ) else { return }
-        XCTAssertEqual(dateRange.value as? String, "0")
-        // One stationary press on the native thumb. The identified row must report the change.
-        offSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.2)
+        guard let dateRange = enableSwitch("young.filters.dateRange") else { return }
         waitUntil { dateRange.value as? String == "1" }
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10))
         try chooseFilter("active", value: "In source signup list")
@@ -262,7 +250,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         openText("Science Communication Workshop")
         _ = switchControl("young.subscription.deadline")
         waitForRequest("GET", path)
-        enableDeadlineReminder()
+        guard enableSwitch("young.subscription.deadline") != nil else { return }
         assertText("Workspace fixture unavailable")
         XCTAssertEqual(switchControl("young.subscription.deadline").value as? String, "0")
         XCTAssertEqual(fixture.requests.filter { $0.path == path }.map(\.method), ["GET", "PUT"])
@@ -399,8 +387,8 @@ final class YoungCampusJourneyTests: XCTestCase {
                               optionID: String? = nil,
                               file: StaticString = #filePath, line: UInt = #line) throws {
         let pickerID = "young.filters.\(field)"
-        let picker = app.buttons[pickerID]
         let form = app.collectionViews["young.filters.form"]
+        let picker = form.buttons[pickerID]
         open(pickerID, scrollContainer: form, file: file, line: line)
         let option: XCUIElement
         if let optionID {
@@ -479,17 +467,16 @@ final class YoungCampusJourneyTests: XCTestCase {
     @MainActor
     private func open(_ id: String, scrollContainer: XCUIElement? = nil, tapVisibleRowCenter: Bool = false,
                       file: StaticString = #filePath, line: UInt = #line) {
-        let button = app.buttons[id]
+        let button = scrollContainer?.buttons[id] ?? app.buttons[id]
         let container = tapVisibleRowCenter ? app.collectionViews.firstMatch : scrollContainer
         if let container {
             XCTAssertTrue(container.exists, "Missing scroll container: \(id)", file: file, line: line)
         }
         reveal(button, within: container, clearOfNavigation: tapVisibleRowCenter)
         XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing control: \(id)", file: file, line: line)
-        let enabledButton = app.buttons.matching(identifier: id)
-            .matching(NSPredicate(format: "enabled == true")).firstMatch
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: enabledButton)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Unavailable control: \(id)", file: file, line: line)
+        guard requireJourneyCondition("Unavailable control: \(id)", timeout: 10, condition: {
+            button.isEnabled && button.isHittable
+        }, file: file, line: line) else { return }
         if let container {
             XCTAssertTrue(rowViewport(container, clearOfNavigation: tapVisibleRowCenter).contains(button.frame),
                           "Clipped control: \(id)", file: file, line: line)
@@ -526,22 +513,30 @@ final class YoungCampusJourneyTests: XCTestCase {
     }
 
     @MainActor
-    private func enableDeadlineReminder() {
-        let row = app.switches["young.subscription.deadline"]
+    private func enableSwitch(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement? {
+        let row = app.switches[id]
         reveal(row)
         guard row.waitForExistence(timeout: 10) else {
-            XCTFail("Deadline reminder is missing")
-            return
+            XCTFail("Missing switch: \(id)", file: file, line: line)
+            return nil
         }
-        let control = row.switches.firstMatch
-        let ready = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == true AND enabled == true AND hittable == true"),
-            object: control)
-        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed, control.value as? String == "0" else {
-            XCTFail("Expected an actionable deadline switch in the off position")
-            return
+        let switches = row.switches
+        guard switches.element.exists else {
+            XCTFail("Missing native switch: \(id)", file: file, line: line)
+            return nil
         }
-        control.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        let offSwitch = switches.matching(NSPredicate(format: "enabled == true AND value == '0'")).element
+        guard requireJourneyCondition(
+            "Expected an enabled, hittable switch in the off position: \(id)",
+            timeout: 10, condition: { offSwitch.isHittable }, file: file, line: line
+        ) else { return nil }
+        guard row.value as? String == "0" else {
+            XCTFail("Expected switch to be off: \(id)", file: file, line: line)
+            return nil
+        }
+        // One stationary press on the native thumb. Each caller verifies the resulting action.
+        offSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.2)
+        return row
     }
 
     @MainActor
