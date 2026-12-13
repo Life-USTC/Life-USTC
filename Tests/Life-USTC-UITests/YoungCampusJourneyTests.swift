@@ -258,7 +258,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         openText("Science Communication Workshop")
         _ = switchControl("young.subscription.deadline")
         waitForRequest("GET", path)
-        toggle("young.subscription.deadline")
+        enableDeadlineReminder()
         assertText("Workspace fixture unavailable")
         XCTAssertEqual(switchControl("young.subscription.deadline").value as? String, "0")
         open("young.subscription.retry")
@@ -511,6 +511,25 @@ final class YoungCampusJourneyTests: XCTestCase {
         reveal(outer)
         XCTAssertTrue(outer.waitForExistence(timeout: 10), "Missing switch: \(id)")
         return outer.switches.firstMatch.exists ? outer.switches.firstMatch : outer
+    }
+
+    @MainActor
+    private func enableDeadlineReminder() {
+        let row = app.switches["young.subscription.deadline"]
+        reveal(row)
+        guard row.waitForExistence(timeout: 10) else {
+            XCTFail("Deadline reminder is missing")
+            return
+        }
+        let control = row.switches.firstMatch
+        let ready = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND enabled == true AND hittable == true"),
+            object: control)
+        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed, control.value as? String == "0" else {
+            XCTFail("Expected an actionable deadline switch in the off position")
+            return
+        }
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
     }
 
     @MainActor
