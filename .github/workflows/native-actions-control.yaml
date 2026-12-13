@@ -1,0 +1,207 @@
+name: Native action control
+
+on:
+  push:
+    branches:
+      - diagnose/200-native-actions
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GOCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-cache
+  GOMODCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-mod-cache
+
+jobs:
+  native_actions:
+    name: Native actions (${{ matrix.family }})
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - family: iPhone
+            device: iPhone 17
+          - family: iPad
+            device: iPad Pro 13-inch (M5)
+    env:
+      TEST_DEVICE: ${{ matrix.device }}
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      ACTION_SIM_NAME: Life-USTC Actions-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.family }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Require only the isolated control on the candidate
+        run: |
+          test "$(git rev-parse HEAD^)" = e823359b9cc9db0a8e1b93c6260240447026b91f
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/native-actions-control.yaml
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: Packages/LifeClientCore/Mobile/go.mod
+          cache-dependency-path: Packages/LifeClientCore/Mobile/go.sum
+
+      - name: Build Client Core bindings
+        run: scripts/prepare-client-core.sh
+
+      - name: Cache Swift packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
+
+      - name: Setup .xcodeproj
+        run: |
+          brew install xcodegen
+          xcodegen --spec project.yml
+
+      - name: Verify canonical toolchain and create owned simulator
+        run: |
+          mkdir -p TestResults
+          xcodebuild -version | tee TestResults/xcode-version.txt
+          test "$(xcodebuild -version)" = $'Xcode 26.6\nBuild version 17F113'
+          xcrun --sdk iphonesimulator --show-sdk-version | tee TestResults/sdk-version.txt
+          test "$(cat TestResults/sdk-version.txt)" = 26.5
+          xcrun simctl list runtimes --json > TestResults/runtimes.json
+          python3 - <<'PY_RUNTIME'
+          import json
+          runtimes = json.load(open('TestResults/runtimes.json'))['runtimes']
+          runtime = [r for r in runtimes if r['identifier'] == 'com.apple.CoreSimulator.SimRuntime.iOS-26-5']
+          assert len(runtime) == 1 and runtime[0]['isAvailable'], runtime
+          assert runtime[0]['version'] == '26.5' and runtime[0]['buildversion'] == '23F77', runtime
+          PY_RUNTIME
+          TEST_DEVICE_ID=$(xcrun simctl create "$ACTION_SIM_NAME" "$TEST_DEVICE" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
+          echo "TEST_DEVICE_ID=$TEST_DEVICE_ID" >> "$GITHUB_ENV"
+          printf 'name=%s\nuuid=%s\nrevision=%s\n' "$ACTION_SIM_NAME" "$TEST_DEVICE_ID" "$(git rev-parse HEAD)" > TestResults/owned-simulator.txt
+          xcrun simctl boot "$TEST_DEVICE_ID"
+          xcrun simctl bootstatus "$TEST_DEVICE_ID" -b
+
+      - name: Download both tested native package resolutions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49158034752
+          pattern: native-packages-49158034752-1-*
+          path: TestResults/native-packages
+          merge-multiple: false
+
+      - name: Install tested native graph for native action
+        id: action_resolution
+        run: |
+          python3 scripts/package_resolution.py consume \
+            --inputs TestResults/native-packages --lock Life-USTC.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
+            --baseline TestResults/Package.native.resolved \
+            --checkout 59c556279a12597dd103bd1692122e95f9707bf4 --tree f4061eecc3b8f647066b349f2d71a647ac562cd5 \
+            --run 49158034752 --attempt 1
+
+      - name: Resolve and record native action packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project Life-USTC.xcodeproj \
+            -scheme Life-USTC-UITests \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile
+          python3 scripts/package_resolution.py compare \
+            --lock Life-USTC.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved --baseline TestResults/Package.native.resolved \
+            --output TestResults/Package.before.resolved
+
+      - name: Build native action tests
+        run: |
+          xcodebuild build-for-testing \
+            -project Life-USTC.xcodeproj \
+            -scheme Life-USTC-UITests \
+            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -resultBundlePath TestResults/native-actions-build.xcresult \
+            -quiet
+
+      - name: Verify all three interactions in two independent launches
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          for trial in 1 2; do
+            bundle="TestResults/native-actions-$trial.xcresult"
+            report="TestResults/native-actions-$trial-tests.json"
+            xcodebuild test-without-building \
+              -project Life-USTC.xcodeproj \
+              -scheme Life-USTC-UITests \
+              -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
+              -parallel-testing-enabled NO \
+              -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testTodoCreateDeleteRefreshesHomeAndCalendar \
+              -only-testing:Life-USTC-UITests/YoungCampusJourneyTests/testActivityFiltersApplyCancelClearAndPreserveUnknownDateContext \
+              -only-testing:Life-USTC-UITests/YoungCampusJourneyTests/testUpstreamStatusAndReminderFailurePreserveSettingsUntilRetry \
+              -clonedSourcePackagesDirPath SourcePackages \
+              -disableAutomaticPackageResolution \
+              -onlyUsePackageVersionsFromResolvedFile \
+              -resultBundlePath "$bundle" \
+              -quiet
+            xcrun xcresulttool get test-results tests --path "$bundle" --compact > "$report"
+            python3 - "$report" "$TEST_DEVICE_ID" <<'PY_CASE'
+          import json
+          import sys
+          report = json.load(open(sys.argv[1]))
+          cases = []
+          def visit(nodes):
+              for node in nodes:
+                  if node.get('nodeType') == 'Test Case':
+                      cases.append(node)
+                  visit(node.get('children', []))
+          visit(report['testNodes'])
+          expected = {
+              'WorkspaceJourneyTests/testTodoCreateDeleteRefreshesHomeAndCalendar()',
+              'YoungCampusJourneyTests/testActivityFiltersApplyCancelClearAndPreserveUnknownDateContext()',
+              'YoungCampusJourneyTests/testUpstreamStatusAndReminderFailurePreserveSettingsUntilRetry()',
+          }
+          assert len(cases) == 3 and {row['nodeIdentifier'] for row in cases} == expected
+          assert all(row['result'] == 'Passed' for row in cases)
+          device, = report['devices']
+          assert device['deviceId'].lower() == sys.argv[2].lower(), device
+          print('All three interactions passed on the owned simulator.')
+          PY_CASE
+          done
+
+      - name: Verify native action packages unchanged
+        if: always()
+        run: |
+          python3 scripts/package_resolution.py compare \
+            --lock Life-USTC.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved --baseline TestResults/Package.native.resolved \
+            --output TestResults/Package.after.resolved
+
+      - name: Dispose native action simulator
+        if: always() && env.TEST_DEVICE_ID != ''
+        run: |
+          xcrun simctl list devices --json > TestResults/devices-before-cleanup.json
+          python3 - <<'PY_OWNED'
+          import json, os
+          devices = [d for group in json.load(open('TestResults/devices-before-cleanup.json'))['devices'].values() for d in group]
+          owned = [d for d in devices if d['udid'] == os.environ['TEST_DEVICE_ID']]
+          assert len(owned) == 1 and owned[0]['name'] == os.environ['ACTION_SIM_NAME'], owned
+          PY_OWNED
+          xcrun simctl shutdown "$TEST_DEVICE_ID" || true
+          xcrun simctl delete "$TEST_DEVICE_ID"
+          xcrun simctl list devices --json > TestResults/devices-after-cleanup.json
+          python3 - <<'PY_ABSENT'
+          import json, os
+          devices = [d for group in json.load(open('TestResults/devices-after-cleanup.json'))['devices'].values() for d in group]
+          assert all(d['udid'] != os.environ['TEST_DEVICE_ID'] for d in devices)
+          PY_ABSENT
+          echo 'cleanup=verified-absent' >> TestResults/owned-simulator.txt
+
+      - name: Upload native action results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-actions-${{ matrix.family }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/
+          if-no-files-found: error
