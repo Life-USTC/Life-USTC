@@ -231,22 +231,7 @@ struct ServerSectionDetailView: View {
                     }
                     ForEach(model.schedules) { schedule in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(schedule.date.map { String($0.prefix(10)) } ?? String(localized: "Date unavailable"))
-                            Text("\(ServerCatalogDisplay.time(schedule.startTime)) – \(ServerCatalogDisplay.time(schedule.endTime))")
-                            if let week = schedule.weekIndex {
-                                Text(String(format: "Week %lld".localized, Int64(week))).font(.caption)
-                            }
-                            if let place = schedule.customPlace ?? schedule.room?.namePrimary ?? schedule.room?.name ?? schedule.room?.code {
-                                Label(place, systemImage: "mappin.and.ellipse").font(.caption)
-                            }
-                            if let building = schedule.room?.building {
-                                if let name = building.namePrimary ?? building.name ?? building.code {
-                                    Label(name, systemImage: "building.2").font(.caption)
-                                }
-                                if let campus = building.campus {
-                                    Text(ServerCatalogDisplay.name(campus.nameCn, campus.nameEn)).font(.caption)
-                                }
-                            }
+                            ServerScheduleFields(schedule: schedule)
                         }
                         .accessibilityIdentifier("section_schedule_\(schedule.id)")
                         ForEach(schedule.teachers ?? []) { teacher in
@@ -264,8 +249,8 @@ struct ServerSectionDetailView: View {
                     if let exams = section.exams, !exams.isEmpty {
                         ForEach(exams) { exam in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(exam.examDate ?? String(localized: "Date unavailable"))
-                                Text(ExamClock(start: exam.startTime, end: exam.endTime).displayText)
+                                Text(ProductCalendar.dayLabel(for: exam.examDate) ?? String(localized: "Date unavailable"))
+                                Text(CampusTimeRange(start: exam.startTime, end: exam.endTime).displayText)
                                     .monospacedDigit()
                                 let rooms = exam.examRooms?.roomSummary ?? ""
                                 if !rooms.isEmpty { Label(rooms, systemImage: "mappin.and.ellipse").font(.caption) }
@@ -527,6 +512,29 @@ struct ServerTeacherDetailView: View {
         } catch {
             guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
+        }
+    }
+}
+
+struct ServerScheduleFields: View {
+    let schedule: ServerScheduleEntry
+
+    var body: some View {
+        Text(ProductCalendar.dayLabel(for: schedule.date) ?? String(localized: "Date unavailable"))
+        Text(schedule.clock.displayText)
+        if let week = schedule.weekIndex {
+            Text(String(format: "Week %lld".localized, Int64(week))).font(.caption)
+        }
+        if let place = schedule.location {
+            Label(place, systemImage: "mappin.and.ellipse").font(.caption)
+        }
+        if let building = schedule.room?.building {
+            if let name = building.displayName {
+                Label(name, systemImage: "building.2").font(.caption)
+            }
+            if let campus = building.campus {
+                Text(ServerCatalogDisplay.name(campus.nameCn, campus.nameEn)).font(.caption)
+            }
         }
     }
 }

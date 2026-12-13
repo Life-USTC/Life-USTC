@@ -101,22 +101,7 @@ struct ServerPublicScheduleView: View {
                     semester: section.semester.map { ServerCatalogDisplay.semesterName($0, locale: locale) }
                 )
             }
-            Text(schedule.date.map { String($0.prefix(10)) } ?? String(localized: "Date unavailable"))
-            Text("\(ServerCatalogDisplay.time(schedule.startTime)) – \(ServerCatalogDisplay.time(schedule.endTime))")
-            if let week = schedule.weekIndex {
-                Text(String(format: "Week %lld".localized, Int64(week))).font(.caption)
-            }
-            if let place = schedule.customPlace ?? schedule.room?.namePrimary ?? schedule.room?.name ?? schedule.room?.code {
-                Label(place, systemImage: "mappin.and.ellipse").font(.caption)
-            }
-            if let building = schedule.room?.building {
-                if let name = building.namePrimary ?? building.name ?? building.code {
-                    Label(name, systemImage: "building.2").font(.caption)
-                }
-                if let campus = building.campus {
-                    Text(ServerCatalogDisplay.name(campus.nameCn, campus.nameEn)).font(.caption)
-                }
-            }
+            ServerScheduleFields(schedule: schedule)
         }
     }
 }

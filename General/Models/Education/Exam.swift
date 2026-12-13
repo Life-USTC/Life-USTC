@@ -82,7 +82,7 @@ extension Exam {
         return endDate < startDate ? ProductCalendar.addingDays(1, to: endDate) : endDate
     }
 
-    var clock: ExamClock { ExamClock(startDate: publishedStart, endDate: publishedEnd) }
+    var clock: CampusTimeRange { CampusTimeRange(startDate: publishedStart, endDate: publishedEnd) }
 
     func isFinished(at now: Date) -> Bool {
         let completion = hasEndTime == nil ? clock.completion(on: startDate) : endDate

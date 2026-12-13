@@ -62,7 +62,7 @@ struct ServerWorkspaceExam: Codable, Identifiable {
     let examRooms: [ServerExamRoom]
     let section: ServerWorkspaceSection
 
-    var clock: ExamClock { ExamClock(start: startTime, end: endTime) }
+    var clock: CampusTimeRange { CampusTimeRange(start: startTime, end: endTime) }
 }
 
 enum ServerOverviewFocusStatus: String, Codable {

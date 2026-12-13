@@ -34,7 +34,7 @@ final class ExamClockTests: XCTestCase {
     }
 
     func testOvernightEndIsOnTheFollowingCampusDay() {
-        let exam = ExamClock(start: 2300, end: 100)
+        let exam = CampusTimeRange(start: 2300, end: 100)
         XCTAssertEqual(exam.startDate(on: day), day.addingTimeInterval(23 * 3600))
         XCTAssertEqual(exam.completion(on: day), day.addingTimeInterval(25 * 3600))
         XCTAssertTrue(exam.isOvernight)
@@ -43,12 +43,12 @@ final class ExamClockTests: XCTestCase {
     }
 
     func testMidnightAndEqualClocksArePublishedTimes() {
-        let midnight = ExamClock(start: 0, end: 0)
+        let midnight = CampusTimeRange(start: 0, end: 0)
         XCTAssertEqual(midnight.startDate(on: day), day)
         XCTAssertEqual(midnight.endDate(on: day), day)
         XCTAssertFalse(midnight.isOvernight)
         XCTAssertEqual(midnight.displayText, "00:00 – 00:00")
-        XCTAssertEqual(ExamClock(start: 2300, end: 0).endDate(on: day), day.addingTimeInterval(86400))
+        XCTAssertEqual(CampusTimeRange(start: 2300, end: 0).endDate(on: day), day.addingTimeInterval(86400))
     }
 
     func testWidgetDatesIncludeOnlyUpcomingChangesAndCampusMidnight() {
@@ -57,21 +57,21 @@ final class ExamClockTests: XCTestCase {
         let midnight = day.addingTimeInterval(24 * 3600)
         let end = day.addingTimeInterval(25 * 3600)
         let later = day.addingTimeInterval(48 * 3600)
-        XCTAssertEqual(ExamClock.widgetDates(at: now, changes: []), [now, midnight])
-        XCTAssertEqual(ExamClock.widgetDates(at: now, changes: [end, later, day, start, start, now, midnight]),
+        XCTAssertEqual(CampusTimeRange.widgetDates(at: now, changes: []), [now, midnight])
+        XCTAssertEqual(CampusTimeRange.widgetDates(at: now, changes: [end, later, day, start, start, now, midnight]),
                        [now, start, midnight, end])
     }
 
     func testIncompleteClocksDoNotPublishTheFilteringBoundary() {
         for start in [nil, 1400] as [Int?] {
-            let exam = ExamClock(start: start, end: nil)
+            let exam = CampusTimeRange(start: start, end: nil)
             XCTAssertNil(exam.endDate(on: day))
             XCTAssertEqual(exam.completion(on: day), day.addingTimeInterval(86400 - 0.001))
             XCTAssertFalse(exam.displayText.contains("00:00"))
             XCTAssertFalse(exam.displayText.contains("23:59"))
             XCTAssertEqual(exam.displayText.contains("14:00"), start != nil)
         }
-        let endOnly = ExamClock(start: nil, end: 815)
+        let endOnly = CampusTimeRange(start: nil, end: 815)
         XCTAssertNil(endOnly.startDate(on: day))
         XCTAssertEqual(endOnly.completion(on: day), day.addingTimeInterval(8 * 3600 + 15 * 60))
         XCTAssertTrue(endOnly.displayText.contains("08:15"))
@@ -93,7 +93,7 @@ final class ExamClockTests: XCTestCase {
 
     func testMalformedClocksStayUnknown() {
         for invalid in [-1, 60, 1260, 2400, Int.max] {
-            let exam = ExamClock(start: invalid, end: invalid)
+            let exam = CampusTimeRange(start: invalid, end: invalid)
             XCTAssertNil(exam.startDate(on: day))
             XCTAssertNil(exam.endDate(on: day))
         }

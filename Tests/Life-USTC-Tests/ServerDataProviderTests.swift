@@ -33,6 +33,35 @@ final class ServerDataProviderTests: XCTestCase {
     }
 
     @MainActor
+    func testEmbeddedRoomReachesTheTimetableWithoutFetchingIndividualMeetings() async throws {
+        let context = try makeContext()
+        var detail = section(42, date: "2026-12-13T16:00:00Z", weekIndex: nil)
+        var meeting = try XCTUnwrap((detail["schedules"] as? [[String: Any]])?.first)
+        meeting["customPlace"] = " "
+        meeting["roomId"] = 4570
+        meeting["room"] = ["id": 4570, "jwId": 47, "namePrimary": "GH-206", "code": "206"]
+        meeting["startTime"] = "23:30"
+        meeting["endTime"] = 30
+        var invalid = meeting
+        invalid["id"] = 410
+        invalid["startTime"] = "pending"
+        detail["schedules"] = [meeting, invalid]
+        stubSections([42: detail])
+
+        try await ServerDataProvider.updateCurriculum(client: makeClient(), context: context)
+
+        let rows = try context.fetch(FetchDescriptor<Lecture>())
+        XCTAssertEqual(rows.count, 1)
+        let lecture = try XCTUnwrap(rows.first)
+        XCTAssertEqual(lecture.location, "GH-206")
+        XCTAssertEqual(lecture.startDate, date("2026-12-14T15:30:00Z"))
+        XCTAssertEqual(lecture.endDate, date("2026-12-14T16:30:00Z"))
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map { $0.url?.path }, [
+            "/api/workspace/subscriptions/current", "/api/catalog/sections/42",
+        ])
+    }
+
+    @MainActor
     func testDateOnlyMeetingWithoutWeekIndexRemainsVisible() async throws {
         let context = try makeContext()
         stubSections([42: section(42, date: "2026-10-23", weekIndex: nil)])

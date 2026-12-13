@@ -4,6 +4,7 @@ import Foundation
 /// Every product week starts Sunday; persisted event timestamps stay unchanged.
 enum ProductCalendar {
     static let timeZone = TimeZone(identifier: "Asia/Shanghai")!
+    private static let campusDay = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day()
 
     static var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
@@ -15,6 +16,20 @@ enum ProductCalendar {
 
     static func dayStart(_ date: Date) -> Date {
         calendar.startOfDay(for: date)
+    }
+
+    /// A date without a clock is a campus day. A timestamp carries its own offset.
+    static func date(from value: String) -> Date? {
+        let day = String(value.prefix(10))
+        guard let date = day.wholeMatch(of: campusDay)?.output,
+              date.formatted(campusDay) == day else { return nil }
+        if value == day { return date }
+        return value.wholeMatch(of: Date.ISO8601FormatStyle())?.output
+            ?? value.wholeMatch(of: Date.ISO8601FormatStyle(includingFractionalSeconds: true))?.output
+    }
+
+    static func dayLabel(for value: String?) -> String? {
+        value.flatMap(date(from:))?.formatted(campusDay)
     }
 
     static func addingDays(_ days: Int, to date: Date) -> Date {

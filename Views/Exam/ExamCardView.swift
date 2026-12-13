@@ -38,7 +38,7 @@ struct ExamCardView: View {
 
 struct ExamTimeLabel: View {
     let date: Date?
-    let clock: ExamClock
+    let clock: CampusTimeRange
 
     private var dateLabel: Text {
         if let date {
