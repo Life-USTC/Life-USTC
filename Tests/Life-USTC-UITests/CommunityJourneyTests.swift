@@ -160,11 +160,17 @@ final class CommunityJourneyTests: XCTestCase {
         XCTAssertTrue(confirmation.waitForExistence(timeout: 10))
         confirmation.tap()
         waitForRequest("DELETE", "/api/community/section-homeworks/\(id)")
+        let activeRow = app.buttons.matching(identifier: "section.homeworks.row.\(id)")
         let toggle = app.switches["section.homeworks.showDeleted"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        let control = toggle.switches.firstMatch
-        (control.exists ? control : toggle).tap()
+        let control = toggle.switches.element
+        guard requireJourneyCondition("Expected the deleted row to disappear and Show deleted homework to be ready",
+                                      timeout: 10, condition: {
+            !confirmation.exists && activeRow.count == 0 && toggle.switches.count == 1
+                && control.value as? String == "0" && control.isEnabled && control.isHittable
+        }) else { return }
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         assertText("Deleted")
+        XCTAssertEqual(toggle.value as? String, "1")
         XCTAssertFalse(homeworkActions(id).exists)
         open("section.homeworks.history")
         waitForRequest("GET", "/api/community/section-homeworks/audit", query: ["sectionJwId": "42"])
