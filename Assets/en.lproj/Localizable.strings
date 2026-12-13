@@ -373,7 +373,11 @@
 "Humidity" = "Humidity";
 "Main Campus" = "Main Campus";
 "Map unavailable" = "Map unavailable";
-"Next Available Service" = "Next Available Service";
+"Next available service · %@" = "Next available service · %@";
+"Also on this route" = "Also on this route";
+"Departs %@" = "Departs %@";
+"Arrives %@" = "Arrives %@";
+"%@ next day" = "%@ next day";
 "Next Departure" = "Next Departure";
 "No active weather alerts." = "No active weather alerts.";
 "No map is available for this room code." = "No map is available for this room code.";

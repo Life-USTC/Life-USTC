@@ -11,10 +11,8 @@ struct ServerBusActiveTrip: Identifiable {
     let progress: Double?
 
     static func trips(_ trips: [ServerBusTrip], at date: Date) -> [Self] {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
-        let weekday = calendar.component(.weekday, from: date)
-        let day: ServerBusDayType = weekday == 1 ? .sunday : weekday == 7 ? .saturday : .weekday
+        let calendar = ProductCalendar.calendar
+        let day = ServerBusDayType(on: date)
         let minutes = calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
         return trips.filter { $0.dayType == day }.compactMap { trip in
             let stops = trip.stopTimes.sorted { $0.stopOrder < $1.stopOrder }

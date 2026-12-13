@@ -758,7 +758,11 @@
 "Humidity" = "湿度";
 "Main Campus" = "主校区";
 "Map unavailable" = "暂无地图";
-"Next Available Service" = "下一次可乘班次";
+"Next available service · %@" = "下次发车 · %@";
+"Also on this route" = "同线路其他班次";
+"Departs %@" = "发车时间 %@";
+"Arrives %@" = "到达时间 %@";
+"%@ next day" = "次日 %@";
 "No active weather alerts." = "暂无天气预警。";
 "No map is available for this room code." = "此教室编号暂无可用地图。";
 "No trips for this selection." = "当前选择暂无班次。";

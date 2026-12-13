@@ -187,6 +187,80 @@ final class ServerCampusTests: XCTestCase {
 
     @MainActor
     func testInvalidBusSelectionClearsLoadingBeforePreviousRequestsFinish() async throws {
+        try await withDeferredBusClient { client in
+            let invalidDestinations: [Int?] = [1, nil]
+            for destination in invalidDestinations {
+                let model = ServerBusPlannerModel(client: client)
+                model.selectOrigin(1)
+                model.selectDestination(2)
+                let previous = await startRefresh(model)
+                XCTAssertTrue(model.isLoadingDepartures)
+
+                model.selectDestination(destination)
+                await model.refreshDepartures(locale: "en-us")
+                XCTAssertFalse(model.isLoadingDepartures, "Invalid selection must stop loading immediately")
+                XCTAssertEqual(DeferredBusURLProtocol.requests.count, 2)
+                XCTAssertNil(model.next)
+                XCTAssertNil(model.routeResult)
+
+                try await previous.complete("Old")
+                XCTAssertFalse(model.isLoadingDepartures, "The previous query must not leave loading active")
+                XCTAssertNil(model.next)
+                XCTAssertNil(model.routeResult)
+            }
+        }
+    }
+
+    @MainActor
+    func testBusRefreshKeepsRowsUntilReplacementAndIgnoresOlderSameRouteResponse() async throws {
+        try await withDeferredBusClient { client in
+            let model = ServerBusPlannerModel(client: client)
+            model.selectOrigin(1)
+            model.selectDestination(2)
+            try await startRefresh(model).complete("Initial")
+            let earlier = await startRefresh(model)
+            XCTAssertEqual(model.next?.message, "Initial")
+            XCTAssertNotNil(model.routeResult)
+            XCTAssertFalse(model.isLoadingDepartures)
+
+            try await startRefresh(model).complete("Latest")
+            try await earlier.complete("Outdated")
+            XCTAssertEqual(model.next?.message, "Latest")
+            try await startRefresh(model).complete("Offline", status: 503)
+            XCTAssertNil(model.next)
+            XCTAssertNotNil(model.departureError)
+            XCTAssertFalse(model.isLoadingDepartures)
+        }
+    }
+
+    @MainActor
+    func testChangingRouteLocaleOrSessionClearsPreviouslyDisplayedBusTimes() async throws {
+        try await withDeferredBusClient { client in
+            let model = ServerBusPlannerModel(client: client)
+            model.selectOrigin(1)
+            model.selectDestination(2)
+            try await startRefresh(model).complete("Original")
+            model.reverse()
+            let reverse = await startRefresh(model)
+            XCTAssertNil(model.next)
+            XCTAssertNil(model.routeResult)
+            try await reverse.complete("Reversed")
+            XCTAssertEqual(model.next?.message, "Reversed")
+
+            let localized = await startRefresh(model, locale: "zh-cn")
+            XCTAssertNil(model.next)
+            try await localized.complete("新班次")
+            XCTAssertEqual(model.next?.message, "新班次")
+            client.clearTokens()
+            let signedOut = await startRefresh(model, locale: "zh-cn")
+            XCTAssertNil(model.next)
+            try await signedOut.complete("Signed out")
+            XCTAssertEqual(model.next?.message, "Signed out")
+        }
+    }
+
+    @MainActor
+    private func withDeferredBusClient(_ run: @MainActor (ServerClient) async throws -> Void) async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [DeferredBusURLProtocol.self]
         let session = URLSession(configuration: configuration)
@@ -197,39 +271,20 @@ final class ServerCampusTests: XCTestCase {
             DeferredBusURLProtocol.requests = []
             DeferredBusURLProtocol.onRequest = nil
         }
-        let invalidDestinations: [Int?] = [1, nil]
-        for destination in invalidDestinations {
-            DeferredBusURLProtocol.requests = []
-            let started = expectation(description: "Both departure requests started")
-            started.expectedFulfillmentCount = 2
-            DeferredBusURLProtocol.onRequest = { started.fulfill() }
-            let model = ServerBusPlannerModel(client: client)
-            model.selectOrigin(1)
-            model.selectDestination(2)
-            let previous = Task { await model.refreshDepartures(locale: "en-us") }
-            defer { previous.cancel() }
-            await fulfillment(of: [started], timeout: 2)
-            DeferredBusURLProtocol.onRequest = nil
-            XCTAssertTrue(model.isLoadingDepartures)
+        try await run(client)
+    }
 
-            model.selectDestination(destination)
-            await model.refreshDepartures(locale: "en-us")
-            XCTAssertFalse(model.isLoadingDepartures, "Invalid selection must stop loading immediately")
-            XCTAssertEqual(DeferredBusURLProtocol.requests.count, 2)
-            XCTAssertNil(model.next)
-            XCTAssertNil(model.routeResult)
-
-            for request in DeferredBusURLProtocol.requests {
-                let body: [String: Any] = request.request.url?.path == "/api/catalog/bus/routes"
-                    ? ["total": 0, "routes": []]
-                    : ["atTime": "2035-09-15T10:30:00+08:00", "dayType": "weekday", "totalRoutes": 0, "departures": []]
-                try request.complete(body)
-            }
-            await previous.value
-            XCTAssertFalse(model.isLoadingDepartures, "The previous query must not leave loading active")
-            XCTAssertNil(model.next)
-            XCTAssertNil(model.routeResult)
-        }
+    @MainActor
+    private func startRefresh(_ model: ServerBusPlannerModel, locale: String = "en-us") async -> PendingBusRefresh {
+        DeferredBusURLProtocol.requests = []
+        let started = expectation(description: "Both departure requests started")
+        started.expectedFulfillmentCount = 2
+        DeferredBusURLProtocol.onRequest = { started.fulfill() }
+        let task = Task { await model.refreshDepartures(locale: locale) }
+        await fulfillment(of: [started], timeout: 2)
+        DeferredBusURLProtocol.onRequest = nil
+        if DeferredBusURLProtocol.requests.count != 2 { task.cancel() }
+        return PendingBusRefresh(task: task, requests: DeferredBusURLProtocol.requests)
     }
 
     func testWeatherRetainsAbsentObservationAndUnknownTemperature() throws {
@@ -400,6 +455,25 @@ final class ServerCampusTests: XCTestCase {
     }
 }
 
+@MainActor
+private struct PendingBusRefresh {
+    let task: Task<Void, Never>
+    let requests: [DeferredBusURLProtocol]
+
+    func complete(_ message: String, status: Int = 200) async throws {
+        defer { task.cancel() }
+        for request in requests {
+            if request.request.url?.path == "/api/catalog/bus/routes" {
+                try request.complete(["total": 0, "routes": []])
+            } else {
+                try request.complete(["atTime": "2035-09-15T10:30:00+08:00", "dayType": "weekday", "totalRoutes": 0,
+                                      "departures": [], "message": message], status: status)
+            }
+        }
+        await task.value
+    }
+}
+
 private final class DeferredBusURLProtocol: URLProtocol {
     @MainActor static var requests: [DeferredBusURLProtocol] = []
     @MainActor static var onRequest: (() -> Void)?
@@ -417,8 +491,8 @@ private final class DeferredBusURLProtocol: URLProtocol {
     override func stopLoading() {}
 
     @MainActor
-    func complete(_ json: [String: Any]) throws {
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200,
+    func complete(_ json: [String: Any], status: Int = 200) throws {
+        let response = HTTPURLResponse(url: request.url!, statusCode: status,
                                        httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: try JSONSerialization.data(withJSONObject: json))
