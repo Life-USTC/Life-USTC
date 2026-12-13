@@ -118,6 +118,20 @@ final class FeedReaderTests: XCTestCase {
     }
 
     @MainActor
+    func testCancelledSourceDoesNotBecomeARefreshErrorOrStartTheNextRead() async throws {
+        let sources = ["Library", "News"].map { source($0) }
+        var requests: [String] = []
+        do {
+            try await Feed.refresh(sources: sources, selection: { FeedSelection() }) { source in
+                requests.append(source.name)
+                throw CancellationError()
+            }
+            XCTFail("A change of store must stop the refresh")
+        } catch is CancellationError {}
+        XCTAssertEqual(requests, ["Library"])
+    }
+
+    @MainActor
     func testCatalogOnlyRefreshMakesOneRequestAndPreservesArticlesOnInvalidResponse() async throws {
         MockURLProtocol.reset()
         defer { MockURLProtocol.reset() }
@@ -162,6 +176,19 @@ final class FeedReaderTests: XCTestCase {
     }
 
     @MainActor
+    func testDetachedSourceCannotImportArticlesIntoAnUnrelatedStore() async throws {
+        MockURLProtocol.reset()
+        defer { MockURLProtocol.reset() }
+        let news = source("News")
+        do {
+            try await Feed.update(for: news, session: MockURLProtocol.mockSession())
+            XCTFail("A source needs its own store before an import")
+        } catch is CancellationError {}
+        XCTAssertTrue(MockURLProtocol.capturedRequests.isEmpty)
+        XCTAssertTrue(news.feeds.isEmpty)
+    }
+
+    @MainActor
     func testArticleRefreshImportsRSSAndAtomWithoutFabricatingLinksOrOverwritingOnFailure() async throws {
         MockURLProtocol.reset()
         defer { MockURLProtocol.reset() }
@@ -178,7 +205,7 @@ final class FeedReaderTests: XCTestCase {
         </channel></rss>
         """.utf8)
         MockURLProtocol.stubData(rss, contentType: "application/rss+xml")
-        try await Feed.update(for: news, session: session, context: context)
+        try await Feed.update(for: news, session: session)
         XCTAssertEqual(news.feeds.map(\.title), ["News item"])
 
         let atom = Data("""
@@ -193,13 +220,13 @@ final class FeedReaderTests: XCTestCase {
         </feed>
         """.utf8)
         MockURLProtocol.stubData(atom, contentType: "application/atom+xml")
-        try await Feed.update(for: news, session: session, context: context)
+        try await Feed.update(for: news, session: session)
         XCTAssertEqual(news.feeds.map { $0.url.lastPathComponent }.sorted(), ["one", "three", "two"])
         XCTAssertEqual(MockURLProtocol.capturedRequests.compactMap(\.url), [news.url, news.url])
 
         MockURLProtocol.stubData(rss, statusCode: 503, contentType: "application/rss+xml")
         do {
-            try await Feed.update(for: news, session: session, context: context)
+            try await Feed.update(for: news, session: session)
             XCTFail("HTTP failures must not be imported as articles")
         } catch let error as URLError {
             XCTAssertEqual(error.code, .badServerResponse)

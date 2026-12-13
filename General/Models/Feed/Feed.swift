@@ -53,7 +53,8 @@ extension Feed {
     static func update() async throws {
         let sources = try await FeedSource.update()
         try await refresh(sources: sources, selection: { .current }) { source in
-            try await update(for: source, session: .shared, context: SwiftDataStack.modelContext)
+            guard !SwiftDataStack.isPresentingDemo else { throw CancellationError() }
+            try await update(for: source, session: .shared)
         }
     }
 
@@ -70,6 +71,8 @@ extension Feed {
             guard selection().shows(source.name) else { continue }
             do {
                 try await load(source)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 failures.append((source.name, error))
             }
@@ -79,12 +82,15 @@ extension Feed {
     }
 
     @MainActor
-    static func update(for source: FeedSource, session: URLSession, context: ModelContext) async throws {
+    static func update(for source: FeedSource, session: URLSession) async throws {
+        // The displayed container can switch to demo while a live refresh is suspended.
+        guard let context = source.modelContext else { throw CancellationError() }
         let data = try await session.feedData(from: source.url)
         let parsed = await withCheckedContinuation { continuation in
             FeedParser(data: data).parseAsync { continuation.resume(returning: $0) }
         }
         try Task.checkCancellation()
+        guard source.modelContext === context else { throw CancellationError() }
         let result = try parsed.get()
 
         let articles: [Article]

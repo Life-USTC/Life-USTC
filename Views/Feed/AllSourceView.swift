@@ -152,6 +152,8 @@ struct AllSourceView: View {
         defer { refreshing = false }
         do {
             try await Feed.update()
+        } catch is CancellationError {
+            return
         } catch {
             guard !Task.isCancelled else { return }
             refreshError = error.localizedDescription
