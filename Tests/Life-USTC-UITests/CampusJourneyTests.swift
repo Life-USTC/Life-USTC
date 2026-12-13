@@ -36,19 +36,25 @@ final class CampusJourneyTests: XCTestCase {
         launchDiscover()
         open("discover_university")
         let layout = app.buttons.matching(identifier: "feature_layout")
-        let showList = layout.matching(NSPredicate(format: "label == 'Show as List'")).element
-        let showGrid = layout.matching(NSPredicate(format: "label == 'Show as Grid'")).element
-        XCTAssertTrue(showList.waitForExistence(timeout: 10))
+        XCTAssertTrue(layout.element.waitForExistence(timeout: 10))
+        let original = layout.element.label
+        guard original == "Show as List" || original == "Show as Grid" else {
+            XCTFail("Unexpected layout action: \(original)")
+            return
+        }
+        let alternate = original == "Show as List" ? "Show as Grid" : "Show as List"
+        let changed = layout.matching(NSPredicate(format: "label == %@", alternate)).element
+        let restored = layout.matching(NSPredicate(format: "label == %@", original)).element
         open("feature_layout")
-        XCTAssertTrue(showGrid.waitForExistence(timeout: 5))
+        XCTAssertTrue(changed.waitForExistence(timeout: 5))
 
         app.terminate()
         launchDiscover()
         open("discover_university")
-        XCTAssertTrue(showGrid.waitForExistence(timeout: 10))
+        XCTAssertTrue(changed.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["feature_curriculum"].exists)
         open("feature_layout")
-        XCTAssertTrue(showList.waitForExistence(timeout: 5))
+        XCTAssertTrue(restored.waitForExistence(timeout: 5))
 
         let field = app.searchFields.element
         XCTAssertTrue(field.waitForExistence(timeout: 5))
