@@ -86,9 +86,11 @@ final class E2ETests: XCTestCase {
             return
         }
         completion.tap()
-        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            !done.exists && !close.exists
-        }, object: nil)
+        // Check both identifiers in a single accessibility query within the original deadline.
+        let remaining = app.buttons.matching(NSPredicate(
+            format: "identifier IN %@", ["onboarding_done_button", "onboarding_close_button"]
+        )).firstMatch
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: remaining)
         XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed,
                        "Onboarding should dismiss before tab navigation")
     }

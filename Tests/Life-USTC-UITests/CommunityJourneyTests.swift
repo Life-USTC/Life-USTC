@@ -231,8 +231,19 @@ final class CommunityJourneyTests: XCTestCase {
         app.launch()
         PrimaryNavigation.select("Campus", index: 2, in: app)
         open("discover_catalog")
-        open("catalog_section_42")
+        let section = app.buttons["catalog_section_42"]
+        guard app.revealJourneyButton(section) || section.waitForExistence(timeout: 10) else {
+            XCTFail("Missing catalog section 42")
+            return
+        }
+        // Anchor the single action to this section's visible title, even in a wide iPad row.
+        let titles = section.staticTexts.matching(NSPredicate(format: "label == %@", "Calculus"))
+        guard requireJourneyCondition("Expected one tappable Calculus title in section 42", timeout: 10, condition: {
+            section.isEnabled && section.isHittable && titles.count == 1 && titles.element.isHittable
+        }) else { return }
+        titles.element.tap()
         open("Comments")
+        XCTAssertGreaterThan(requestCount("GET", "/api/catalog/sections/42"), 0)
         XCTAssertTrue(app.staticTexts["No Visible Comments"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Some comments are hidden from your view."].exists)
         XCTAssertTrue(app.staticTexts["1 hidden comments"].exists)
@@ -275,19 +286,7 @@ final class CommunityJourneyTests: XCTestCase {
     @MainActor
     private func open(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[id]
-        _ = button.waitForExistence(timeout: 2)
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeUp()
-        }
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeDown()
-        }
-        XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing control: \(id)", file: file, line: line)
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: button)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Unavailable control: \(id)", file: file, line: line)
-        button.tap()
+        app.openJourneyButton(button, named: id, file: file, line: line)
     }
 
     @MainActor
