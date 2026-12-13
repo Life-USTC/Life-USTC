@@ -339,15 +339,25 @@ final class WorkspaceJourneyTests: XCTestCase {
             XCTAssertEqual(title.value as? String, savedTitle)
             XCTAssertEqual(notes.value as? String, savedNotes)
         }
-        let row = app.switches["todo.hasDueDate"]
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        let row = app.switches.matching(identifier: "todo.hasDueDate").element
+        guard row.waitForExistence(timeout: 10) else {
+            XCTFail("Missing Due Date row")
+            return
+        }
         let value = enabled ? "1" : "0"
         if row.value as? String != value {
-            let target = row.switches.firstMatch
-            XCTAssertTrue(target.waitForExistence(timeout: 5), "Missing native Due Date switch")
+            // Resolve the enabled child and its current value in the same live hit test.
+            let switches = row.switches
+            guard switches.element.waitForExistence(timeout: 5) else {
+                XCTFail("Missing native Due Date switch")
+                return
+            }
+            let target = switches.matching(NSPredicate(
+                format: "enabled == true AND value == %@", enabled ? "0" : "1"
+            )).element
             guard requireJourneyCondition(
                 "The native Due Date switch should be enabled and hittable within five seconds",
-                timeout: 5, condition: { target.isEnabled && target.isHittable }
+                timeout: 5, condition: { target.isHittable }
             ) else { return }
             // Move the thumb once from its current position to the requested state.
             let thumb = target.coordinate(withNormalizedOffset: CGVector(dx: enabled ? 0.2 : 0.8, dy: 0.5))
