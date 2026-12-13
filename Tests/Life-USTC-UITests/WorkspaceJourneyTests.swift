@@ -231,6 +231,8 @@ final class WorkspaceJourneyTests: XCTestCase {
         assertText("Date unavailable")
         assertText("Time unavailable")
         assertText("Exam Hall 2")
+        XCTAssertEqual(fixture.requests.filter { $0.path == "/api/workspace/exams" }.count, 1,
+                       "Opening the selected exam should reuse the list's signed-in snapshot")
         capture("ExamDetail")
         open("workspace.exam.detail.section")
         waitForRequest("GET", "/api/catalog/sections/42")

@@ -19,7 +19,7 @@ enum ServerDataProvider {
         let refresh = UUID()
         curriculumRefresh = refresh
         examRefresh = refresh
-        let sections = try await fetchSubscribedSections(client: client)
+        let sections = try await fetchSubscribedSections(client: client, revision: revision)
         try Task.checkCancellation()
         guard revision == client.sessionRevision,
               refresh == curriculumRefresh, refresh == examRefresh else {
@@ -39,7 +39,7 @@ enum ServerDataProvider {
         let revision = client.sessionRevision
         let refresh = UUID()
         curriculumRefresh = refresh
-        let sections = try await fetchSubscribedSections(client: client)
+        let sections = try await fetchSubscribedSections(client: client, revision: revision)
         try Task.checkCancellation()
         guard revision == client.sessionRevision, refresh == curriculumRefresh else {
             throw CancellationError()
@@ -56,13 +56,36 @@ enum ServerDataProvider {
         let revision = client.sessionRevision
         let refresh = UUID()
         examRefresh = refresh
-        let sections = try await fetchSubscribedSections(client: client)
+        let subscriptions = try await subscribedSections(client: client, revision: revision)
+        // The workspace endpoint projects all active exams, but omits retired sections.
+        // Retain each subscribed historical section's exams just like a combined refresh.
+        let retired = subscriptions.filter { $0.retiredAt != nil }
+        guard Set(subscriptions.map(\.id)).count == subscriptions.count else {
+            throw ServerError.incompleteExamSnapshot
+        }
+        let active = Dictionary(uniqueKeysWithValues: subscriptions.lazy
+            .filter { $0.retiredAt == nil }.map { ($0.id, $0.jwId) })
+        try Task.checkCancellation()
+        guard revision == client.sessionRevision, refresh == examRefresh else { throw CancellationError() }
+        let exams = active.isEmpty ? [] : try await client.fetchAllSubscribedExams(
+            filters: .init(includeDateUnknown: false), expectedRevision: revision
+        )
+        guard exams.allSatisfy({ $0.sectionId == $0.section.id && active[$0.sectionId] == $0.section.jwId }) else {
+            throw ServerError.incompleteExamSnapshot
+        }
+        let historical = try await fetchDetails(retired, client: client, revision: revision)
+        var seen = Set(exams.map(\.id))
+        for (section, detail) in zip(retired, historical) {
+            guard section.id == detail.id, section.jwId == detail.jwId,
+                  (detail.exams ?? []).allSatisfy({ seen.insert($0.id).inserted }) else {
+                throw ServerError.incompleteExamSnapshot
+            }
+        }
         try Task.checkCancellation()
         guard revision == client.sessionRevision, refresh == examRefresh else {
             throw CancellationError()
         }
-
-        try writeSnapshot(context: context) { try replaceExams(sections, in: $0) }
+        try writeSnapshot(context: context) { try replaceExams(historical, active: exams, in: $0) }
     }
 
     /// Clears the learning cache when its owner or backend changes. Grades,
@@ -131,37 +154,61 @@ enum ServerDataProvider {
         }
     }
 
-    private static func replaceExams(_ sections: [ServerSectionDetail], in context: ModelContext) throws {
+    private static func replaceExams(
+        _ sections: [ServerSectionDetail], active: [ServerWorkspaceExam] = [], in context: ModelContext
+    ) throws {
+        func insert(code: String, name: String?, on date: Date?, clock: ExamClock,
+                    batch: NamedEntity?, rooms: [ServerExamRoom]?, mode: String?) {
+            // Keep undated exams in the workspace. The widget requires a real campus date.
+            guard let date else { return }
+            let start = clock.startDate(on: date)
+            context.insert(Exam(
+                lessonCode: code, courseName: name ?? code, typeName: batch?.nameCn ?? "",
+                startDate: start ?? ProductCalendar.dayStart(date), endDate: clock.completion(on: date),
+                hasStartTime: start != nil, hasEndTime: clock.end != nil,
+                classRoomName: rooms?.roomSummary ?? "", classRoomBuildingName: "", classRoomDistrict: "",
+                description: mode ?? ""
+            ))
+        }
+
         for exam in try context.fetch(FetchDescriptor<Exam>()) { context.delete(exam) }
+        for exam in active {
+            insert(code: exam.section.code, name: exam.section.course.nameCn, on: exam.examDate,
+                   clock: exam.clock, batch: exam.examBatch, rooms: exam.examRooms, mode: exam.examMode)
+        }
         for section in sections {
             for entry in section.exams ?? [] {
-                // Undated exams cannot be represented as an instant in the
-                // local calendar cache; do not invent a date for them.
-                guard let dateString = entry.examDate, let examDate = parseDate(dateString) else { continue }
-                let clock = ExamClock(start: entry.startTime, end: entry.endTime)
-                let start = clock.startDate(on: examDate)
-                context.insert(Exam(
-                    lessonCode: section.code,
-                    courseName: section.course?.nameCn ?? section.code,
-                    typeName: entry.examBatch?.nameCn ?? "",
-                    startDate: start ?? ProductCalendar.dayStart(examDate),
-                    endDate: clock.completion(on: examDate),
-                    hasStartTime: start != nil, hasEndTime: clock.end != nil,
-                    classRoomName: entry.examRooms?.compactMap(\.room).joined(separator: ", ") ?? "",
-                    classRoomBuildingName: "", classRoomDistrict: "",
-                    description: entry.examMode ?? ""
-                ))
+                insert(code: section.code, name: section.course?.nameCn, on: entry.examDate.flatMap(parseDate),
+                       clock: ExamClock(start: entry.startTime, end: entry.endTime), batch: entry.examBatch,
+                       rooms: entry.examRooms, mode: entry.examMode)
             }
         }
     }
 
-    private static func fetchSubscribedSections(client: ServerClient) async throws -> [ServerSectionDetail] {
+    private static func subscribedSections(
+        client: ServerClient, revision: UUID
+    ) async throws -> [ServerSubscribedSection] {
         try Task.checkCancellation()
-        let response: CalendarSubscriptionResponse = try await client.request(.getSubscriptions)
+        let response: CalendarSubscriptionResponse = try await client.request(.getSubscriptions, expectedRevision: revision)
+        return response.subscription?.sections ?? []
+    }
+
+    private static func fetchSubscribedSections(
+        client: ServerClient, revision: UUID
+    ) async throws -> [ServerSectionDetail] {
+        let sections = try await subscribedSections(client: client, revision: revision)
+        return try await fetchDetails(sections, client: client, revision: revision)
+    }
+
+    private static func fetchDetails(
+        _ sections: [ServerSubscribedSection], client: ServerClient, revision: UUID
+    ) async throws -> [ServerSectionDetail] {
         var details: [ServerSectionDetail] = []
-        for section in response.subscription?.sections ?? [] {
-            try Task.checkCancellation()
-            details.append(try await client.fetchSectionDetail(jwId: String(section.jwId)))
+        for section in sections {
+            let detail: ServerSectionDetail = try await client.request(
+                .getSection(jwId: String(section.jwId)), expectedRevision: revision
+            )
+            details.append(detail)
         }
         return details
     }
