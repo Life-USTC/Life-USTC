@@ -289,11 +289,6 @@ enum ServerCatalogDisplay {
         }
         return chinese
     }
-
-    static func time(_ value: IntOrString) -> String {
-        let time = value.components
-        return String(format: "%02d:%02d", time.hour, time.minute)
-    }
 }
 
 struct ServerSectionRow: View {

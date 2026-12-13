@@ -41,6 +41,10 @@ establish production authentication.
 - Section details use stable server IDs for schedules, exams and subscription
   actions. Meeting lists exhaust the scoped section-schedules pagination,
   including retired sections. No course-name search fallback chooses a write target.
+- Catalog and timetable meetings use the Shanghai date of each timestamp.
+  The room label falls back from a nonblank custom place to the supplied room
+  name or code. Older section details that only include a numeric room ID
+  leave the location blank. The timetable makes no extra request per room.
 - Owners can inspect all subscribed semesters, append/remove one membership,
   and change its regular, auditor or teaching-assistant kind. These changes do
   not alter official university enrollment or replace other memberships.

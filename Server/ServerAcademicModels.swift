@@ -97,28 +97,13 @@ struct ServerSectionDetail: Codable, Identifiable {
     let teachLanguage: NamedEntity?
     let roomType: NamedEntity?
     let teachers: [ServerTeacherRef]?
-    let schedules: [ServerScheduleRef]?
+    let schedules: [ServerScheduleEntry]?
     let scheduleGroups: [ServerScheduleGroup]?
     let exams: [ServerExamEntry]?
 }
 
-/// Minimal schedule reference within a section detail.
-/// Times use the catalog API's "HH:mm" format.
-struct ServerScheduleRef: Codable, Identifiable {
-    let id: Int
-    let periods: Double?
-    let date: String?
-    let weekday: Int
-    let startTime: IntOrString
-    let endTime: IntOrString
-    let weekIndex: Int?
-    let startUnit: Int?
-    let endUnit: Int?
-    let customPlace: String?
-}
-
 /// Decodes either numeric HHMM or a formatted time string.
-enum IntOrString: Codable {
+enum ServerScheduleTime: Codable {
     case int(Int)
     case string(String)
 
@@ -126,13 +111,8 @@ enum IntOrString: Codable {
         let container = try decoder.singleValueContainer()
         if let intVal = try? container.decode(Int.self) {
             self = .int(intVal)
-        } else if let strVal = try? container.decode(String.self) {
-            self = .string(strVal)
         } else {
-            throw DecodingError.typeMismatch(
-                IntOrString.self,
-                .init(codingPath: decoder.codingPath, debugDescription: "Expected Int or String")
-            )
+            self = .string(try container.decode(String.self))
         }
     }
 
@@ -144,22 +124,23 @@ enum IntOrString: Codable {
         }
     }
 
-    /// Parsed hours and minutes.
-    var components: (hour: Int, minute: Int) {
+    /// A malformed time must not turn into a published midnight.
+    fileprivate var hhmm: Int? {
         switch self {
-        case .int(let v):
-            // e.g. 800 → 08:00, 1400 → 14:00
-            return (v / 100, v % 100)
-        case .string(let s):
-            // e.g. "08:00"
-            let parts = s.split(separator: ":")
-            guard parts.count == 2,
-                  let h = Int(parts[0]),
-                  let m = Int(parts[1])
-            else { return (0, 0) }
-            return (h, m)
+        case .int(let value):
+            return value
+        case .string(let value):
+            return CampusTimeRange.hhmm(value[...])
         }
     }
+}
+
+private func firstPlaceLabel(_ labels: String?...) -> String? {
+    for case let label? in labels {
+        let text = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { return text }
+    }
+    return nil
 }
 
 struct ServerScheduleGroup: Codable, Identifiable {
@@ -209,15 +190,17 @@ struct ServerTeacherDetail: Codable, Identifiable {
     let _count: ServerTeacherSummary.TeacherSectionCount?
 }
 
-// MARK: - Schedule (full, from GET /api/catalog/schedules)
+// MARK: - Schedule
 
+/// Section details share the meeting fields with the public schedule.
+/// Older details can omit the room. Teacher and section context is optional.
 struct ServerScheduleEntry: Codable, Identifiable {
     let id: Int
     let periods: Double?
     let date: String?
     let weekday: Int
-    let startTime: IntOrString
-    let endTime: IntOrString
+    let startTime: ServerScheduleTime
+    let endTime: ServerScheduleTime
     let weekIndex: Int?
     let startUnit: Int?
     let endUnit: Int?
@@ -227,6 +210,9 @@ struct ServerScheduleEntry: Codable, Identifiable {
     let section: ServerScheduleSectionRef?
     let scheduleGroup: ServerScheduleGroup?
     let teacherParticipations: [ServerScheduleTeacherParticipation]?
+
+    var clock: CampusTimeRange { .init(start: startTime.hhmm, end: endTime.hhmm) }
+    var location: String? { firstPlaceLabel(customPlace, room?.namePrimary, room?.name, room?.code) }
 }
 
 struct ServerScheduleTeacherParticipation: Codable, Identifiable {
@@ -254,6 +240,8 @@ struct ServerBuilding: Codable, Identifiable {
     let namePrimary: String?
     let nameSecondary: String?
     let campus: NamedEntity?
+
+    var displayName: String? { firstPlaceLabel(namePrimary, name, code) }
 }
 
 /// Section reference embedded in schedule entries.

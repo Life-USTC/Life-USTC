@@ -132,18 +132,14 @@ enum ServerDataProvider {
                 course.semester = semester
 
                 for schedule in section.schedules ?? [] {
-                    guard let lectureDate = meetingDate(schedule, semester: info) else { continue }
-                    let start = schedule.startTime.components
-                    let end = schedule.endTime.components
-                    guard let startDate = shanghaiCalendar.date(
-                        bySettingHour: start.hour, minute: start.minute, second: 0, of: lectureDate
-                    ), let endDate = shanghaiCalendar.date(
-                        bySettingHour: end.hour, minute: end.minute, second: 0, of: lectureDate
-                    ) else { continue }
+                    let clock = schedule.clock
+                    guard let lectureDate = meetingDate(schedule, semester: info),
+                          let startDate = clock.startDate(on: lectureDate),
+                          let endDate = clock.endDate(on: lectureDate) else { continue }
 
                     let lecture = Lecture(
                         startDate: startDate, endDate: endDate,
-                        name: courseName, location: schedule.customPlace ?? "",
+                        name: courseName, location: schedule.location ?? "",
                         teacherName: teacherNames, periods: schedule.periods ?? 0,
                         startIndex: schedule.startUnit, endIndex: schedule.endUnit
                     )
@@ -157,7 +153,7 @@ enum ServerDataProvider {
     private static func replaceExams(
         _ sections: [ServerSectionDetail], active: [ServerWorkspaceExam] = [], in context: ModelContext
     ) throws {
-        func insert(code: String, name: String?, on date: Date?, clock: ExamClock,
+        func insert(code: String, name: String?, on date: Date?, clock: CampusTimeRange,
                     batch: NamedEntity?, rooms: [ServerExamRoom]?, mode: String?) {
             // Keep undated exams in the workspace. The widget requires a real campus date.
             guard let date else { return }
@@ -178,8 +174,8 @@ enum ServerDataProvider {
         }
         for section in sections {
             for entry in section.exams ?? [] {
-                insert(code: section.code, name: section.course?.nameCn, on: entry.examDate.flatMap(parseDate),
-                       clock: ExamClock(start: entry.startTime, end: entry.endTime), batch: entry.examBatch,
+                insert(code: section.code, name: section.course?.nameCn, on: entry.examDate.flatMap(ProductCalendar.date(from:)),
+                       clock: CampusTimeRange(start: entry.startTime, end: entry.endTime), batch: entry.examBatch,
                        rooms: entry.examRooms, mode: entry.examMode)
             }
         }
@@ -237,41 +233,22 @@ enum ServerDataProvider {
         for curriculum in try context.fetch(FetchDescriptor<Curriculum>()) { context.delete(curriculum) }
     }
 
-    private static var shanghaiCalendar: Calendar { ProductCalendar.calendar }
-
-    private static func meetingDate(_ schedule: ServerScheduleRef, semester: ServerSemester?) -> Date? {
-        if let date = schedule.date { return parseDate(date) }
+    private static func meetingDate(_ schedule: ServerScheduleEntry, semester: ServerSemester?) -> Date? {
+        if let date = schedule.date { return ProductCalendar.date(from: date) }
         guard let start = semester?.startDate,
               let weekIndex = schedule.weekIndex, weekIndex >= 1,
               (1...7).contains(schedule.weekday) else { return nil }
-        let calendar = shanghaiCalendar
+        let calendar = ProductCalendar.calendar
         let startDay = calendar.startOfDay(for: start)
         // API weekdays remain Mon1...Sun7 inside a Sunday-first teaching week.
         guard let week = try? ClientCalendar.teachingWeekBounds(
             semesterStart: ClientCalendar.shanghaiDate(at: start), weekIndex: weekIndex, firstWeekday: .sunday
         ),
-              let weekStart = parseDate(week.from),
+              let weekStart = ProductCalendar.date(from: week.from),
               let date = calendar.date(byAdding: .day, value: schedule.weekday % 7, to: weekStart),
               date >= startDay,
               semester?.endDate.map({ date <= calendar.startOfDay(for: $0) }) ?? true
         else { return nil }
         return date
-    }
-
-    private static func parseDate(_ value: String) -> Date? {
-        if value.count == 10 {
-            let formatter = DateFormatter()
-            formatter.calendar = shanghaiCalendar
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.timeZone = shanghaiCalendar.timeZone
-            formatter.dateFormat = "yyyy-MM-dd"
-            formatter.isLenient = false
-            return formatter.date(from: value)
-        }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: value) { return date }
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: value)
     }
 }

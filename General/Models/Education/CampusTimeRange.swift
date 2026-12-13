@@ -1,7 +1,7 @@
 import Foundation
 
 /// The published HHmm values are optional independently of the campus date.
-struct ExamClock {
+struct CampusTimeRange {
     let start: Int?
     let end: Int?
 
@@ -22,6 +22,15 @@ struct ExamClock {
         (0...2359).contains(time) && time % 100 < 60 ? time : nil
     }
 
+    /// Both the catalog and the school portal publish clocks as H:mm or HH:mm.
+    static func hhmm(_ text: Substring) -> Int? {
+        let parts = text.split(omittingEmptySubsequences: false) { $0 == ":" || $0 == "：" }
+        guard parts.count == 2, (1...2).contains(parts[0].count), parts[1].count == 2,
+              parts.allSatisfy({ $0.allSatisfy(\.isNumber) }),
+              let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
+        return validTime(hour * 100 + minute)
+    }
+
     var isOvernight: Bool {
         guard let start, let end else { return false }
         return end < start
@@ -40,7 +49,7 @@ struct ExamClock {
         return date(end, on: isOvernight ? ProductCalendar.addingDays(1, to: day) : day)
     }
 
-    /// Filtering only. Never present the end-of-day fallback as a published time.
+    /// Exam filtering only. Never present this fallback as a published time.
     func completion(on day: Date) -> Date {
         endDate(on: day) ?? ProductCalendar.dayRange(containing: day).upperBound.addingTimeInterval(-0.001)
     }
@@ -62,16 +71,16 @@ struct ExamClock {
         switch (start, end) {
         case let (start?, end?):
             if isOvernight {
-                return String(format: NSLocalizedString("%@ – %@ (next day)", comment: "Overnight exam"),
+                return String(format: NSLocalizedString("%@ – %@ (next day)", comment: "Overnight schedule"),
                               format(start), format(end))
             }
             return "\(format(start)) – \(format(end))"
         case let (start?, nil):
-            return String(format: NSLocalizedString("Starts %@", comment: "Exam start"), format(start))
+            return String(format: NSLocalizedString("Starts %@", comment: "Published start"), format(start))
         case let (nil, end?):
-            return String(format: NSLocalizedString("Ends %@", comment: "Exam end"), format(end))
+            return String(format: NSLocalizedString("Ends %@", comment: "Published end"), format(end))
         case (nil, nil):
-            return NSLocalizedString("Time unavailable", comment: "Exam time pending")
+            return NSLocalizedString("Time unavailable", comment: "Time pending")
         }
     }
 }
