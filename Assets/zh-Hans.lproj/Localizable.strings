@@ -1,6 +1,8 @@
 "Recent" = "最近";
 "Feed" = "通知";
 "Refresh List" = "刷新列表";
+"Couldn’t refresh %@." = "无法刷新“%@”。";
+"Couldn’t refresh %d sources." = "有 %d 个来源未能刷新。";
 "Unread" = "未读";
 "Mark Displayed Articles as Read" = "将当前显示的通知标为已读";
 "All Sources Hidden" = "已隐藏全部通知来源";

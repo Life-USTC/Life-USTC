@@ -63,7 +63,7 @@ extension Feed {
         selection: () -> FeedSelection,
         load: (FeedSource) async throws -> Void
     ) async throws {
-        var failure: Error?
+        var failures: [(source: String, error: Error)] = []
         for source in sources {
             try Task.checkCancellation()
             // A source can be switched off while the previous request is in flight.
@@ -71,11 +71,11 @@ extension Feed {
             do {
                 try await load(source)
             } catch {
-                if failure == nil { failure = error }
+                failures.append((source.name, error))
             }
         }
         try Task.checkCancellation()
-        if let failure { throw failure }
+        if !failures.isEmpty { throw FeedRefreshFailure(failures: failures) }
     }
 
     @MainActor
@@ -129,6 +129,17 @@ extension Feed {
     }
 }
 
+struct FeedRefreshFailure: LocalizedError {
+    let failures: [(source: String, error: Error)]
+
+    var errorDescription: String? {
+        if failures.count == 1, let source = failures.first?.source {
+            return String(format: NSLocalizedString("Couldn’t refresh %@.", comment: "Feed source"), source)
+        }
+        return String(format: NSLocalizedString("Couldn’t refresh %d sources.", comment: "Feed sources"), failures.count)
+    }
+}
+
 private struct Article {
     let url: URL
     let title: String
@@ -138,8 +149,7 @@ private struct Article {
     let imageURL: URL?
 
     init?(item: RSSFeedItem) {
-        guard let link = item.link, let url = URL(string: link), FeedCatalog.isWebURL(url),
-              let title = item.title, !title.isEmpty else { return nil }
+        guard let url = Self.webURL(item.link), let title = item.title, !title.isEmpty else { return nil }
         self.url = url
         self.title = title
         keywords = Set(item.categories?.compactMap { $0.value } ?? [])
@@ -153,13 +163,23 @@ private struct Article {
     }
 
     init?(entry: AtomFeedEntry) {
-        guard let link = entry.links?.first?.attributes?.href, let url = URL(string: link), FeedCatalog.isWebURL(url),
-              let title = entry.title, !title.isEmpty else { return nil }
+        // A self link identifies the Atom resource. Only alternate links open the article.
+        let articleURL = entry.links?.lazy.compactMap { link -> URL? in
+            guard let attributes = link.attributes,
+                  (attributes.rel ?? "alternate").lowercased() == "alternate" else { return nil }
+            return Self.webURL(attributes.href)
+        }.first
+        guard let url = articleURL, let title = entry.title, !title.isEmpty else { return nil }
         self.url = url
         self.title = title
         keywords = Set(entry.categories?.compactMap { $0.attributes?.label } ?? [])
         detail = entry.summary?.value
         date = entry.updated
         imageURL = nil
+    }
+
+    private static func webURL(_ link: String?) -> URL? {
+        guard let link, let url = URL(string: link), FeedCatalog.isWebURL(url) else { return nil }
+        return url
     }
 }

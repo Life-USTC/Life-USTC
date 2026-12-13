@@ -95,8 +95,9 @@ final class FeedReaderTests: XCTestCase {
                 if source.name == "Library" { throw URLError(.timedOut) }
             }
             XCTFail("The reader must offer a retry")
-        } catch let error as URLError {
-            XCTAssertEqual(error.code, .timedOut)
+        } catch let error as FeedRefreshFailure {
+            XCTAssertEqual(error.failures.map(\.source), ["Library"])
+            XCTAssertEqual((error.failures.first?.error as? URLError)?.code, .timedOut)
         }
         XCTAssertEqual(requests, ["Library", "News"])
     }
@@ -182,13 +183,18 @@ final class FeedReaderTests: XCTestCase {
 
         let atom = Data("""
         <feed xmlns="http://www.w3.org/2005/Atom"><title>News</title>
-          <entry><title>Second item</title><link href="https://example.test/two"/></entry>
+          <entry><title>Second item</title>
+            <link rel="self" href="https://example.test/two.atom"/>
+            <link rel="alternate" href="https://example.test/two"/>
+          </entry>
+          <entry><title>Default link</title><link href="https://example.test/three"/></entry>
+          <entry><title>Self only</title><link rel="self" href="https://example.test/self.atom"/></entry>
           <entry><title>Missing link</title></entry>
         </feed>
         """.utf8)
         MockURLProtocol.stubData(atom, contentType: "application/atom+xml")
         try await Feed.update(for: news, session: session, context: context)
-        XCTAssertEqual(news.feeds.map(\.title).sorted(), ["News item", "Second item"])
+        XCTAssertEqual(news.feeds.map { $0.url.lastPathComponent }.sorted(), ["one", "three", "two"])
         XCTAssertEqual(MockURLProtocol.capturedRequests.compactMap(\.url), [news.url, news.url])
 
         MockURLProtocol.stubData(rss, statusCode: 503, contentType: "application/rss+xml")
@@ -198,7 +204,7 @@ final class FeedReaderTests: XCTestCase {
         } catch let error as URLError {
             XCTAssertEqual(error.code, .badServerResponse)
         }
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Feed>()), 2)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Feed>()), 3)
     }
 
     @MainActor

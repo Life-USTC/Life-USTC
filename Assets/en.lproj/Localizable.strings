@@ -364,6 +364,8 @@
 "Feed" = "Feed";
 "Feed Source Settings" = "Feed Source Settings";
 "Refresh List" = "Refresh List";
+"Couldn’t refresh %@." = "Couldn’t refresh %@.";
+"Couldn’t refresh %d sources." = "Couldn’t refresh %d sources.";
 "Unread" = "Unread";
 "Mark Displayed Articles as Read" = "Mark Displayed Articles as Read";
 "All Sources Hidden" = "All Sources Hidden";

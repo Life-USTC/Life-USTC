@@ -49,7 +49,11 @@ struct AllSourceView: View {
                 } else if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     ContentUnavailableView.search(text: search)
                 } else if refreshError == nil {
-                    ContentUnavailableView("No Articles", systemImage: "newspaper")
+                    ContentUnavailableView {
+                        Label("No Articles", systemImage: "newspaper")
+                    } actions: {
+                        Button("Refresh") { refreshID += 1 }
+                    }
                 }
             } else {
                 ForEach(reader.articles) { article in
