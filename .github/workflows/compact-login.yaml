@@ -1,0 +1,176 @@
+name: Compact login observation
+
+on:
+  push:
+    branches:
+      - diagnose/221-compact-control
+
+permissions:
+  contents: read
+
+jobs:
+  compact_login:
+    name: Empty university form
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      TEST_DEVICE: iPhone SE (3rd generation)
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      FORM_SIM_NAME: Life-USTC Form-${{ github.run_id }}-${{ github.run_attempt }}
+      LOCK: Life-USTC.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Require the reviewed app and the isolated observation
+        run: |
+          test "$(git rev-parse HEAD^)" = 8cfc92d445560e631b96061a578044cbfcb288ba
+          test "$(git diff --name-only HEAD^ HEAD)" = $'.github/workflows/compact-login.yaml\nTests/Life-USTC-UITests/CompactLoginTests.swift'
+
+      - name: Cache Swift packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
+
+      - name: Setup .xcodeproj
+        run: |
+          brew install xcodegen
+          xcodegen --spec project.yml
+
+      - name: Verify canonical toolchain and create owned simulator
+        run: |
+          mkdir -p TestResults
+          xcodebuild -version | tee TestResults/xcode-version.txt
+          test "$(xcodebuild -version)" = $'Xcode 26.6\nBuild version 17F113'
+          xcrun --sdk iphonesimulator --show-sdk-version | tee TestResults/sdk-version.txt
+          test "$(cat TestResults/sdk-version.txt)" = 26.5
+          xcrun simctl list runtimes --json > TestResults/runtimes.json
+          python3 - <<'PY_RUNTIME'
+          import json
+          runtimes = json.load(open('TestResults/runtimes.json'))['runtimes']
+          runtime = [r for r in runtimes if r['identifier'] == 'com.apple.CoreSimulator.SimRuntime.iOS-26-5']
+          assert len(runtime) == 1 and runtime[0]['isAvailable'], runtime
+          assert runtime[0]['version'] == '26.5' and runtime[0]['buildversion'] == '23F77', runtime
+          PY_RUNTIME
+          TEST_DEVICE_ID=$(xcrun simctl create "$FORM_SIM_NAME" "$TEST_DEVICE" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
+          echo "TEST_DEVICE_ID=$TEST_DEVICE_ID" >> "$GITHUB_ENV"
+          printf 'name=%s\nuuid=%s\nrevision=%s\n' "$FORM_SIM_NAME" "$TEST_DEVICE_ID" "$(git rev-parse HEAD)" > TestResults/owned-simulator.txt
+          xcrun simctl boot "$TEST_DEVICE_ID"
+          xcrun simctl bootstatus "$TEST_DEVICE_ID" -b
+
+      - name: Preserve the twelve packages on the reviewed project
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project Life-USTC.xcodeproj -scheme Life-USTC-UITests \
+            -clonedSourcePackagesDirPath SourcePackages
+          cp "$LOCK" TestResults/Package.before.resolved
+          python3 - <<'PY_GRAPH'
+          import hashlib, json
+          pins = json.load(open('TestResults/Package.before.resolved'))['pins']
+          states = {pin['identity']: pin['state'] for pin in pins}
+          assert len(pins) == len(states) == 12
+          assert hashlib.sha256(json.dumps(states, sort_keys=True).encode()).hexdigest() == '33d6fa217f147109a968f6e9447629c931007580bbdee779ad3f704a173b995c'
+          PY_GRAPH
+
+      - name: Build empty form tests
+        run: |
+          xcodebuild build-for-testing \
+            -project Life-USTC.xcodeproj \
+            -scheme Life-USTC-UITests \
+            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -resultBundlePath TestResults/compact-login-build.xcresult \
+            -quiet
+
+      - name: Observe the empty form in both languages at standard and maximum text
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          : "${TEST_DEVICE_ID:?Use the simulator created by this workflow}"
+          [[ "$TEST_DEVICE_ID" =~ ^[0-9A-Fa-f-]{36}$ ]]
+          mkdir -p TestResults
+          original=$(xcrun simctl ui "$TEST_DEVICE_ID" content_size)
+          case "$original" in
+            extra-small|small|medium|large|extra-large|extra-extra-large|extra-extra-extra-large|accessibility-medium|accessibility-large|accessibility-extra-large|accessibility-extra-extra-large|accessibility-extra-extra-extra-large) ;;
+            *) echo "Cannot preserve content size: $original" >&2; exit 1 ;;
+          esac
+          receipt=TestResults/compact-login-content-size.txt
+          printf 'revision=%s\ndevice=%s\noriginal=%s\n' "$(git rev-parse HEAD)" "$TEST_DEVICE_ID" "$original" > "$receipt"
+          restore_content_size() {
+            status=$?
+            trap - EXIT
+            if ! xcrun simctl ui "$TEST_DEVICE_ID" content_size "$original"; then
+              echo 'restore=failed' >> "$receipt"
+              exit 1
+            fi
+            restored=$(xcrun simctl ui "$TEST_DEVICE_ID" content_size) || exit 1
+            printf 'restored=%s\n' "$restored" >> "$receipt"
+            [[ "$restored" == "$original" ]] || exit 1
+            exit "$status"
+          }
+          trap restore_content_size EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          failed=0
+          for condition in normal axxxl; do
+            size=large
+            if [[ "$condition" == axxxl ]]; then size=accessibility-extra-extra-extra-large; fi
+            xcrun simctl ui "$TEST_DEVICE_ID" content_size "$size"
+            actual=$(xcrun simctl ui "$TEST_DEVICE_ID" content_size)
+            printf '%s.content_size=%s\n' "$condition" "$actual" >> "$receipt"
+            [[ "$actual" == "$size" ]]
+            bundle="TestResults/compact-login-$condition.xcresult"
+            xcodebuild test-without-building \
+              -project Life-USTC.xcodeproj -scheme Life-USTC-UITests \
+              -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
+              -parallel-testing-enabled NO -only-testing:Life-USTC-UITests/CompactLoginTests \
+              -clonedSourcePackagesDirPath SourcePackages \
+              -disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile \
+              -resultBundlePath "$bundle" -quiet || failed=1
+            if [[ -d "$bundle" ]]; then
+              xcrun xcresulttool get test-results tests --path "$bundle" --compact > "TestResults/$condition-tests.json"
+            fi
+          done
+          if [[ "$failed" != 0 ]]; then exit "$failed"; fi
+          restore_content_size
+
+      - name: Check the package graph is unchanged
+        if: always() && env.TEST_DEVICE_ID != ''
+        run: |
+          cp "$LOCK" TestResults/Package.after.resolved
+          cmp TestResults/Package.before.resolved TestResults/Package.after.resolved
+
+      - name: Dispose compact form simulator
+        if: always() && env.TEST_DEVICE_ID != ''
+        run: |
+          xcrun simctl list devices --json > TestResults/devices-before-cleanup.json
+          python3 - <<'PY_OWNED'
+          import json, os
+          devices = [d for group in json.load(open('TestResults/devices-before-cleanup.json'))['devices'].values() for d in group]
+          owned = [d for d in devices if d['udid'] == os.environ['TEST_DEVICE_ID']]
+          assert len(owned) == 1 and owned[0]['name'] == os.environ['FORM_SIM_NAME'], owned
+          PY_OWNED
+          xcrun simctl shutdown "$TEST_DEVICE_ID" || true
+          xcrun simctl delete "$TEST_DEVICE_ID"
+          xcrun simctl list devices --json > TestResults/devices-after-cleanup.json
+          python3 - <<'PY_ABSENT'
+          import json, os
+          devices = [d for group in json.load(open('TestResults/devices-after-cleanup.json'))['devices'].values() for d in group]
+          assert all(d['udid'] != os.environ['TEST_DEVICE_ID'] for d in devices)
+          PY_ABSENT
+          echo 'cleanup=verified-absent' >> TestResults/owned-simulator.txt
+
+      - name: Upload compact form results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compact-login-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/
+          if-no-files-found: error
