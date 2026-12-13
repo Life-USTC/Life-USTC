@@ -46,6 +46,32 @@ final class FeatureSectionTests: XCTestCase {
         XCTAssertTrue(matches("arguments").isEmpty)
     }
 
+    @MainActor
+    func testServiceDescriptionsFindTheSameDestinationInBothLanguages() throws {
+        let app = Bundle(for: AppDelegate.self)
+        let groups = USTCSchool.ustcFeatures
+        let examples = [
+            ("classroom", "教室", "Public Query"),
+            ("scholarship", "奖学金", "Student Affairs"),
+            ("teaching assistant", "助教", "TA"),
+            ("password", "密码", "Web Service"),
+            ("meeting room", "青年之家", "Central Room"),
+        ]
+        for language in ["en", "zh-Hans"] {
+            let folder = try XCTUnwrap(app.url(forResource: language, withExtension: "lproj"))
+            let resources = try XCTUnwrap(Bundle(url: folder))
+            for (english, chinese, title) in examples {
+                // The original descriptions remain searchable in the English interface.
+                for query in language == "en" ? [english, chinese] : [chinese] {
+                    let matches = FeatureSection.matching(query, in: groups) {
+                        resources.localizedString(forKey: $0, value: nil, table: nil)
+                    }
+                    XCTAssertTrue(matches.flatMap(\.features).contains { $0.title == title }, "\(language) · \(query)")
+                }
+            }
+        }
+    }
+
     func testSectionOrderIsStableEvenForUnknownSchoolGroups() {
         let keys = ["Feed", "Z", "Meeting Rooms", "Public", "Web", "A", "AAS"]
         let groups = Dictionary(uniqueKeysWithValues: keys.map { ($0, [feature($0)]) })
