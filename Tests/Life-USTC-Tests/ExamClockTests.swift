@@ -4,6 +4,21 @@ import XCTest
 final class ExamClockTests: XCTestCase {
     private let day = ISO8601DateFormatter().date(from: "2027-01-08T00:00:00+08:00")!
 
+    func testDemoExamsKeepTheirCampusDatesAndClocks() throws {
+        let now = day.addingTimeInterval(5 * 60)
+        let exams = DemoData.exams(relativeTo: now).staged(at: now)
+        XCTAssertEqual(exams.map(\.courseName), ["大学物理 B1", "数学分析 B1"])
+
+        let physics = try XCTUnwrap(exams.first)
+        let calculus = try XCTUnwrap(exams.last)
+        let formatter = ISO8601DateFormatter()
+        XCTAssertEqual(physics.publishedStart, formatter.date(from: "2027-01-15T09:00:00+08:00"))
+        XCTAssertEqual(physics.publishedEnd, formatter.date(from: "2027-01-15T11:00:00+08:00"))
+        XCTAssertEqual(calculus.publishedStart, formatter.date(from: "2027-01-07T14:00:00+08:00"))
+        XCTAssertEqual(calculus.publishedEnd, formatter.date(from: "2027-01-07T16:30:00+08:00"))
+        XCTAssertFalse(calculus.clock.isOvernight)
+    }
+
     func testSchoolRowsSeparateCalendarDigitsFromOptionalClocks() throws {
         let startOnly = try XCTUnwrap(USTCExamSchedule("2027-01-08 08:30"))
         XCTAssertEqual(startOnly.day, day)

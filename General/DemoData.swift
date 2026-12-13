@@ -4,14 +4,15 @@ import SwiftData
 /// Seeds in-memory SwiftData container with rich demo content in one place.
 enum DemoData {
     static func seed(_ context: ModelContext) {
+        let today = ProductCalendar.dayStart(.now)
         let curriculum = Curriculum()
         context.insert(curriculum)
 
         let primarySemester = Semester(
             jw_id: "251",
             name: "2025 秋季学期",
-            startDate: Date().stripTime().add(day: -30),
-            endDate: Date().stripTime().add(day: 120)
+            startDate: ProductCalendar.addingDays(-30, to: today),
+            endDate: ProductCalendar.addingDays(120, to: today)
         )
         primarySemester.curriculum = curriculum
         curriculum.semesters.append(primarySemester)
@@ -20,8 +21,8 @@ enum DemoData {
         let secondarySemester = Semester(
             jw_id: "241",
             name: "2024 春季学期",
-            startDate: Date().stripTime().add(day: -210),
-            endDate: Date().stripTime().add(day: -20)
+            startDate: ProductCalendar.addingDays(-210, to: today),
+            endDate: ProductCalendar.addingDays(-20, to: today)
         )
         secondarySemester.curriculum = curriculum
         curriculum.semesters.append(secondarySemester)
@@ -159,31 +160,7 @@ enum DemoData {
             in: context
         )
 
-        let exams: [Exam] = [
-            Exam(
-                lessonCode: "MATH10001.01",
-                courseName: "数学分析 B1",
-                typeName: "期末考试",
-                startDate: Date().stripTime() + DateComponents(day: -1, hour: 14, minute: 0),
-                endDate: Date().stripTime() + DateComponents(day: -1, hour: 16, minute: 30),
-                classRoomName: "5401",
-                classRoomBuildingName: "第五教学楼",
-                classRoomDistrict: "东区",
-                description: variedText("覆盖期中后所有章节")
-            ),
-            Exam(
-                lessonCode: "PHYS1000.02",
-                courseName: "大学物理 B1",
-                typeName: "期中考试",
-                startDate: Date().stripTime() + DateComponents(day: 7, hour: 9, minute: 0),
-                endDate: Date().stripTime() + DateComponents(day: 7, hour: 11, minute: 0),
-                classRoomName: "3203",
-                classRoomBuildingName: "第三教学楼",
-                classRoomDistrict: "西区",
-                description: variedText("注意携带计算器与实验报告", minExtra: 5, maxExtra: 90)
-            ),
-        ]
-        exams.forEach { context.insert($0) }
+        exams(relativeTo: today).forEach { context.insert($0) }
 
         let homeworkList: [Homework] = [
             Homework(
@@ -337,16 +314,16 @@ enum DemoData {
         in context: ModelContext
     ) {
         for (dayOffset, startHour, startMinute, durationMinutes, location) in schedule {
-            let (startDate, endDate) = lectureWindow(
-                dayOffset: dayOffset,
+            let window = campusWindow(
+                on: ProductCalendar.addingDays(dayOffset, to: Date().startOfWeek()),
                 startHour: startHour,
                 startMinute: startMinute,
                 durationMinutes: durationMinutes
             )
 
             let lecture = Lecture(
-                startDate: startDate,
-                endDate: endDate,
+                startDate: window.start,
+                endDate: window.end,
                 name: course.name,
                 location: location,
                 teacherName: teacher,
@@ -361,16 +338,40 @@ enum DemoData {
         }
     }
 
-    private static func lectureWindow(
-        dayOffset: Int,
-        startHour: Int,
-        startMinute: Int,
-        durationMinutes: Int
-    ) -> (Date, Date) {
-        let day = ProductCalendar.addingDays(dayOffset, to: Date().startOfWeek())
+    static func exams(relativeTo today: Date) -> [Exam] {
+        let past = campusWindow(on: ProductCalendar.addingDays(-1, to: today), startHour: 14, durationMinutes: 150)
+        let upcoming = campusWindow(on: ProductCalendar.addingDays(7, to: today), startHour: 9, durationMinutes: 120)
+        return [
+            Exam(
+                lessonCode: "MATH10001.01",
+                courseName: "数学分析 B1",
+                typeName: "期末考试",
+                startDate: past.start,
+                endDate: past.end,
+                classRoomName: "5401",
+                classRoomBuildingName: "第五教学楼",
+                classRoomDistrict: "东区",
+                description: variedText("覆盖期中后所有章节")
+            ),
+            Exam(
+                lessonCode: "PHYS1000.02",
+                courseName: "大学物理 B1",
+                typeName: "期中考试",
+                startDate: upcoming.start,
+                endDate: upcoming.end,
+                classRoomName: "3203",
+                classRoomBuildingName: "第三教学楼",
+                classRoomDistrict: "西区",
+                description: variedText("注意携带计算器与实验报告", minExtra: 5, maxExtra: 90)
+            ),
+        ]
+    }
+
+    private static func campusWindow(
+        on day: Date, startHour: Int, startMinute: Int = 0, durationMinutes: Int
+    ) -> DateInterval {
         let start = ProductCalendar.calendar.date(bySettingHour: startHour, minute: startMinute, second: 0, of: day)!
-        let end = ProductCalendar.calendar.date(byAdding: .minute, value: durationMinutes, to: start)!
-        return (start, end)
+        return DateInterval(start: start, duration: TimeInterval(durationMinutes * 60))
     }
 
     private static func variedText(_ base: String, minExtra: Int = 8, maxExtra: Int = 60) -> String {
