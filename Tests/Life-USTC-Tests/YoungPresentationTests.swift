@@ -105,7 +105,12 @@ final class YoungPresentationTests: XCTestCase {
             XCTAssertEqual(YoungModule.title(nil, code: module.code), module.title)
             XCTAssertEqual(YoungModule.title(module.code, code: nil), module.title)
         }
-        XCTAssertEqual(YoungModule.title("未来模块", code: "z"), "未来模块")
+        XCTAssertEqual(YoungModule.title("美", code: "d"), "德育")
+        XCTAssertEqual(YoungModule.title("未来模块", code: " z "), "智育")
+        XCTAssertEqual(YoungModule.title("未来模块", code: "future"), "未来模块")
+        XCTAssertEqual(YoungModule.title("美", code: "future"), "美")
+        XCTAssertEqual(YoungModule.title(nil, code: "future"), "future")
+        XCTAssertEqual(YoungModule.title(" 美 ", code: " "), "美育")
         XCTAssertNil(YoungModule.title(" ", code: nil))
     }
 

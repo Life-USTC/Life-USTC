@@ -12,9 +12,13 @@ struct YoungModule: Identifiable {
     ]
 
     static func title(_ name: String?, code: String?) -> String? {
-        guard let value = [name, code].compactMap({ $0?.trimmingCharacters(in: .whitespacesAndNewlines) })
-            .first(where: { !$0.isEmpty }) else { return nil }
-        return choices.first { $0.id == value || $0.code == value }?.title ?? value
+        let label = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if let code = code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty {
+            if let known = choices.first(where: { $0.code == code }) { return known.title }
+            return label.isEmpty ? code : label
+        }
+        guard !label.isEmpty else { return nil }
+        return choices.first { $0.id == label || $0.code == label }?.title ?? label
     }
 }
 
