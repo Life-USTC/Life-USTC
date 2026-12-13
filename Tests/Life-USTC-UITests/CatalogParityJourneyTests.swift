@@ -143,7 +143,7 @@ final class CatalogParityJourneyTests: XCTestCase {
         app.launch()
         PrimaryNavigation.select("Campus", index: 2, in: app)
         open("discover_catalog")
-        openPublicSchedule()
+        openPublicSchedule(titled: "Public schedule")
         XCTAssertTrue(app.buttons["public_schedule_1001_section"].waitForExistence(timeout: 10))
         open("public_schedule_filters")
         type("MATH101.01", into: "public_schedule_section_code")
@@ -258,20 +258,26 @@ final class CatalogParityJourneyTests: XCTestCase {
         open("discover_catalog")
         XCTAssertTrue(app.buttons["catalog_section_42"].waitForExistence(timeout: 10))
         publicScheduleCapture("Catalog", language: language)
-        openPublicSchedule()
+        openPublicSchedule(titled: language == "en" ? "Public schedule" : "公开课表")
         XCTAssertTrue(app.buttons["public_schedule_1001_section"].waitForExistence(timeout: 10))
         waitForRequest("/api/catalog/schedules", query: ["page": "1", "pageSize": "30", "locale": language == "en" ? "en-us" : "zh-cn"])
         publicScheduleCapture("Results", language: language)
     }
 
     @MainActor
-    private func openPublicSchedule() {
+    private func openPublicSchedule(titled title: String) {
         let link = app.buttons["catalog_public_schedule"]
         reveal(link)
-        let label = link.staticTexts.firstMatch
-        XCTAssertTrue(label.waitForExistence(timeout: 10))
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: label)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
+        guard requireJourneyCondition("Expected one visible \(title) label inside the link", timeout: 10, condition: {
+            guard let button = try? link.snapshot(), button.isEnabled, button.label == title else { return false }
+            let labels = button.children.filter { $0.elementType == .staticText && $0.label == title }
+            guard labels.count == 1, let label = labels.first else { return false }
+            return !label.frame.isEmpty && button.frame.contains(label.frame)
+        }) else { return }
+        let label = link.children(matching: .staticText)[title]
+        guard requireJourneyCondition("Expected a tappable \(title) label", timeout: 10, condition: {
+            label.isHittable
+        }) else { return }
         label.tap()
         XCTAssertTrue(app.buttons["public_schedule_filters"].waitForExistence(timeout: 10))
     }
