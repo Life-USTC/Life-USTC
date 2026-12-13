@@ -3,6 +3,11 @@ name: Screenshots
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      diagnose:
+        description: "Diagnose demo app stalls on one English iPhone without publishing"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -16,7 +21,7 @@ concurrency:
 
 jobs:
   snapshot:
-    name: Screenshots (${{ matrix.locale }}, ${{ matrix.device.slug }})
+    name: Screenshots (${{ matrix.locale }}, ${{ matrix.device }})
     runs-on: macos-26
     timeout-minutes: 60
     permissions:
@@ -24,19 +29,14 @@ jobs:
     env:
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       SNAPSHOT_LOCALE: ${{ matrix.locale }}
-      SNAPSHOT_DEVICE: ${{ matrix.device.name }}
-      SNAPSHOT_EXPECTED_DEVICES: '["${{ matrix.device.name }}"]'
+      SNAPSHOT_DEVICE: ${{ matrix.device == 'iphone' && 'iPhone 14 Pro Max' || 'iPad Pro 13-inch (M5)' }}
       GOCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-cache
       GOMODCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-mod-cache
     strategy:
       fail-fast: false
       matrix:
-        locale: [en-US, zh-Hans]
-        device:
-          - name: iPhone 14 Pro Max
-            slug: iphone
-          - name: iPad Pro 13-inch (M5)
-            slug: ipad
+        locale: ${{ fromJSON(inputs.diagnose && '["en-US"]' || '["en-US", "zh-Hans"]') }}
+        device: ${{ fromJSON(inputs.diagnose && '["iphone"]' || '["iphone", "ipad"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,7 +78,13 @@ jobs:
       - name: Run Fastlane Snapshot
         env:
           TZ: Asia/Shanghai
+          DIAGNOSE: ${{ inputs.diagnose }}
         run: |
+          if [[ "$DIAGNOSE" == "true" ]]; then
+            python3 -u scripts/diagnose_snapshot_stall.py &
+            sampler=$!
+            trap 'kill "$sampler" 2>/dev/null || true' EXIT
+          fi
           bundle exec fastlane snapshot \
             --languages "$SNAPSHOT_LOCALE" \
             --devices "$SNAPSHOT_DEVICE" \
@@ -100,7 +106,7 @@ jobs:
 
           output = Path(os.environ['RUNNER_TEMP']) / 'snapshot-results'
           output.mkdir(exist_ok=True)
-          expected = set(json.loads(os.environ['SNAPSHOT_EXPECTED_DEVICES']))
+          expected = {os.environ['SNAPSHOT_DEVICE']}
           bundles = list((Path(os.environ['RUNNER_TEMP']) / 'snapshot-derived-data/Logs/Test').glob('*.xcresult'))
           if not bundles:
               raise SystemExit('No official screenshot result bundle was retained')
@@ -181,7 +187,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-screenshots-${{ github.run_id }}-${{ matrix.locale }}-${{ matrix.device.slug }}
+          name: ios-screenshots-${{ github.run_id }}-${{ matrix.locale }}-${{ matrix.device }}
           path: screenshots/${{ matrix.locale }}/*.png
           if-no-files-found: warn
 
@@ -189,7 +195,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-snapshot-logs-${{ github.run_id }}-${{ matrix.locale }}-${{ matrix.device.slug }}
+          name: ios-snapshot-logs-${{ github.run_id }}-${{ matrix.locale }}-${{ matrix.device }}
           path: |
             ~/Library/Logs/snapshot/**
             ${{ runner.temp }}/snapshot-results/*.json
@@ -198,7 +204,7 @@ jobs:
   publish:
     name: Publish screenshots
     needs: snapshot
-    if: needs.snapshot.result == 'success'
+    if: needs.snapshot.result == 'success' && !inputs.diagnose
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
