@@ -18,28 +18,6 @@ prefix func ! <T>(lhs: Binding<T?>) -> Binding<T> {
     Binding(get: { lhs.wrappedValue! }, set: { lhs.wrappedValue = $0 })
 }
 
-struct FlipableCard<Main: View, Settings: View>: View {
-    @Binding var flipped: Bool
-    var flippedDegrees: Double { flipped ? 180 : 0 }
-
-    var mainView: () -> Main
-    var settingsView: () -> Settings
-
-    var body: some View {
-        ZStack {
-            mainView()
-                .card()
-                .flipRotate(flippedDegrees)
-                .opacity(flipped ? 0 : 1)
-
-            settingsView()
-                .card()
-                .flipRotate(-180 + flippedDegrees)
-                .opacity(flipped ? 1 : 0)
-        }
-    }
-}
-
 extension View {
     func hStackTrailing() -> some View {
         HStack {
@@ -86,13 +64,6 @@ extension View {
                 RoundedRectangle(cornerRadius: 15)
                     .fill(Color("BackgroundWhite"))
             }
-    }
-
-    func flipRotate(_ degrees: Double) -> some View {
-        rotation3DEffect(
-            Angle(degrees: degrees),
-            axis: (x: 0.0, y: 1.0, z: 0.0)
-        )
     }
 
     @ViewBuilder
