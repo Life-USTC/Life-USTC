@@ -511,12 +511,90 @@ final class ServerDataProviderTests: XCTestCase {
         client.clearTokens()
         let account = ServerAccountStore(client: client, learningContext: context, isPresentingDemo: { false })
 
+        XCTAssertNil(account.calendarExportSession)
         await account.loadUser()
 
+        XCTAssertNotNil(account.calendarExportSession)
         try assertNoLearningSnapshot(context)
         try assertIndependentDataRemains(context)
         XCTAssertTrue(MockURLProtocol.capturedRequests.isEmpty)
         XCTAssertNil(account.user)
+    }
+
+    @MainActor
+    func testFailedCacheResetBlocksLocalExportsUntilRetryAndKeepsDemoSeparate() async throws {
+        let context = try makeContext()
+        try seedLearningSnapshot(context)
+        let client = makeClient()
+        client.clearTokens()
+        var showingDemo = false
+        var canClear = false
+        let account = ServerAccountStore(
+            client: client, learningContext: context, isPresentingDemo: { showingDemo }
+        ) { target in
+            guard canClear else { throw CocoaError(.fileWriteNoPermission) }
+            try ServerDataProvider.clearCachedLearningData(context: target)
+        }
+
+        await account.loadUser()
+        XCTAssertNotNil(account.error)
+        XCTAssertNil(account.calendarExportSession)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Exam>()), 1)
+        showingDemo = true
+        let demo = try XCTUnwrap(account.calendarExportSession)
+        showingDemo = false
+        XCTAssertNil(account.calendarExportSession)
+
+        canClear = true
+        await account.loadUser()
+        XCTAssertNil(account.error)
+        XCTAssertNotEqual(try XCTUnwrap(account.calendarExportSession), demo)
+        try assertNoLearningSnapshot(context)
+    }
+
+    @MainActor
+    func testPendingResetSurvivesRelaunchAndProfileLoadUntilCompleteRefresh() async throws {
+        let context = try makeContext()
+        try seedLearningSnapshot(context)
+        let suite = "LearningReset.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let cannotClear: @MainActor (ModelContext?) throws -> Void = { _ in
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        let previous = ServerAccountStore(
+            client: makeClient(), learningContext: context, isPresentingDemo: { false },
+            resetStore: defaults, clearLearningData: cannotClear
+        )
+        previous.logout()
+        XCTAssertNil(previous.calendarExportSession)
+
+        let client = makeClient()
+        let next = ServerAccountStore(
+            client: client, learningContext: context, isPresentingDemo: { false },
+            resetStore: defaults, clearLearningData: cannotClear
+        )
+        MockURLProtocol.requestHandler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+             Data(#"{"id":"next-owner"}"#.utf8))
+        }
+        await next.loadUser()
+        XCTAssertEqual(next.user?.id, "next-owner")
+        XCTAssertNil(next.calendarExportSession)
+
+        stubSections([42: section(42, date: "2026-10-23", weekIndex: nil)], failingSection: 42)
+        await next.refreshLearningData()
+        XCTAssertNotNil(next.learningSyncError)
+        XCTAssertNil(next.calendarExportSession)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Exam>()), 1)
+
+        stubSections([:])
+        await next.refreshLearningData()
+        try assertNoLearningSnapshot(context)
+        XCTAssertNotNil(next.calendarExportSession)
+        XCTAssertTrue(defaults.persistentDomain(forName: suite)?.isEmpty ?? true)
+        client.clearTokens()
+        XCTAssertNil(next.calendarExportSession, "The session notification may still be pending")
     }
 
     @MainActor
@@ -531,6 +609,7 @@ final class ServerDataProviderTests: XCTestCase {
 
         await account.loadUser()
 
+        XCTAssertNil(account.calendarExportSession, "An offline profile cannot establish calendar ownership")
         XCTAssertEqual(try context.fetch(FetchDescriptor<Course>()).map(\.name), ["Cached course"])
         XCTAssertEqual(try context.fetch(FetchDescriptor<Exam>()).map(\.courseName), ["Cached exam"])
         XCTAssertEqual(account.error, "Offline fixture")

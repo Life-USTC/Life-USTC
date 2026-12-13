@@ -36,14 +36,8 @@ struct ExamDetailView: View {
         .overlay { if isRefreshing && exams.isEmpty { ProgressView() } }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    Task {
-                        try? await CalendarSaveHelper.saveExams()
-                    }
-                } label: {
-                    Label("Save to Calendar", systemImage: "calendar.badge.plus")
-                }
-                .disabled(isRefreshing)
+                CalendarExportButton(export: .exams)
+                    .disabled(isRefreshing)
 
                 Button {
                     refreshID += 1
