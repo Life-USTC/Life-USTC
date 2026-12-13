@@ -57,8 +57,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         try open("catalog_section_42")
         try detailIdentity(page: "AnonymousSection")
         let signIn = app.buttons["section_sign_in"]
-        reveal(signIn)
-        XCTAssertTrue(signIn.waitForExistence(timeout: 10))
+        try reveal(signIn)
         XCTAssertTrue(signIn.isEnabled && signIn.isHittable)
         capture("AnonymousSignIn")
         XCTAssertFalse(fixture.requests.contains { $0.headers["authorization"] != nil })
@@ -70,17 +69,15 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         try identity(course, fields: [CatalogIdentityAcceptanceFacts.courseCode, courseName])
         try captureIdentity(course, labels: [courseCodeLabel, courseName], page: "CourseCatalog")
         try open("catalog_course_1001")
-        try text(courseName)
-        try text(courseCodeLabel)
-        let courseHeader = app.collectionViews.cells.containing(NSPredicate(format: "label == %@", courseCodeLabel))
-        XCTAssertEqual(courseHeader.count, 1)
-        try captureIdentity(courseHeader.element, labels: [courseCodeLabel, courseName], page: "CourseDetail")
+        try detailHeader(
+            title: chinese ? "课程详情" : "Course details", code: courseCodeLabel,
+            labels: [courseCodeLabel, courseName], page: "CourseDetail"
+        )
         try sectionRow("catalog_section_42", page: "CourseHistory")
         try open("catalog_section_42")
         try detailIdentity(page: "SectionDetail")
         let role = app.buttons["section_kind"]
-        reveal(role)
-        XCTAssertTrue(role.waitForExistence(timeout: 10))
+        try reveal(role)
         XCTAssertTrue(role.label.contains(chinese ? "修读" : "Enrolled"))
         capture("SectionRole")
         try back(to: app.buttons["catalog_section_42"])
@@ -90,8 +87,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         try sectionRow("catalog_section_42", page: "TeacherHistory")
         try open("catalog_section_44")
         let fallback = app.collectionViews.staticTexts.matching(NSPredicate(format: "label == %@", CatalogIdentityAcceptanceFacts.historicalCode)).firstMatch
-        reveal(fallback)
-        XCTAssertTrue(fallback.waitForExistence(timeout: 10))
+        try reveal(fallback)
         XCTAssertEqual(fallback.label, CatalogIdentityAcceptanceFacts.historicalCode)
         XCTAssertEqual(app.collectionViews.staticTexts.matching(NSPredicate(format: "label == %@", CatalogIdentityAcceptanceFacts.historicalCode)).count, 1, "The fallback appears once inside section content, excluding its navigation title")
         XCTAssertTrue(app.otherElements["section_historical"].exists || app.staticTexts["section_historical"].exists)
@@ -104,8 +100,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         XCTAssertEqual(identityCells.element.staticTexts.element.label, CatalogIdentityAcceptanceFacts.historicalCode)
         try captureIdentity(identityCells.element, labels: [CatalogIdentityAcceptanceFacts.historicalCode], page: "MissingContextHistoricalSection")
         let scheduleTeacher = app.buttons["section_schedule_901_teacher_3"]
-        reveal(scheduleTeacher)
-        XCTAssertTrue(scheduleTeacher.waitForExistence(timeout: 10))
+        try reveal(scheduleTeacher)
         XCTAssertTrue(scheduleTeacher.isHittable)
         XCTAssertTrue(scheduleTeacher.label.contains(teacherName), "The independent schedule teacher is retained")
         try captureIdentity(scheduleTeacher, labels: [teacherName], page: "HistoricalScheduleTeacher")
@@ -120,8 +115,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         try open("subscription_import_semester")
         try open("2026 Fall")
         let input = app.textViews["subscription_import_input"]
-        reveal(input)
-        XCTAssertTrue(input.waitForExistence(timeout: 10))
+        try reveal(input)
         input.tap()
         input.typeText(CatalogIdentityAcceptanceFacts.courseCode)
         let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", CatalogIdentityAcceptanceFacts.courseCode), object: input)
@@ -184,27 +178,43 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
 
     @MainActor
     private func detailIdentity(page: String) throws {
-        try text(courseName)
-        try text(teacherName)
-        try text(sectionCodeLabel)
-        try text(semesterLabel)
-        let header = app.collectionViews.cells.containing(NSPredicate(format: "label == %@", sectionCodeLabel))
-        XCTAssertEqual(header.count, 1)
-        try captureIdentity(header.element, labels: [courseName, teacherName, sectionCodeLabel, semesterLabel], page: page)
+        try detailHeader(
+            title: CatalogIdentityAcceptanceFacts.sectionCode, code: sectionCodeLabel,
+            labels: [courseName, teacherName, sectionCodeLabel, semesterLabel], page: page
+        )
     }
 
     @MainActor
-    private func captureIdentity(_ container: XCUIElement, labels: [String], page: String) throws {
+    private func detailHeader(title: String, code: String, labels: [String], page: String) throws {
+        // The source row and the destination both contain the course name during a push.
+        let header = app.collectionViews.cells.containing(NSPredicate(format: "label == %@", code))
+        let titleBar = app.navigationBars[title]
+        guard requireJourneyCondition(
+            "Missing unique header on \(page)", timeout: 10,
+            condition: { titleBar.exists && header.count == 1 }
+        ) else { return }
+        try captureIdentity(header.element, labels: labels, page: page, checkTextHit: true)
+    }
+
+    @MainActor
+    private func captureIdentity(
+        _ container: XCUIElement, labels: [String], page: String, checkTextHit: Bool = false
+    ) throws {
         for (index, label) in labels.enumerated() {
-            try captureIdentityField(container, label: label, page: "\(page)-Field\(index + 1)")
+            try captureIdentityField(
+                container, label: label, page: "\(page)-Field\(index + 1)", checkTextHit: checkTextHit
+            )
         }
     }
 
     @MainActor
-    private func captureIdentityField(_ container: XCUIElement, label: String, page: String) throws {
+    private func captureIdentityField(
+        _ container: XCUIElement, label: String, page: String, checkTextHit: Bool
+    ) throws {
         let deadline = ProcessInfo.processInfo.systemUptime + 10
         var covered: CGFloat = 0
         var firstFrame: CGRect?
+        var previousPan: IdentityPan?
         var part = 0
         for action in 0...8 {
             let content = try container.snapshot()
@@ -259,13 +269,21 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
             if let firstFrame, !hasSameSize(firstFrame, target) {
                 throw failure("Identity geometry changed during capture for \(label): \(firstFrame) -> \(target)")
             }
+            if let previousPan, let issue = previousPan.issue(after: target, in: viewport) {
+                throw failure("\(page): \(issue)")
+            }
             let from = max(0, viewport.minY - target.minY)
-            let to = min(target.height, viewport.maxY - target.minY)
+            // Equality at the lower edge is complete. Subtraction can lose a few ULPs.
+            let to = target.maxY <= viewport.maxY ? target.height : viewport.maxY - target.minY
             let fits = viewport.contains(target)
             // A near-fitting field may use overlapping originals instead of chasing a narrow alignment window.
             let readablePrefix = from == 0 && to >= min(target.height, viewport.height / 2)
             if fits || covered > 0 || readablePrefix {
                 guard from <= covered && to > covered else { throw failure("Readable identity segments must overlap without gaps") }
+                if checkTextHit && part == 0 {
+                    let field = container.staticTexts.matching(NSPredicate(format: "label == %@", label)).element
+                    guard field.isHittable else { throw failure("Detail text is not hittable: \(label)") }
+                }
                 if firstFrame == nil { firstFrame = target }
                 part += 1
                 let geometry = XCTAttachment(string: "label=\(label)\nfield=\(target)\nviewport=\(viewport)\ncovered=\(from)...\(to)/\(target.height)")
@@ -278,21 +296,13 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
                 if covered >= target.height { return }
             }
             guard action < 8 else { throw failure("Identity was not fully captured within eight native drags") }
-            let visibleCoverage = max(0, to - from)
-            let limit = min(300, min(viewport.height / 2 - 8, covered > 0 ? visibleCoverage - 8 : viewport.height / 2 - 8))
-            let desired: CGFloat
-            if covered == 0 {
-                // Correct only the missing edge; do not force an otherwise readable field to top + 8.
-                desired = target.minY < viewport.minY ? viewport.minY - target.minY : viewport.maxY - min(target.height, viewport.height / 2) - target.minY
-            } else {
-                desired = -min(limit, target.height - covered + 8)
+            guard let pan = IdentityPan(field: target, viewport: viewport, covered: covered) else {
+                throw failure("No safe native pan for \(page) in \(viewport)")
             }
-            guard limit >= 12, desired != 0 else { throw failure("No safe effective native pan distance") }
-            let distance = max(12, min(limit, abs(desired)))
-            let shift = desired < 0 ? -distance : distance
-            let origin = app.coordinate(withNormalizedOffset: .zero)
-            let start = origin.withOffset(CGVector(dx: viewport.midX - application.frame.minX, dy: viewport.midY - application.frame.minY))
-            let end = start.withOffset(CGVector(dx: 0, dy: shift))
+            previousPan = pan
+            let endpoints = pan.offsets(in: application.frame)
+            let start = app.coordinate(withNormalizedOffset: endpoints.start)
+            let end = app.coordinate(withNormalizedOffset: endpoints.end)
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.2)
         }
     }
@@ -308,8 +318,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
 
     @MainActor
     private func identity(_ element: XCUIElement, fields: [String]) throws {
-        reveal(element)
-        guard element.waitForExistence(timeout: 10) else { throw failure("Missing identity row") }
+        try reveal(element)
         let label = element.label
         var remainder = label.startIndex..<label.endIndex
         for field in fields {
@@ -318,16 +327,6 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
             }
             remainder = range.upperBound..<label.endIndex
         }
-    }
-
-    @discardableResult
-    @MainActor
-    private func text(_ label: String) throws -> XCUIElement {
-        let element = app.staticTexts.matching(NSPredicate(format: "label == %@", label)).firstMatch
-        reveal(element)
-        guard element.waitForExistence(timeout: 10) else { throw failure("Missing text: \(label)") }
-        XCTAssertTrue(element.isHittable)
-        return element
     }
 
     @MainActor
@@ -346,22 +345,17 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
 
     @MainActor
     private func activate(_ element: XCUIElement) throws {
-        reveal(element)
-        guard element.waitForExistence(timeout: 10) else { throw failure("Missing native control") }
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: element)
-        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed else { throw failure("Control not actionable") }
+        try reveal(element)
+        guard requireJourneyCondition(
+            "Control not actionable", timeout: 10, condition: { element.isEnabled && element.isHittable }
+        ) else { return }
         element.tap()
     }
 
     @MainActor
-    private func reveal(_ element: XCUIElement) {
-        for _ in 0..<8 {
-            if element.exists && element.isHittable { return }
-            app.swipeUp()
-        }
-        for _ in 0..<8 {
-            if element.exists && element.isHittable { return }
-            app.swipeDown()
+    private func reveal(_ element: XCUIElement) throws {
+        guard app.revealJourneyButton(element) || element.waitForExistence(timeout: 10) else {
+            throw failure("Missing native control")
         }
     }
 
@@ -380,6 +374,55 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         hierarchy.name = prefix + "-AX"
         hierarchy.lifetime = .keepAlways
         add(hierarchy)
+    }
+}
+
+/// Keep both ends in the content pane and leave an overlap after a partial capture.
+private struct IdentityPan {
+    let field: CGRect
+    let viewport: CGRect
+    let shift: CGFloat
+
+    init?(field: CGRect, viewport: CGRect, covered: CGFloat) {
+        self.field = field
+        self.viewport = viewport
+        let distance: CGFloat
+        var limit = min(300, viewport.height - 64)
+        if covered > 0 {
+            let visible = covered - max(0, viewport.minY - field.minY)
+            limit = min(limit, visible - 16)
+            distance = covered - field.height
+        } else if field.minY < viewport.minY {
+            distance = viewport.minY - field.minY
+        } else {
+            // Bring the bottom into view or align a tall label just inside the top edge.
+            distance = viewport.maxY - field.minY - min(field.height, viewport.height - 48)
+        }
+        guard limit >= 48, distance != 0 else { return nil }
+        // A 12pt drag left the native list stationary. Allow for the drag threshold
+        // even when only a few points of the label extend below the visible pane.
+        let travel = min(limit, max(48, abs(distance) + 20))
+        shift = distance < 0 ? -travel : travel
+    }
+
+    func offsets(in application: CGRect) -> (start: CGVector, end: CGVector) {
+        let x = (viewport.midX - application.minX) / application.width
+        let y = viewport.midY - application.minY
+        return (
+            CGVector(dx: x, dy: (y - shift / 2) / application.height),
+            CGVector(dx: x, dy: (y + shift / 2) / application.height)
+        )
+    }
+
+    func issue(after next: CGRect, in pane: CGRect) -> String? {
+        // Search chrome can collapse while the list scrolls. Measure the missing
+        // edge relative to the new content pane, not just its screen coordinate.
+        let progress = shift < 0
+            ? (field.maxY - viewport.maxY) - (next.maxY - pane.maxY)
+            : (next.minY - pane.minY) - (field.minY - viewport.minY)
+        guard progress <= 0 else { return nil }
+        let reason = progress == 0 ? "stalled" : "reversed"
+        return "Pan \(reason) by \(shift)pt. Field \(field) → \(next), viewport \(viewport) → \(pane)"
     }
 }
 
