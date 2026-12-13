@@ -19,7 +19,8 @@ extension View {
 struct LoginConfirmation {
     private(set) var id: UUID?
 
-    mutating func begin() -> UUID {
+    mutating func begin() -> UUID? {
+        guard id == nil else { return nil }
         let id = UUID()
         self.id = id
         return id
@@ -27,12 +28,13 @@ struct LoginConfirmation {
 
     mutating func finish(_ id: UUID) -> Bool {
         guard self.id == id else { return false }
-        cancel()
+        self.id = nil
         return true
     }
 
-    mutating func cancel() {
-        id = nil
+    mutating func leave(presentingLoginBrowser: Bool) {
+        // The university's full-screen browser can temporarily cover the form.
+        if !presentingLoginBrowser { id = nil }
     }
 }
 
@@ -140,7 +142,7 @@ struct USTCCASLoginView: View {
                         Text("Graduate")
                             .tag(USTCStudentType.graduate)
                     }
-                    .focused($focusField, equals: .password)
+                    .focused($focusField, equals: .studentType)
                     .submitLabel(.done)
                     .pickerStyle(.segmented)
                     .frame(width: 200)
@@ -163,6 +165,7 @@ struct USTCCASLoginView: View {
             }
             .accessibilityIdentifier("login_submit_button")
             .keyboardShortcut(.defaultAction)
+            .disabled(confirmation.id != nil)
         }
         .padding(.horizontal, 30)
         .alert(
@@ -187,8 +190,10 @@ struct USTCCASLoginView: View {
             }
         )
         .onDisappear {
-            confirmation.cancel()
+            confirmation.leave(presentingLoginBrowser: ustcCasClient.loginWebViewController != nil)
+            guard confirmation.id == nil else { return }
             showSuccessAlert = false
+            showFailedAlert = false
         }
         .if(title != nil) { view in
             view.navigationTitle(title!)
@@ -203,8 +208,8 @@ struct USTCCASLoginView: View {
     }
 
     func checkAndLogin() {
+        guard let id = confirmation.begin() else { return }
         focusField = nil
-        let id = confirmation.begin()
 
         Task {
             do {
