@@ -32,6 +32,39 @@ final class CampusJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testFeatureLayoutPersistsAndSearchShowsMatchingServicesOrAnEmptyState() {
+        launchDiscover()
+        open("discover_university")
+        let layout = app.buttons.matching(identifier: "feature_layout")
+        let showList = layout.matching(NSPredicate(format: "label == 'Show as List'")).element
+        let showGrid = layout.matching(NSPredicate(format: "label == 'Show as Grid'")).element
+        XCTAssertTrue(showList.waitForExistence(timeout: 10))
+        open("feature_layout")
+        XCTAssertTrue(showGrid.waitForExistence(timeout: 5))
+
+        app.terminate()
+        launchDiscover()
+        open("discover_university")
+        XCTAssertTrue(showGrid.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["feature_curriculum"].exists)
+        open("feature_layout")
+        XCTAssertTrue(showList.waitForExistence(timeout: 5))
+
+        let field = app.searchFields.element
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let exam = app.buttons["feature_exam"]
+        XCTAssertTrue(exam.exists)
+        field.tap()
+        field.typeText("cUrRiC")
+        let curriculum = app.buttons["feature_curriculum"]
+        waitUntil { curriculum.exists && !exam.exists }
+        field.typeText("zzz")
+        let empty = app.descendants(matching: .any).matching(identifier: "feature_search_empty").firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        XCTAssertFalse(curriculum.exists)
+    }
+
+    @MainActor
     func testCatalogSearchOpensNativeSectionCourseAndTeacherDetails() throws {
         launchDiscover()
         capture("Discover")

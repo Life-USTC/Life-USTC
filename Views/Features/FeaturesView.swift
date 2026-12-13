@@ -69,6 +69,7 @@ struct FeaturesView: View {
         .overlay {
             if sections.isEmpty {
                 ContentUnavailableView.search(text: searchText)
+                    .accessibilityIdentifier("feature_search_empty")
             }
         }
         .navigationTitle("Features")
@@ -80,9 +81,10 @@ struct FeaturesView: View {
                 } label: {
                     Label(style.next.action, systemImage: style.next.icon)
                 }
+                .accessibilityIdentifier("feature_layout")
             }
         }
-        .searchable(text: $searchText)
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always))
     }
 
     private func grid(_ sections: [FeatureSection]) -> some View {
