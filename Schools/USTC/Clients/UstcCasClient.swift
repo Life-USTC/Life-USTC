@@ -46,8 +46,6 @@ class USTCCASClient: LoginClientProtocol {
 
     @MainActor
     private func presentLoginWebView(_ id: UUID) -> Bool {
-        // The browser can complete with a different university account.
-        USTCExtraCourseOwner.forgetSession(in: .standard)
         let hosting = UIHostingController(
             rootView: Browser(
                 useReeed: false,
@@ -79,7 +77,16 @@ class USTCCASClient: LoginClientProtocol {
         guard topController.viewIfLoaded?.window != nil, !topController.isBeingDismissed else { return false }
         loginWebViewController = navigationController
         topController.present(navigationController, animated: true)
-        return navigationController.presentingViewController != nil
+        guard navigationController.presentingViewController != nil else { return false }
+
+        // The browser can complete with a different university account. Keep
+        // only service logins that still depend on this chooser.
+        USTCExtraCourseOwner.forgetSession(in: .standard)
+        let awaitingAAS = LoginClient(USTCAASClient.ustcAAS).clearLoginStatus(preservingCASWait: true)
+        let awaitingBlackboard = LoginClient(USTCBlackboardClient.ustcBlackboard).clearLoginStatus(preservingCASWait: true)
+        USTCScoreRefresh.shared.invalidate(preservingCASWait: awaitingAAS)
+        BlackboardHomeworkRefresh.shared.invalidate(preservingCASWait: awaitingBlackboard)
+        return true
     }
 
     @MainActor

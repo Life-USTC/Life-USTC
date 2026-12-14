@@ -166,6 +166,8 @@
 "Less" = "收起";
 
 "Score" = "成绩单";
+"Couldn’t load a complete grade report." = "未能加载完整的成绩单。";
+"Refresh to load grades for this sign-in." = "请刷新以查看当前账号的成绩。";
 "No Score Data" = "暂无成绩";
 "Your scores will appear here once available" = "成绩公布后将在这里显示。";
 "Semester: %@" = "选择学期：%@";
@@ -226,6 +228,11 @@
 "Semester" = "学期";
 "Chart" = "图表";
 "Credits" = "学分";
+"Credits %@" = "%@ 学分";
+"Course code %@" = "课程代码 %@";
+"Grade" = "成绩";
+"Grade point" = "绩点";
+"Grade unavailable" = "暂无成绩";
 "TBC" = "待定";
 
 "No More Exam..." = "无更多考试";
@@ -586,11 +593,13 @@
 "Add a section subscription or sign in again to enable calendar access." = "请订阅教学班或重新登录，以启用日历访问权限。";
 "Todo Unavailable" = "待办不可用";
 "This todo may have been deleted." = "此待办可能已被删除。";
+"Couldn’t load this todo. Try again." = "未能加载此待办，请重试。";
 
 "Homework Status" = "作业状态";
 "Sign in to view your subscribed homework." = "登录以查看订阅教学班的作业。";
 "No Homework" = "暂无作业";
 "Couldn’t refresh Blackboard assignments." = "未能刷新 Blackboard 作业。";
+"Refresh to load Blackboard assignments for this sign-in." = "请刷新以加载当前账号的 Blackboard 作业。";
 "No shared homework matches this status." = "没有符合此状态的共享作业。";
 "Shared Homework" = "共享作业";
 "No completion required" = "无需标记完成";

@@ -46,6 +46,7 @@ private struct WorkspaceEventDestination: View {
                 ServerHomeworkDetailView(homeworkID: target.id)
             case .todo:
                 ServerTodoDetailView(todoID: target.id)
+                    .id(target.id)
             case .youngEvent:
                 YoungEventDetailView(youngId: target.id)
             }

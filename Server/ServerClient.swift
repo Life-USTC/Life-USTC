@@ -168,6 +168,7 @@ enum ServerError: LocalizedError {
     case forbidden(String)
     case badRequest(String)
     case notFound
+    case methodNotAllowed(String)
     case serverError(String)
     case networkError(Error)
     case decodingError(Error)
@@ -182,7 +183,7 @@ enum ServerError: LocalizedError {
             return msg
         case .notFound:
             return String(localized: "Resource not found")
-        case .serverError(let msg):
+        case .methodNotAllowed(let msg), .serverError(let msg):
             return msg
         case .networkError(let error):
             return error.localizedDescription
@@ -362,6 +363,7 @@ final class ServerClient: @unchecked Sendable {
             let errResp = try? decoder.decode(ServerErrorResponse.self, from: data)
             let msg = errResp?.error ?? "Server error (\(httpResponse.statusCode))"
             logger.error("Server error \(httpResponse.statusCode): \(msg)")
+            if httpResponse.statusCode == 405 { throw ServerError.methodNotAllowed(msg) }
             throw ServerError.serverError(msg)
         }
     }

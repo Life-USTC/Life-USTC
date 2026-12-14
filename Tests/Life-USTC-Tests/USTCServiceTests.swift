@@ -268,7 +268,7 @@ final class USTCModelTests: XCTestCase {
         MockURLProtocol.reset()
         defer { MockURLProtocol.reset() }
         MockURLProtocol.stubData(Data(#"{"overview":{"gpa":3.5},"stdGradeRank":{"majorName":"Mathematics","majorRank":2,"majorStdCount":50},"semesters":[{"scores":[{"courseNameCh":"Calculus","courseCode":"MATH101","lessonCode":"MATH101.01","semesterAssoc":301,"semesterCh":"Fall","credits":4,"gp":"","scoreCh":95},{"courseNameCh":"Physics","gp":"3.7","credits":"2.0"}]}]}"#.utf8))
-        let report = try await USTCAASService(session: MockURLProtocol.mockSession()).fetchScores()
+        let report = try await USTCAASService(session: MockURLProtocol.mockSession()).fetchScores().report
         XCTAssertEqual(report.gpa, 3.5)
         XCTAssertEqual(report.majorName, "Mathematics")
         XCTAssertEqual(report.majorRank, 2)

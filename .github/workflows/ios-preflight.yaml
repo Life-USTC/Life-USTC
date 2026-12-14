@@ -36,8 +36,8 @@ jobs:
 
       - name: Require only the isolated control on the candidate
         run: |
-          test "$(git rev-parse 'HEAD^^{tree}')" = fdb4dc0d9737b9ccb0ffdb9aaf7c510280dae97f
-          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/ios-preflight.yaml
+          test "$(git rev-parse 'HEAD^2^{tree}')" = 5311841199b1af8c0526e77a4e78f78e7a1cb3df
+          test "$(git diff --name-only HEAD^2 HEAD)" = .github/workflows/ios-preflight.yaml
 
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -144,7 +144,7 @@ jobs:
             -resultBundlePath TestResults/unit.xcresult \
             -quiet
 
-      - name: Run the five new UI journeys
+      - name: Run the seven focused UI journeys
         if: "!cancelled() && steps.native_boot.outcome == 'success'"
         timeout-minutes: 25
         run: |
@@ -158,6 +158,8 @@ jobs:
             -only-testing:Life-USTC-UITests/CampusJourneyTests/testUniversityTimetableShowsPublishedTimesAndDistinguishesEmptySunday \
             -only-testing:Life-USTC-UITests/E2ETests/testAdditionalCoursesRetriesPublicCatalogAndPreservesSelection \
             -only-testing:Life-USTC-UITests/E2ETests/testBlackboardShowsBothDemoDeadlinesInCampusTime \
+            -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testHomeShowsActionableGroupsAndTypedDestinations \
+            -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testTodoCreateDeleteRefreshesHomeAndCalendar \
             -clonedSourcePackagesDirPath SourcePackages \
             -disableAutomaticPackageResolution \
             -onlyUsePackageVersionsFromResolvedFile \
@@ -181,8 +183,8 @@ jobs:
                       yield node
                   yield from cases(node.get('children', []))
           for suite, count, expected in [
-              ('unit', 616, '05b44e3a1086f0a7c45f0474d764e1c3d3e2bfe794ea144bd9d374b0c5ce88f2'),
-              ('ui', 5, '89f2e6a3e15fc605380c04ef6481b5adc184b7d4958fc34e171ff35bfac95cd6')
+              ('unit', 645, '960363a044c828f4b575669902a06e5f72b0bd960400f62bfa695db5eff2bb2a'),
+              ('ui', 7, '5042886df39968d2511c7f099a7a2c47ccb51a738de131345a86b31ffc4293b2')
           ]:
               report = json.loads(Path(f'TestResults/{suite}-tests.json').read_bytes())
               device, = report['devices']
