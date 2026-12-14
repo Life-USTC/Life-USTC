@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import XCTest
 @testable import Life_USTC
 
@@ -43,6 +44,38 @@ final class CurriculumChartRenderingTests: XCTestCase {
             let image = try XCTUnwrap(renderer.cgImage)
             XCTAssertEqual(image.width, 375)
             XCTAssertEqual(image.height, 650)
+        }
+    }
+
+    @MainActor
+    func testWeekHeaderWrapsAtLargeTypeInBothLanguages() throws {
+        let start = try XCTUnwrap(ProductCalendar.date(from: "2026-12-20"))
+        var week = CurriculumWeekNavigation(now: start)
+        week.move(byWeeks: 1)
+        for (language, name) in [("en", "Current semester"), ("zh-Hans", "当前学期")] {
+            let semester = Semester(
+                jw_id: "1", name: name, startDate: start,
+                endDate: ProductCalendar.addingDays(60, to: start)
+            )
+            var heights: [CGFloat] = []
+            for size in [DynamicTypeSize.large, .accessibility5] {
+                let header = CurriculumWeekHeader(week: .constant(week), semester: semester)
+                    .frame(width: 320)
+                    .environment(\.locale, Locale(identifier: language))
+                    .environment(\.dynamicTypeSize, size)
+                    .environment(\.colorScheme, .light)
+                    .background(.white)
+                let renderer = ImageRenderer(content: header)
+                renderer.scale = 2
+                let image = try XCTUnwrap(renderer.uiImage)
+                XCTAssertGreaterThanOrEqual(image.size.height, 44)
+                heights.append(image.size.height)
+                let screenshot = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
+                screenshot.name = "curriculum-week-header-\(language)-\(size == .large ? "regular" : "largest")"
+                screenshot.lifetime = .keepAlways
+                add(screenshot)
+            }
+            XCTAssertGreaterThan(heights[1], heights[0])
         }
     }
 

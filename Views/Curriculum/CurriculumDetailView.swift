@@ -25,68 +25,29 @@ struct CurriculumDetailView: View {
     @State var showCurriculumDetails = false
     @State private var refresh = LocalLearningRefresh()
 
-    @State private var today = Date.now
-    @State private var selectedWeek: Date?
-    var referenceDate: Date { selectedWeek ?? today }
-    var todayStart: Date { ProductCalendar.dayStart(referenceDate) }
-    var weekStart: Date { todayStart.startOfWeek() }
-    var weekEnd: Date { ProductCalendar.weekRange(containing: referenceDate).upperBound }
+    @State private var week = CurriculumWeekNavigation(now: .now)
 
-    var isCurrentWeek: Bool {
-        ProductCalendar.weekRange(containing: referenceDate).contains(today)
-    }
-
-    var currentSemester: Semester? {
-        semesters.first { $0.containsCampusDay(referenceDate) }
+    private var currentSemester: Semester? {
+        semesters.first { $0.containsCampusDay(week.date) }
             ?? semesters.first {
                 ProductCalendar.teachingWeekNumber(
-                    containing: referenceDate, semesterStart: $0.startDate, semesterEnd: $0.endDate
+                    containing: week.date, semesterStart: $0.startDate, semesterEnd: $0.endDate
                 ) != nil
             }
     }
 
-    var weekNumber: Int? {
-        guard let currentSemester else { return nil }
-        return ProductCalendar.teachingWeekNumber(
-            containing: referenceDate,
-            semesterStart: currentSemester.startDate, semesterEnd: currentSemester.endDate
-        )
-    }
-
-    @ViewBuilder
-    var detailBarView: some View {
-        HStack {
-            Text(currentSemester?.name ?? "All".localized)
-
-            Spacer()
-
-            if isCurrentWeek {
-                if let weekNumber {
-                    Text(String(format: "Week %@".localized, String(weekNumber)))
-                }
-            } else {
-                if let weekNumber {
-                    Text(String(format: "Week %@ [NOT CURRENT]".localized, String(weekNumber)))
-                } else {
-                    Text("[NOT CURRENT]")
-                }
-            }
-
-            Spacer()
-
-            Text(weekStart ... ProductCalendar.addingDays(-1, to: weekEnd))
-        }
-        .font(.system(.caption2, design: .monospaced, weight: .light))
-        .padding(.horizontal, 20)
-    }
-
     var body: some View {
         VStack {
-            detailBarView
+            CurriculumWeekHeader(week: $week, semester: currentSemester)
 
             CurriculumWeekView(
-                referenceDate: referenceDate, now: today,
+                referenceDate: week.date, now: week.now,
                 showLandscape: showLandscape, hideWeekend: hideWeekend
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 20).onEnded { value in
+                    week.swipe(from: value.startLocation.x, translation: value.translation)
+                }
             )
         }
         .navigationTitle("Curriculum")
@@ -95,7 +56,7 @@ struct CurriculumDetailView: View {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 let now = Date.now
-                today = now
+                week.updateClock(now)
                 // Only the landscape chart has a moving current-time line.
                 let interval: Calendar.Component = showLandscape ? .minute : .day
                 guard let tick = ProductCalendar.calendar.dateInterval(of: interval, for: now) else { return }
@@ -132,17 +93,6 @@ struct CurriculumDetailView: View {
                 }
             }
         }
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 20, coordinateSpace: .global)
-                .onEnded { value in
-                    if abs(value.translation.width) < 20 {  // too small a swipe
-                        return
-                    }
-
-                    let next = ProductCalendar.addingDays(value.translation.width < 0 ? 7 : -7, to: referenceDate)
-                    selectedWeek = ProductCalendar.weekRange(containing: next).contains(today) ? nil : next
-                }
-        )
         .onRotate { newOrientation in
             if UIDevice.current.userInterfaceIdiom == .pad {
                 showLandscape = false
@@ -167,6 +117,76 @@ struct CurriculumDetailView: View {
         }
         .environment(\.calendar, ProductCalendar.calendar)
         .environment(\.timeZone, ProductCalendar.timeZone)
+    }
+}
+
+struct CurriculumWeekHeader: View {
+    @Environment(\.locale) private var locale
+    @Binding var week: CurriculumWeekNavigation
+    let semester: Semester?
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                summary.fixedSize()
+                Spacer(minLength: 0)
+                controls.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                summary.fixedSize(horizontal: false, vertical: true)
+                controls.frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(week.label(locale: locale))
+                .font(.subheadline.weight(.semibold))
+                .accessibilityIdentifier("curriculum.week.range")
+            if let semester {
+                HStack(spacing: 4) {
+                    Text(semester.name)
+                    if let number = ProductCalendar.teachingWeekNumber(
+                        containing: week.date, semesterStart: semester.startDate, semesterEnd: semester.endDate
+                    ) {
+                        Text("·").accessibilityHidden(true)
+                        Text("Week \(String(number))")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 0) {
+            Button { week.move(byWeeks: -1) } label: {
+                Label("Previous week", systemImage: "chevron.backward")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("curriculum.week.previous")
+            Button { week.showToday() } label: {
+                Text("Today")
+                    .frame(minWidth: 52, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .disabled(week.isCurrent)
+            .accessibilityIdentifier("curriculum.week.today")
+            Button { week.move(byWeeks: 1) } label: {
+                Label("Next week", systemImage: "chevron.forward")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("curriculum.week.next")
+        }
+        .font(.subheadline.weight(.medium))
     }
 }
 

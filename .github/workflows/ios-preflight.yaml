@@ -22,8 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - family: iPad
-            device: iPad Pro 13-inch (M5)
+          - family: iPhone
+            device: iPhone 17
     env:
       TEST_DEVICE: ${{ matrix.device }}
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -36,7 +36,7 @@ jobs:
 
       - name: Require only the isolated control on the candidate
         run: |
-          test "$(git rev-parse 'HEAD^2^{tree}')" = ecaf07bca771f2985855abf5ae4d2448f797874b
+          test "$(git rev-parse 'HEAD^2^{tree}')" = 6c920ddc8fe8c60b6ddf0fbf2f7bf04dfbc3dfc6
           test "$(git diff --name-only HEAD^2 HEAD)" = .github/workflows/ios-preflight.yaml
 
       - name: Set up Go
@@ -144,7 +144,7 @@ jobs:
             -resultBundlePath TestResults/unit.xcresult \
             -quiet
 
-      - name: Run the thirteen focused UI journeys
+      - name: Run the fourteen focused UI journeys
         if: "!cancelled() && steps.native_boot.outcome == 'success'"
         timeout-minutes: 25
         run: |
@@ -161,6 +161,7 @@ jobs:
             -only-testing:Life-USTC-UITests/E2ETests/testAdditionalCoursesRetriesPublicCatalogAndPreservesSelection \
             -only-testing:Life-USTC-UITests/E2ETests/testBlackboardShowsBothDemoDeadlinesInCampusTime \
             -only-testing:Life-USTC-UITests/E2ETests/testCurriculumFeatureNavigation \
+            -only-testing:Life-USTC-UITests/E2ETests/testCurriculumWeekButtonsAndSwipeReturnToToday \
             -only-testing:Life-USTC-UITests/E2ETests/testExamFeatureNavigation \
             -only-testing:Life-USTC-UITests/E2ETests/testLoginScreenAppears \
             -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testHomeShowsActionableGroupsAndTypedDestinations \
@@ -189,8 +190,8 @@ jobs:
                       yield node
                   yield from cases(node.get('children', []))
           for suite, count, expected in [
-              ('unit', 678, '73537e6c04919ea9c3fa7fa58f4f46bf9fb4507074749ea767c099ca8b8e7e4b'),
-              ('ui', 13, 'b3e09a743968f4670db02fdcad23b60ac91b96eefc1041d9a58a799c16d62b39')
+              ('unit', 683, '4c5e6c539e166ffcdb83743b8cb2da910928055b426096a052d3d543d5e64cfe'),
+              ('ui', 14, 'd1666de90411ea6fed46db2bcc95f6af759e56724b14ff974aaed015abb0fda5')
           ]:
               report = json.loads(Path(f'TestResults/{suite}-tests.json').read_bytes())
               device, = report['devices']
