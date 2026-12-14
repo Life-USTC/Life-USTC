@@ -26,6 +26,8 @@ final class ServerAccountStore {
     private let learningContext: ModelContext?
     private let isPresentingDemo: () -> Bool
     private var observedClientRevision: UUID?
+    private var launchRevision: UUID?
+    private let canReuseLearningData: @MainActor (Bool, UUID?, ModelContext?) throws -> Bool
     private let clearLearningData: @MainActor (ModelContext?) throws -> Void
     private let resetStore: UserDefaults?
     private var resetPending: Bool {
@@ -64,6 +66,9 @@ final class ServerAccountStore {
         learningContext: ModelContext? = nil,
         isPresentingDemo: @escaping () -> Bool = { SwiftDataStack.isPresentingDemo },
         resetStore: UserDefaults? = nil,
+        canReuseLearningData: @escaping @MainActor (Bool, UUID?, ModelContext?) throws -> Bool = {
+            try ServerDataProvider.canReuseOnLaunch(signedIn: $0, localSession: $1, context: $2)
+        },
         clearLearningData: @escaping @MainActor (ModelContext?) throws -> Void = {
             try ServerDataProvider.clearCachedLearningData(context: $0)
         }
@@ -72,10 +77,10 @@ final class ServerAccountStore {
         self.learningContext = learningContext
         self.isPresentingDemo = isPresentingDemo
         self.resetStore = resetStore
+        self.canReuseLearningData = canReuseLearningData
         self.resetPending = resetStore?.bool(forKey: Self.pendingResetKey) ?? false
         self.clearLearningData = clearLearningData
-        // A signed-out cold start must remove any former owner's disk cache.
-        // An existing signed-in session keeps its snapshot available offline.
+        launchRevision = client.sessionRevision
         observedClientRevision = client.isAuthenticated ? client.sessionRevision : nil
     }
 
@@ -151,6 +156,8 @@ final class ServerAccountStore {
     @MainActor
     func onSessionChanged() {
         let revision = client.sessionRevision
+        let isLaunch = launchRevision == revision
+        launchRevision = nil
         if observedClientRevision != revision {
             observedClientRevision = revision
             sessionRevision = UUID()
@@ -158,18 +165,28 @@ final class ServerAccountStore {
             error = nil
             isLoading = false
             learningSyncError = nil
-        } else if !resetPending {
+        } else if !isLaunch && !resetPending {
             return
         } else {
             error = nil
         }
         if learningContext != nil || client === ServerClient.shared {
-            resetPending = true
             do {
+                // A pending reset or a real account/backend change always wins.
+                if isLaunch, !resetPending, try canReuseLearningData(
+                    isAuthenticated, resetStore.flatMap { USTCLearningSession.current(in: $0) }, learningContext
+                ) { return }
+                resetPending = true
                 try clearLearningData(learningContext)
                 resetPending = false
                 WidgetCenter.shared.reloadAllTimelines()
             } catch {
+                // An unreadable receipt is not a confirmed owner change. Keep
+                // exports blocked and retry the check before considering a reset.
+                if !resetPending {
+                    observedClientRevision = nil
+                    launchRevision = revision
+                }
                 self.error = error.localizedDescription
             }
         }

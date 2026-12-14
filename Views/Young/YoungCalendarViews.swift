@@ -42,15 +42,22 @@ final class YoungActivityCalendarModel {
         pages = YoungEventsPageModel(client: client)
     }
 
+    var period: (from: String, to: String) {
+        YoungCalendarDate.range(for: mode, date: referenceDate, firstWeekday: .sunday)
+    }
+
+    var periodID: String {
+        let range = period
+        return "\(range.from)/\(range.to)"
+    }
+
     var requestID: String {
-        "\(mode.rawValue)-\(basis.rawValue)-\(YoungCalendarDate.dateString(referenceDate))"
+        "\(mode.rawValue)-\(basis.rawValue)-\(periodID)"
     }
 
     func load() async {
-        let range = YoungPublicCalendarDate.range(for: mode, date: referenceDate)
-        await pages.load(.init(dateFrom: YoungCalendarDate.dateString(range.start),
-                               dateTo: YoungCalendarDate.dateString(range.end),
-                               timeBasis: basis.queryValue))
+        let range = period
+        await pages.load(.init(dateFrom: range.from, dateTo: range.to, timeBasis: basis.queryValue))
     }
 
     func events(on date: Date) -> [ServerYoungEvent] {
@@ -64,6 +71,16 @@ final class YoungActivityCalendarModel {
     var monthGridDates: [Date] {
         YoungPublicCalendarDate.monthGrid(for: referenceDate)
     }
+
+    var markedDays: Set<Date> {
+        let calendar = YoungCalendarDate.calendar
+        let timeBasis = basis
+        return events.reduce(into: Set<Date>()) { days, event in
+            if let start = event.dateRange(for: timeBasis).0 {
+                days.insert(calendar.startOfDay(for: start))
+            }
+        }
+    }
 }
 
 struct YoungActivityCalendarView: View {
@@ -71,13 +88,8 @@ struct YoungActivityCalendarView: View {
     @State private var model = YoungActivityCalendarModel()
     @State private var personal = ServerWorkspaceCalendarModel()
 
-    private var personalRequestID: String {
-        let range = YoungPublicCalendarDate.range(for: model.mode, date: model.referenceDate)
-        return "\(YoungCalendarDate.dateString(range.start))/\(YoungCalendarDate.dateString(range.end))"
-    }
-
     private var conflicts: Set<String> {
-        guard model.basis == .activity, personal.requestID == personalRequestID,
+        guard model.basis == .activity, personal.requestID == model.periodID,
               !personal.isLoading, personal.error == nil else { return [] }
         return YoungFormatting.calendarConflicts(events: model.events, personal: personal.events)
     }
@@ -115,9 +127,8 @@ struct YoungActivityCalendarView: View {
                 }
                 .accessibilityLabel("Previous period")
                 Spacer()
-                let range = YoungPublicCalendarDate.range(for: model.mode, date: model.referenceDate)
-                Text(model.mode == .day ? YoungCalendarDate.dateString(range.start)
-                     : "\(YoungCalendarDate.dateString(range.start)) – \(YoungCalendarDate.dateString(range.end))")
+                let range = model.period
+                Text(model.mode == .day ? range.from : "\(range.from) – \(range.to)")
                     .font(.headline)
                 Spacer()
                 Button {
@@ -199,7 +210,7 @@ struct YoungActivityCalendarView: View {
             Text("Switch to activity times to check calendar conflicts.")
         } else if !account.isAuthenticated {
             Text("Sign in to check conflicts with your personal calendar.")
-        } else if personal.isLoading || personal.requestID != personalRequestID {
+        } else if personal.isLoading || personal.requestID != model.periodID {
             Label("Checking calendar conflicts…", systemImage: "clock")
         } else if let error = personal.error {
             VStack(alignment: .leading, spacing: 4) {
@@ -233,15 +244,17 @@ struct YoungActivityCalendarView: View {
             }
         case .week:
             List {
-                if model.pages.isComplete && model.weekDates.allSatisfy({ model.events(on: $0).isEmpty }) {
+                let dates = model.weekDates
+                let conflictIDs = conflicts
+                if model.pages.isComplete && dates.allSatisfy({ model.events(on: $0).isEmpty }) {
                     Text("No activities").foregroundStyle(.secondary)
                 }
-                ForEach(model.weekDates, id: \.self) { date in
+                ForEach(dates, id: \.self) { date in
                     YoungCalendarDayAgenda(
                         date: date,
                         events: model.events(on: date),
                         basis: model.basis,
-                        conflictingEventIDs: conflicts,
+                        conflictingEventIDs: conflictIDs,
                         showsEmptyMessage: false
                     )
                 }
@@ -271,6 +284,7 @@ struct YoungActivityCalendarView: View {
     private var monthGrid: some View {
         let calendar = YoungCalendarDate.calendar
         let monthStart = YoungCalendarDate.monthStart(model.referenceDate)
+        let markedDays = model.markedDays
         return VStack(spacing: 6) {
             HStack {
                 ForEach(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], id: \.self) { day in
@@ -283,7 +297,7 @@ struct YoungActivityCalendarView: View {
                 ForEach(model.monthGridDates, id: \.self) { date in
                     let isInMonth = calendar.component(.month, from: date) == calendar.component(.month, from: monthStart)
                     let isSelected = calendar.isDate(date, inSameDayAs: model.referenceDate)
-                    let hasEvents = !model.events(on: date).isEmpty
+                    let hasEvents = markedDays.contains(date)
                     Button {
                         model.referenceDate = date
                     } label: {

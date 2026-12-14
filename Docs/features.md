@@ -110,6 +110,13 @@ A change of account or a switch to demo mode interrupts the import. Each
 course and its lectures are saved together. If a save fails, the last saved
 version remains available and courses already refreshed keep their updates.
 
+After a restart, a signed-out student can still see the imported timetable
+and exams offline when the stored session matches the university sign-in.
+The first import into an empty learning cache records a random session ID
+alongside that data. Older caches with no record of their origin, mixed
+sessions and interrupted account resets require a fresh import. This check
+leaves grades, assignments and feed articles alone.
+
 ## Learning workspace
 
 Workspace shows the current focus, urgent and upcoming items, and deadlines

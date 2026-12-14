@@ -4,6 +4,14 @@ import XCTest
 @testable import Life_USTC
 
 final class USTCExamImportTests: XCTestCase {
+    private let suite = "ExamRefresh.\(UUID().uuidString)"
+    private var preferences: UserDefaults { UserDefaults(suiteName: suite)! }
+
+    override func tearDown() {
+        preferences.removePersistentDomain(forName: suite)
+        super.tearDown()
+    }
+
     @MainActor
     func testRefreshUpdatesTheMatchingExamOnceAndKeepsOtherRows() async throws {
         let store = try makeStore()
@@ -13,7 +21,7 @@ final class USTCExamImportTests: XCTestCase {
         let service = fixture()
         defer { MockURLProtocol.reset() }
         var saves = 0
-        try await USTCExamRefresh().run(
+        try await USTCExamRefresh(preferences: preferences).run(
             in: store, isCurrent: { true }, authenticate: { true }, fetch: service.fetchExams,
             save: { writer in
                 saves += 1
@@ -42,7 +50,7 @@ final class USTCExamImportTests: XCTestCase {
     @MainActor
     func testFailedSaveRollsBackUpdatesAndInsertsBeforeRetry() async throws {
         let store = try makeStore()
-        let refresh = USTCExamRefresh()
+        let refresh = USTCExamRefresh(preferences: preferences)
         let service = fixture()
         defer { MockURLProtocol.reset() }
         var failed: ModelContext?
@@ -74,7 +82,7 @@ final class USTCExamImportTests: XCTestCase {
             let login = LoginState()
             let session = login.session
             try await expectCancellation {
-                try await USTCExamRefresh().run(
+                try await USTCExamRefresh(preferences: self.preferences).run(
                     in: store, isCurrent: { login.session == session },
                     authenticate: {
                         if changeDuringLogin { login.invalidate() }
@@ -99,7 +107,7 @@ final class USTCExamImportTests: XCTestCase {
         let service = fixture()
         defer { MockURLProtocol.reset() }
         let operation = Task { @MainActor in
-            try await USTCExamRefresh().run(
+            try await USTCExamRefresh(preferences: self.preferences).run(
                 in: store, isCurrent: { true }, authenticate: { true },
                 fetch: {
                     let rows = try await service.fetchExams()
@@ -115,7 +123,7 @@ final class USTCExamImportTests: XCTestCase {
     @MainActor
     func testACompletedNewerRefreshWinsOverAnOlderRead() async throws {
         let store = try makeStore()
-        let refresh = USTCExamRefresh()
+        let refresh = USTCExamRefresh(preferences: preferences)
         let service = fixture(room: "Earlier")
         defer { MockURLProtocol.reset() }
         try await expectCancellation {
@@ -137,6 +145,55 @@ final class USTCExamImportTests: XCTestCase {
     }
 
     @MainActor
+    func testExamReceiptAndFirstImportCommitOrFailTogether() async throws {
+        let store = try makeStore(empty: true)
+        let refresh = USTCExamRefresh(preferences: preferences)
+        let service = fixture()
+        defer { MockURLProtocol.reset() }
+        let rows = try await service.fetchExams()
+        try await refresh.run(in: store, isCurrent: { true }, authenticate: { true },
+                              fetch: { rows.filter { $0.dateTime == "待定" } })
+        XCTAssertEqual(try ModelContext(store).fetchCount(FetchDescriptor<LocalLearningReceipt>()), 0)
+        do {
+            try await refresh.run(
+                in: store, isCurrent: { true }, authenticate: { true }, fetch: { rows },
+                save: { _ in throw URLError(.cannotCreateFile) }
+            )
+            XCTFail("Rejected save unexpectedly succeeded")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .cannotCreateFile)
+        }
+        let failed = ModelContext(store)
+        XCTAssertEqual(try failed.fetchCount(FetchDescriptor<Exam>()), 0)
+        XCTAssertEqual(try failed.fetchCount(FetchDescriptor<LocalLearningReceipt>()), 0)
+
+        try await refresh.run(in: store, isCurrent: { true }, authenticate: { true }, fetch: { rows })
+        let reader = ModelContext(store)
+        let session = try XCTUnwrap(USTCLearningSession.current(in: preferences))
+        XCTAssertEqual(try reader.fetchCount(FetchDescriptor<Exam>()), 2)
+        XCTAssertTrue(try ServerDataProvider.canReuseOnLaunch(signedIn: false, localSession: session, context: reader))
+    }
+
+    @MainActor
+    func testExamReadCannotReestablishALostUniversitySession() async throws {
+        let store = try makeStore(empty: true)
+        let refresh = USTCExamRefresh(preferences: preferences)
+        let service = fixture()
+        defer { MockURLProtocol.reset() }
+        try await expectCancellation {
+            try await refresh.run(in: store, isCurrent: { true }, authenticate: { true }, fetch: {
+                let rows = try await service.fetchExams()
+                USTCLearningSession.invalidate(in: self.preferences)
+                return rows
+            })
+        }
+        XCTAssertNil(USTCLearningSession.current(in: preferences))
+        let reader = ModelContext(store)
+        XCTAssertEqual(try reader.fetchCount(FetchDescriptor<Exam>()), 0)
+        XCTAssertEqual(try reader.fetchCount(FetchDescriptor<LocalLearningReceipt>()), 0)
+    }
+
+    @MainActor
     private func fixture(room: String = "Room 3") -> USTCAASService {
         MockURLProtocol.reset()
         MockURLProtocol.stubData(Data("""
@@ -155,10 +212,11 @@ final class USTCExamImportTests: XCTestCase {
     }
 
     @MainActor
-    private func makeStore() throws -> ModelContainer {
-        let schema = Schema([Exam.self])
+    private func makeStore(empty: Bool = false) throws -> ModelContainer {
+        let schema = SwiftDataStack.schema
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: schema, configurations: [configuration])
+        if empty { return container }
         let context = ModelContext(container)
         for type in ["Final", "Midterm"] {
             context.insert(Exam(

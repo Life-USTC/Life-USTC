@@ -2,29 +2,36 @@ import CryptoKit
 import Foundation
 import SwiftData
 
-/// Only an unchanged, extra-only local copy can be removed by the picker.
-/// A receipt never adopts an older course or a different sign-in's copy.
+/// The local cache and extra-course selections share this random identifier.
 @MainActor
-struct USTCExtraCourseOwner {
+enum USTCLearningSession {
     private static let accountKey = "dev.tiankaima.Life-USTC.localCourseSession"
-    private static let receiptKey = "dev.tiankaima.Life-USTC.extraCourse.v1"
 
-    let session: UUID
-    let studentType: USTCStudentType
-    let studentID: String?
+    static func current(in defaults: UserDefaults) -> UUID? {
+        defaults.string(forKey: accountKey).flatMap(UUID.init(uuidString:))
+    }
 
-    static func session(in defaults: UserDefaults) -> UUID {
-        if let value = defaults.string(forKey: accountKey), let token = UUID(uuidString: value) {
-            return token
-        }
+    static func forImport(in defaults: UserDefaults) -> UUID {
+        if let token = current(in: defaults) { return token }
         let token = UUID()
         defaults.set(token.uuidString, forKey: accountKey)
         return token
     }
 
-    static func forgetSession(in defaults: UserDefaults) {
+    static func invalidate(in defaults: UserDefaults) {
         defaults.removeObject(forKey: accountKey)
     }
+}
+
+/// Only an unchanged, extra-only local copy can be removed by the picker.
+/// A receipt never adopts an older course or a different sign-in's copy.
+@MainActor
+struct USTCExtraCourseOwner {
+    private static let receiptKey = "dev.tiankaima.Life-USTC.extraCourse.v1"
+
+    let session: UUID
+    let studentType: USTCStudentType
+    let studentID: String?
 
     func record(_ course: Course) {
         guard course.additionalInfo.isEmpty, let signature = signature(of: course) else { return }
