@@ -49,6 +49,16 @@ final class ServerContractTests: XCTestCase {
         }
     }
 
+    func testSectionSearchPreservesCampusAliases() {
+        for text in ["campus:Gaoxin", #"campus:"Gaoxin Campus""#, "campus:高新区", #"campus:"high and new  campus""#] {
+            let endpoint = ServerEndpoint.listSections(query: text, semesterId: 7, courseId: nil, page: 2, pageSize: 20)
+            let query = Dictionary(uniqueKeysWithValues: (endpoint.queryItems ?? []).map { ($0.name, $0.value) })
+            XCTAssertEqual(query["search"], text)
+            XCTAssertEqual(query["semesterId"], "7")
+            XCTAssertEqual(query["page"], "2")
+        }
+    }
+
     func testSectionRequestsIncludeCurriculumAndExamData() {
         let query = Dictionary(uniqueKeysWithValues: (ServerEndpoint.getSection(jwId: "42").queryItems ?? []).map { ($0.name, $0.value) })
         XCTAssertEqual(query["includeSchedules"], "true")

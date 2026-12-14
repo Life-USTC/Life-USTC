@@ -137,11 +137,13 @@ final class CampusHTTPState {
     }
 
     private func weather(_ key: String) -> [String: Any] {
-        ["location": ["key": key, "name": key == "ustc-main" ? "Main Campus" : "Gaoxin Campus", "adcode": "340100"],
+        let isMain = key == "ustc-main"
+        return ["location": ["key": key, "name": isMain ? "Main Campus" : "Gaoxin Campus", "adcode": "340100"],
          "fetchedAt": "2026-10-23T09:41:00+08:00", "providers": ["amap", "open-meteo"],
-         "current": ["source": "amap", "observedAt": "2026-10-23T09:00:00+08:00", "temperature": key == "ustc-main" ? 22 : 21,
-                     "feelsLike": 22, "humidity": 65, "windDirection": "East", "windSpeed": 2,
-                     "condition": ["text": "Partly cloudy", "icon": "partly-cloudy"]],
+         "current": ["source": "amap", "observedAt": "2026-10-23T09:00:00+08:00", "temperature": isMain ? 22 : 21,
+                     "feelsLike": 22, "humidity": 65, "windDirection": isMain ? "East" : "北", "windSpeed": 2,
+                     "condition": isMain ? ["text": "Partly cloudy", "icon": "partly-cloudy"] :
+                                           ["text": "雨夹雪", "icon": "unknown"]],
          "hourly": (10...13).map { hour in ["at": "2026-10-23T\(hour):00:00+08:00", "temperature": 23,
                                             "condition": ["text": "Cloudy", "icon": "cloudy"],
                                             "precipitationProbability": 10, "precipitationAmount": 0] as [String: Any] },

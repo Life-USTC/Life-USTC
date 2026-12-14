@@ -121,7 +121,8 @@ final class Life_USTC_ScreenshotTests: XCTestCase {
         snapshot("13_Settings")
         app.buttons.matching(identifier: "account_destination_done").element.tap()
         PrimaryNavigation.openAccount("account", in: app, timeout: 5)
-        XCTAssertTrue(app.staticTexts["Server Info"].waitForExistence(timeout: 5))
+        let info = Snapshot.deviceLanguage.hasPrefix("zh") ? "服务器信息" : "Server Info"
+        XCTAssertTrue(app.staticTexts[info].waitForExistence(timeout: 5))
         snapshot("14_Account")
     }
 }

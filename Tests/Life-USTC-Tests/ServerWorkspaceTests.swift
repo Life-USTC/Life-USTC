@@ -46,6 +46,71 @@ final class ServerWorkspaceTests: XCTestCase {
         XCTAssertEqual(MockURLProtocol.capturedRequests.count, 3)
     }
 
+    func testTodoDetailOnlyFallsBackOnMethodNotAllowedAndStopsAtTheMatch() async throws {
+        MockURLProtocol.requestHandler = { request in
+            XCTAssertEqual(request.httpMethod, "GET")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer workspace-owner")
+            if request.url?.path == "/api/workspace/todos/todo-134" {
+                XCTAssertTrue(self.query(request).isEmpty)
+                return try self.response(request, [:], status: 405)
+            }
+            XCTAssertEqual(request.url?.path, "/api/workspace/todos")
+            let page = try XCTUnwrap(Int(self.query(request)["page"] ?? ""))
+            XCTAssertEqual(self.query(request), ["page": "\(page)", "pageSize": "100"])
+            return try self.response(request, [
+                "meta": ["counts": ["completed": 2, "incomplete": 203, "overdue": 3]],
+                "data": ((page - 1) * 100..<min(page * 100, 205)).map { self.todo("todo-\($0)") },
+                "pagination": self.pagination(page: page, size: 100, total: 205, pages: 3),
+            ])
+        }
+        let item = try await client.fetchTodo(id: "todo-134", expectedRevision: client.sessionRevision)
+        XCTAssertEqual(item?.id, "todo-134")
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map { query($0)["page"] }, [nil, "1", "2"])
+    }
+
+    func testLegacyTodoDetailRejectsAnIncompleteListButAcceptsAnEmptyOne() async throws {
+        for total in [1, 0] {
+            MockURLProtocol.reset()
+            MockURLProtocol.requestHandler = { request in
+                if request.url?.path == "/api/workspace/todos/selected" {
+                    return try self.response(request, [:], status: 405)
+                }
+                return try self.response(request, [
+                    "meta": ["counts": ["completed": 0, "incomplete": total, "overdue": 0]],
+                    "data": [], "pagination": self.pagination(page: 1, size: 100, total: total, pages: 1),
+                ])
+            }
+            do {
+                let item = try await client.fetchTodo(id: "selected", expectedRevision: client.sessionRevision)
+                XCTAssertEqual(total, 0)
+                XCTAssertNil(item)
+            } catch ServerError.serverError {
+                XCTAssertEqual(total, 1)
+            }
+            XCTAssertEqual(MockURLProtocol.capturedRequests.count, 2)
+        }
+    }
+
+    func testLegacyDetailRejectsOverlappingPagesBeforeReportingAnItemMissing() async throws {
+        MockURLProtocol.requestHandler = { request in
+            if request.url?.path == "/api/workspace/todos/selected" {
+                return try self.response(request, [:], status: 405)
+            }
+            let page = try XCTUnwrap(Int(self.query(request)["page"] ?? ""))
+            let ids = page == 1 ? Array(0..<100) : [99]
+            return try self.response(request, [
+                "meta": ["counts": ["completed": 0, "incomplete": 101, "overdue": 0]],
+                "data": ids.map { self.todo("todo-\($0)") },
+                "pagination": self.pagination(page: page, size: 100, total: 101, pages: 2),
+            ])
+        }
+        do {
+            _ = try await client.fetchTodo(id: "selected", expectedRevision: client.sessionRevision)
+            XCTFail("A repeated item can hide the selected one")
+        } catch ServerError.serverError { }
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map { query($0)["page"] }, [nil, "1", "2"])
+    }
+
     func testTodoPatchDistinguishesOmittedNullAndValue() async throws {
         MockURLProtocol.stubJSON(["success": true, "todo": todo("todo-1")])
         let updated = try await client.updateTodo(id: "todo-1", request: UpdateTodoRequest(

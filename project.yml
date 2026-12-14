@@ -39,7 +39,7 @@ targets:
         PRODUCT_NAME: Life-USTC
         PROVISIONING_PROFILE_SPECIFIER: "match Development dev.tiankaima.Life-USTC"
         INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.productivity"
-        INFOPLIST_KEY_NSCalendarsUsageDescription: "向日历中添加课表/考试信息"
+        INFOPLIST_KEY_NSCalendarsUsageDescription: "Life@USTC adds classes and exams to Calendar. Full access lets it find and replace events from your previous export."
         INFOPLIST_KEY_NSRemindersUsageDescription: "向日历中添加课表/考试信息"
         OTHER_LDFLAGS: "-ObjC"
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
@@ -71,13 +71,9 @@ targets:
       - package: LifeClientCore
       - package: Oklch
       - package: FeedKit
-      - package: Introspect
       - package: SwiftyJSON
-      - package: SwiftSoup
       - package: Reeeed
-      - package: LoremSwiftum
       - package: KeychainAccess
-      - package: ScreenshotPreventingSwiftUI
       - target: Widget iOS
     info:
       path: Info.plist
@@ -96,8 +92,8 @@ targets:
             ustc.edu.cn:
               NSExceptionAllowsInsecureHTTPLoads: true
               NSIncludesSubdomains: true
-        NSCalendarsUsageDescription: "向日历中添加课表/考试信息"
-        NSCalendarsFullAccessUsageDescription: "向日历中添加课表/考试信息"
+        NSCalendarsUsageDescription: "Life@USTC adds classes and exams to Calendar. Full access lets it find and replace events from your previous export."
+        NSCalendarsFullAccessUsageDescription: "Life@USTC adds classes and exams to Calendar. Full access lets it find and replace events from your previous export."
         NSRemindersFullAccessUsageDescription: "向日历中添加课表/考试信息"
         NSPhotoLibraryAddUsageDescription: "Export images to Photo Library"
         NSPrivacyAccessedAPITypes:
@@ -159,11 +155,7 @@ targets:
     dependencies:
       - package: Oklch
       - package: FeedKit
-      - package: Introspect
       - package: SwiftyJSON
-      - package: SwiftSoup
-      - package: Reeeed
-      - package: LoremSwiftum
       - package: KeychainAccess
     info:
       path: Widget/Info.plist
@@ -223,24 +215,12 @@ packages:
   FeedKit:
     url: https://github.com/nmdias/FeedKit
     majorVersion: 9.1.2
-  Introspect:
-    url: https://github.com/siteline/SwiftUI-Introspect.git
-    majorVersion: 0.1.4
   SwiftyJSON:
     url: https://github.com/SwiftyJSON/SwiftyJSON
     majorVersion: 5.0.1
-  SwiftSoup:
-    url: https://github.com/scinfu/SwiftSoup
-    majorVersion: 2.5.3
   Reeeed:
     url: https://github.com/tiankaima/reeeed
     revision: 4bdebe8b9ac6bd95e021d2da802ddcdd8d002d35 # main @ 2026-10-17
-  LoremSwiftum:
-    url: https://github.com/lukaskubanek/LoremSwiftum
-    revision: 4b26c1d946f8fbb76c2a8d4e701ba099cab7b79d # master @ 2026-10-17
-  ScreenshotPreventingSwiftUI:
-    url: https://github.com/yoxisem544/ScreenshotPreventing-iOS
-    from: 1.4.0
   KeychainAccess:
     url: https://github.com/kishikawakatsumi/KeychainAccess
     revision: e0c7eebc5a4465a3c4680764f26b7a61f567cdaf # master @ 2026-10-17

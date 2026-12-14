@@ -13,7 +13,8 @@ import SwiftUI
 struct CurriculumListView: View {
     @Query(sort: \Semester.startDate, order: .reverse) var semesters: [Semester]
 
-    var dismissAction: (() -> Void)
+    let refresh: LocalLearningRefresh
+    let dismissAction: () -> Void
 
     @ViewBuilder
     func section(for semester: Semester) -> some View {
@@ -82,13 +83,7 @@ struct CurriculumListView: View {
             ToolbarItemGroup(placement: .primaryAction) {
                 CalendarExportButton(export: .curriculum)
 
-                Button {
-                    Task {
-                        try await Curriculum.update()
-                    }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
+                CurriculumRefreshButton(refresh: refresh)
             }
         }
     }

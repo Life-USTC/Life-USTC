@@ -26,6 +26,20 @@ public struct USTCStaticLecture: Equatable, Sendable {
     public let periods: Double
     public let startIndex: Int?
     public let endIndex: Int?
+
+    public init(
+        startDate: TimeInterval, endDate: TimeInterval, name: String, location: String,
+        teacherName: String, periods: Double, startIndex: Int?, endIndex: Int?
+    ) {
+        self.startDate = startDate
+        self.endDate = endDate
+        self.name = name
+        self.location = location
+        self.teacherName = teacherName
+        self.periods = periods
+        self.startIndex = startIndex
+        self.endIndex = endIndex
+    }
 }
 
 public struct USTCStaticCourse: Equatable, Sendable {
@@ -38,6 +52,21 @@ public struct USTCStaticCourse: Equatable, Sendable {
     public let credit: Double
     public let dateTimePlacePersonText: String?
     public let lectures: [USTCStaticLecture]
+
+    public init(
+        id: Int, name: String, courseCode: String, lessonCode: String, teacherName: String,
+        detailText: String?, credit: Double, dateTimePlacePersonText: String?, lectures: [USTCStaticLecture]
+    ) {
+        self.id = id
+        self.name = name
+        self.courseCode = courseCode
+        self.lessonCode = lessonCode
+        self.teacherName = teacherName
+        self.detailText = detailText
+        self.credit = credit
+        self.dateTimePlacePersonText = dateTimePlacePersonText
+        self.lectures = lectures
+    }
 }
 
 /// A parsed, immutable app response. Create it before fetching the static list

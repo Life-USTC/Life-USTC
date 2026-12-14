@@ -2,24 +2,21 @@ import SwiftUI
 
 struct ServerCampusWeatherView: View {
     @Environment(\.locale) private var locale
-    @State private var location = ServerWeatherLocation.main
-    @State private var snapshot: ServerWeatherSnapshot?
-    @State private var error: String?
-    @State private var isLoading = false
+    @State private var model = ServerCampusWeatherModel()
 
     var body: some View {
         List {
             Section {
-                Picker("Campus", selection: $location) {
+                Picker("Campus", selection: $model.location) {
                     Text("Main Campus").tag(ServerWeatherLocation.main)
                     Text("Gaoxin Campus").tag(ServerWeatherLocation.gaoxin)
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("weather_location")
             }
-            if let error { Section { ListLoadErrorRow(message: error) { await load() } } }
-            if isLoading { ProgressView("Loading weather…") }
-            if let snapshot, snapshot.location.key == location {
+            if let error = model.error { Section { ListLoadErrorRow(message: error) { await model.load() } } }
+            if model.isLoading { ProgressView("Loading weather…") }
+            if let snapshot = model.snapshot {
                 current(snapshot)
                 if !snapshot.hourly.isEmpty {
                     Section("Hourly Forecast") {
@@ -29,7 +26,9 @@ struct ServerCampusWeatherView: View {
                                     VStack(spacing: 8) {
                                         Text(campusClock(hour.at, locale: locale)).font(.caption)
                                         Text(temperature(hour.temperature)).font(.headline)
-                                        if let condition = hour.condition { Text(condition.text).font(.caption) }
+                                        if let condition = hour.condition {
+                                            Text(condition.displayText(locale: locale)).font(.caption)
+                                        }
                                         if let chance = hour.precipitationProbability {
                                             Label("\(chance.formatted())%", systemImage: "drop.fill").font(.caption).foregroundStyle(.blue)
                                         }
@@ -50,7 +49,9 @@ struct ServerCampusWeatherView: View {
                             HStack {
                                 Text(day.date).font(.subheadline)
                                 Spacer()
-                                if let condition = day.condition { Text(condition.text).font(.caption).foregroundStyle(.secondary) }
+                                if let condition = day.condition {
+                                    Text(condition.displayText(locale: locale)).font(.caption).foregroundStyle(.secondary)
+                                }
                                 Text("\(temperature(day.temperatureLow)) / \(temperature(day.temperatureHigh))").monospacedDigit()
                             }
                             .accessibilityElement(children: .combine)
@@ -81,15 +82,15 @@ struct ServerCampusWeatherView: View {
         .navigationTitle("Campus Weather")
         .accountToolbar()
         .environment(\.timeZone, YoungCalendarDate.shanghai)
-        .task(id: location) { await load() }
-        .refreshable { await load() }
+        .task(id: model.location) { await model.load() }
+        .refreshable { await model.load() }
     }
 
     private func current(_ snapshot: ServerWeatherSnapshot) -> some View {
         Section("Current Weather") {
             VStack(alignment: .leading, spacing: 8) {
                 Text(temperature(snapshot.current.temperature)).font(.system(size: 58, weight: .light)).monospacedDigit()
-                Text(snapshot.current.condition.text).font(.title3)
+                Text(snapshot.current.condition.displayText(locale: locale)).font(.title3)
                 if let observedAt = snapshot.current.observedAt {
                     Text(String(format: "Observed at %@ (Shanghai)".localized, campusDateTime(observedAt, locale: locale)))
                         .font(.caption).foregroundStyle(.secondary)
@@ -101,7 +102,7 @@ struct ServerCampusWeatherView: View {
             .padding(.vertical, 8)
             if let feelsLike = snapshot.current.feelsLike { LabeledContent("Feels Like", value: temperature(feelsLike)) }
             if let humidity = snapshot.current.humidity { LabeledContent("Humidity", value: "\(humidity.formatted())%") }
-            if let direction = snapshot.current.windDirection, let force = snapshot.current.windSpeed {
+            if let direction = snapshot.current.windDirectionLabel(locale: locale), let force = snapshot.current.windSpeed {
                 LabeledContent("Wind", value: String(format: "%@ wind, force %@".localized, direction, force.formatted()))
             }
         }
@@ -112,19 +113,6 @@ struct ServerCampusWeatherView: View {
     }
 
     private func providerName(_ source: String) -> String { source == "amap" ? "AMap" : "Open-Meteo" }
-
-    private func load() async {
-        let requestedLocation = location
-        isLoading = true
-        error = nil
-        defer { if requestedLocation == location { isLoading = false } }
-        do {
-            let value = try await ServerClient.shared.fetchWeather(location: requestedLocation)
-            guard requestedLocation == location, !Task.isCancelled else { return }
-            snapshot = value
-        } catch is CancellationError { return }
-        catch { if requestedLocation == location, !Task.isCancelled { self.error = error.localizedDescription } }
-    }
 }
 
 func campusDateTime(_ date: Date, locale: Locale) -> String {

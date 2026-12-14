@@ -2,8 +2,8 @@ import SwiftUI
 
 struct CurriculumListWidget: View {
     let lectures: [Lecture]
-    var color: Color = .accentColor
-    var numberToShow: Int = 2
+    let date: Date
+    let numberToShow: Int
 
     var body: some View {
         Group {
@@ -25,7 +25,7 @@ struct CurriculumListWidget: View {
 
                     VStack(alignment: .leading, spacing: 5) {
                         ForEach(lectures.prefix(numberToShow), id: \.id) { lecture in
-                            LectureView(lecture: lecture)
+                            LectureView(lecture: lecture, now: date)
                         }
                     }
 

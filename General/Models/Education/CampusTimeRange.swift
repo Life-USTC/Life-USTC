@@ -54,16 +54,6 @@ struct CampusTimeRange {
         endDate(on: day) ?? ProductCalendar.dayRange(containing: day).upperBound.addingTimeInterval(-0.001)
     }
 
-    /// WidgetKit renders future entries ahead of time. Include campus midnight even
-    /// when no exam has an explicit endpoint, so date-only exams leave the list.
-    static func widgetDates(at now: Date, changes: [Date]) -> [Date] {
-        let midnight = ProductCalendar.dayRange(containing: now).upperBound
-        let horizon = ProductCalendar.addingDays(1, to: now)
-        var dates: Set<Date> = [now, midnight]
-        dates.formUnion(changes.filter { now < $0 && $0 <= horizon })
-        return dates.sorted()
-    }
-
     var displayText: String {
         func format(_ time: Int) -> String {
             String(format: "%02d:%02d", time / 100, time % 100)

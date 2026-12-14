@@ -37,7 +37,7 @@ struct SettingsView: View {
                             }
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(user.name ?? user.username ?? "User")
+                                Text(user.name ?? user.username ?? "User".localized)
                                     .font(.headline)
                                 if let email = user.email {
                                     Text(email)

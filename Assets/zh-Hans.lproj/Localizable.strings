@@ -12,7 +12,6 @@
 "No Articles" = "暂无通知";
 "Hidden sources stop refreshing. Turn a source back on to see its saved articles." = "隐藏的来源将停止刷新。重新开启后，可立即查看已缓存的通知。";
 "Home" = "主页";
-"Features" = "应用";
 "Settings" = "设置";
 "Today" = "今天";
 "Tomorrow" = "明天";
@@ -27,6 +26,8 @@
 "App Settings" = "应用设置";
 "Feed Source Settings" = "通知设置";
 "CAS Settings" = "统一身份认证设置";
+"Couldn’t open university sign-in. Please try again." = "无法打开统一身份认证页面，请重试。";
+"Couldn’t save your sign-in details securely. Try again." = "无法安全保存登录信息，请重试。";
 "Change User Type" = "更改用户类型";
 "Notification Settings" = "应用消息设置";
 "Legal Info" = "法律信息";
@@ -35,19 +36,23 @@
 
 "Input USTC CAS username & password" = "输入统一身份认证账户&密码";
 
-"casHint" = "此功能由 USTC 统一身份认证向您提供，并非我们.\n如需了解更多信息，打开 设置 > 法律信息 > 声明";
+"casHint" = "科大统一身份认证系统负责验证你的账号。Life@USTC 会将用户名和密码存入钥匙串，用于登录校内服务。";
 "additionalCoursesWelcomeTitle" = "添加额外课程";
-"additionalCoursesWelcomeDescription" = "您可以在 设置 > 添加额外课程 中添加旁听或助教课程，它们将与您的常规课程一起显示在课表中。";
+"additionalCoursesWelcomeDescription" = "把旁听或担任助教的课程添加到本地课表。之后可以在设置中更改。";
 "widgetsWelcomeTitle" = "将小组件添加到主屏幕";
 "widgetsWelcomeDescription" = "长按主屏幕，点击「+」，搜索「Life@USTC」即可添加课表和考试小组件，方便快速访问。";
-"Next" = "下一步";
 "Next Lecture" = "下一节课";
+"No upcoming lectures" = "暂无后续课程";
 "Show the next upcoming lecture" = "显示下一节课程";
 "Next Exam" = "下一场考试";
 "Show the next upcoming exam" = "显示下一场考试安排";
-"Username:" = "用户名：";
-"Password:" = "密码：";
-"Check & Login" = "确认 & 登录";
+"Welcome" = "欢迎";
+"Username" = "用户名";
+"Password" = "密码";
+"Student Type" = "学生类别";
+"Add" = "添加";
+"Skip" = "跳过";
+"Close" = "关闭";
 
 "Icon source" = "图标来源";
 "Feedkit source" = "Feedkit 来源";
@@ -72,11 +77,20 @@
 "Skip for now" = "暂时跳过";
 "One more step..." = "最后一步...";
 "Login Success" = "已登录";
-"You're good to go" = "已成功登录你的信息";
+"You're good to go" = "可以继续使用校园服务了。";
+"OK" = "确定";
+"Debug Mode" = "调试模式";
+"Disable" = "关闭";
+"Debug logs and advanced settings are available." = "现在可以查看调试日志并使用高级设置。";
+"Debug mode is off." = "调试模式已关闭。";
 "All" = "全部";
 "See More" = "查看更多";
 
 "Features" = "功能";
+"Show as List" = "切换为列表";
+"Show as Grid" = "切换为网格";
+"Manage your tasks" = "管理待办事项";
+"Activities, organizers, calendars, and reminders" = "活动、主办方、日历和提醒";
 "Classroom Status" = "教室情况";
 "Bus Timetable" = "校车时间表";
 "Bus Settings" = "校车设置";
@@ -108,7 +122,8 @@
 "West Room" = "西区未来学习中心";
 "Gaoxin Room" = "高新校区交流体验中心";
 "Library" = "图书馆";
-"Calendar" = "教学日历";
+"Academic Calendar" = "教学日历";
+"Second Classroom Website" = "第二课堂网站";
 "TA" = "助教管理系统";
 "Library Appointment" = "图书馆讨论室";
 "Teacher Homepage" = "教师主页";
@@ -116,9 +131,6 @@
 "Teaching Secretary" = "教秘联系方式";
 
 
-
-"Curriculum" = "课程表";
-"Feed" = "通知";
 "Web" = "网页";
 "Mon" = "周一";
 "Tue" = "周二";
@@ -154,13 +166,16 @@
 "Less" = "收起";
 
 "Score" = "成绩单";
+"Couldn’t load a complete grade report." = "未能加载完整的成绩单。";
+"Refresh to load grades for this sign-in." = "请刷新以查看当前账号的成绩。";
+"No Score Data" = "暂无成绩";
+"Your scores will appear here once available" = "成绩公布后将在这里显示。";
 "Semester: %@" = "选择学期：%@";
 "Sort by: %@" = "按%@排序";
 "Course Code" = "课程号";
 "Ranking:" = "排名：";
 
 "Public" = "公开";
-"Classroom Status" = "教室情况";
 "Classroom List" = "全部教室";
 "General" = "概览";
 "Pick a date" = "选择日期";
@@ -175,7 +190,6 @@
 "Front page post numbers: " = "首页展示通知数量：";
 "Use new UI" = "使用新版 UI";
 "Use reader" = "使用阅读器";
-"General" = "概览";
 "Reader would generaly improve reading experience for web page that aren't optimized for mobile." = "阅读器会改善部分未针对手机优化的网页";
 
 "%@ days left" = "%@天后";
@@ -204,7 +218,7 @@
 "Temp" = "临时";
 "%@ have update" = "「%@」有更新";
 
-"disclaimer" = "请自行与学校网站上提供的信息校对。此处展示的信息可能是错误的或是过时的，我们不对此承担任何责任。";
+"disclaimer" = "请以学校官网公布的最新信息为准。此处信息可能有误或已过时，我们对此不承担任何责任。";
 
 "No lectures this week" = "本周无课";
 "Refresh" = "刷新";
@@ -214,6 +228,11 @@
 "Semester" = "学期";
 "Chart" = "图表";
 "Credits" = "学分";
+"Credits %@" = "%@ 学分";
+"Course code %@" = "课程代码 %@";
+"Grade" = "成绩";
+"Grade point" = "绩点";
+"Grade unavailable" = "暂无成绩";
 "TBC" = "待定";
 
 "No More Exam..." = "无更多考试";
@@ -227,18 +246,13 @@
 "Exams:" = "考试：";
 "+%@D" = "%@天后";
 "%@+%@D" = "%@%@天后";
-"Exams" = "考试";
-"Exam" = "考试";
 "Show upcoming exams" = "显示接下来的考试安排";
 "Curriculum" = "课表";
 "Show today's curriculum." = "显示今天的课程表";
 "Finished" = "已完成";
-"%@ days left" = "%@天后";
 "Today's Course" = "今日课程";
 "No more course today!" = "今日无其他课程";
 "Class" = "课堂";
-"Today" = "今天";
-"Tomorrow" = "明天";
 "Show this week's curriculum" = "显示本周课程表";
 "Show today & tomorrow's lectures" = "显示今天和明天的课程";
 "School" = "学校";
@@ -251,7 +265,12 @@
 "Choose Semester" = "选择学期";
 
 "Select Additional Course" = "添加额外课程";
-"You can choose additional courses here, they would appear in your curriculum alongside other alongside other courses. This is useful for sit-in or TA courses" = "您可以在这里选择更多课程，会在课程表中一并展示出来，可用于旁听或助教课程";
+"Graduate timetables only include the current semester." = "研究生课表仅显示当前学期的课程。";
+"Current semester" = "当前学期";
+"Choose courses you audit or help teach. Refresh your local timetable to see them. Your enrollment and subscriptions stay the same." = "选择旁听或担任助教的课程，刷新本地课表后即可查看。这里的选择不会更改教务系统选课或课程订阅。";
+"Course, teacher, or code" = "课程、教师或编号";
+"No courses this semester" = "本学期暂无课程";
+"Couldn’t load the course catalog." = "未能加载课程目录。";
 "Graduate AAS" = "教务系统（研）";
 "Arts Center" = "艺教中心预约";
 
@@ -262,11 +281,10 @@
 "Hide weekend" = "隐藏周末";
 "Show weekend" = "显示周末";
 "Close and reopen the app to take effect." = "关闭并重新打开应用来生效。";
-"Type:" = "类型：";
-"AAS" = "教务系统";
 
 "Tap on a route to expand" = "点击路线来展开";
-"Open source code usage:" = "开源代码使用情况：";
+"Open-source libraries" = "开源库";
+"Additional thanks" = "特别致谢";
 "Disable update for everything" = "禁用所有内容更新";
 "Week %@" = "第 %@ 周";
 "Week %@ [NOT CURRENT]" = "第 %@ 周 [非本周]";
@@ -279,7 +297,6 @@
 "Schedule" = "时刻表";
 "Show All" = "显示全部";
 "Hide Past" = "隐藏过去";
-"No more buses today" = "今日无更多校车";
 "即停" = "即停";
 "No Routes Available" = "无可用路线";
 "Configure Routes" = "配置路线";
@@ -409,7 +426,6 @@
 "User" = "用户";
 "Write a comment…" = "写下评论…";
 "Visibility" = "可见范围";
-"Public" = "公开";
 "Logged-in Only" = "仅登录用户";
 "Post Anonymously" = "匿名发布";
 "New Comment" = "新评论";
@@ -442,6 +458,8 @@
 "Registered" = "已报名";
 "Online meeting information" = "线上会议信息";
 "Activity level" = "活动级别";
+"Hours" = "学时";
+"Capacity" = "名额";
 "Module" = "模块";
 "Participation format" = "参与形式";
 "Sponsor" = "主办单位";
@@ -466,6 +484,15 @@
 "Teaching assistant" = "助教";
 "Sign in to manage your section subscriptions." = "登录后管理教学班订阅。";
 "Server Account" = "Life@USTC 账号";
+"Signed in" = "已登录";
+"Not signed in" = "未登录";
+"Loading account…" = "正在加载账号…";
+"Sign in for Todos, Comments & sync" = "登录后即可管理待办、发表评论并同步数据";
+"Sign in to Life@USTC to manage tasks, post comments and sync your data." = "登录 Life@USTC 后即可管理待办、发表评论并同步数据。";
+"Sign Out" = "退出登录";
+"Server Info" = "服务器信息";
+"Server" = "服务器";
+"Sign-in status" = "登录状态";
 "Find teaching sections" = "查找教学班";
 "Subscriptions organize your workspace and do not change official course enrollment." = "订阅用于整理个人工作台，不会更改教务系统的正式选课。";
 "Unsubscribe" = "取消订阅";
@@ -566,10 +593,13 @@
 "Add a section subscription or sign in again to enable calendar access." = "请订阅教学班或重新登录，以启用日历访问权限。";
 "Todo Unavailable" = "待办不可用";
 "This todo may have been deleted." = "此待办可能已被删除。";
+"Couldn’t load this todo. Try again." = "未能加载此待办，请重试。";
 
 "Homework Status" = "作业状态";
 "Sign in to view your subscribed homework." = "登录以查看订阅教学班的作业。";
 "No Homework" = "暂无作业";
+"Couldn’t refresh Blackboard assignments." = "未能刷新 Blackboard 作业。";
+"Refresh to load Blackboard assignments for this sign-in." = "请刷新以加载当前账号的 Blackboard 作业。";
 "No shared homework matches this status." = "没有符合此状态的共享作业。";
 "Shared Homework" = "共享作业";
 "No completion required" = "无需标记完成";
@@ -811,6 +841,7 @@
 "~ marks a timetable estimate between two known stop times. Unknown times cannot identify a next departure." = "~ 表示根据前后两个已知到站时间估算。未知时间不会作为下一班依据。";
 "Loading campus links…" = "正在加载校园链接…";
 "Loading bus timetable…" = "正在加载校车时刻表…";
+"Couldn’t load the bus timetable." = "未能加载校车时刻表。";
 "Loading weather…" = "正在加载天气…";
 "Loading room map…" = "正在加载教室地图…";
 "Searching campus…" = "正在搜索校园…";

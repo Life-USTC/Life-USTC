@@ -5,10 +5,7 @@
 //  Created by TiankaiMa on 2022/12/16.
 //
 
-import SwiftSoup
-import SwiftUI
-import SwiftyJSON
-import WidgetKit
+import Foundation
 
 /// USTC Undergraduate Academic Affairs System
 class USTCAASClient: LoginClientProtocol {
@@ -18,7 +15,7 @@ class USTCAASClient: LoginClientProtocol {
     var session: URLSession = .shared
 
     override func login() async throws -> Bool {
-        if !(try await _casClient.requireLogin()) {
+        guard try await state.waitForCAS({ try await self._casClient.requireLogin() }) else {
             throw BaseError.runtimeError("UstcCAS Not logined")
         }
 

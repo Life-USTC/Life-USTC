@@ -296,7 +296,6 @@ jobs:
           echo "TEST_DEVICE_ID=$TEST_DEVICE_ID" >> "$GITHUB_ENV"
           printf 'name=%s\nuuid=%s\nrevision=%s\n' "$IDENTITY_SIM_NAME" "$TEST_DEVICE_ID" "$(git rev-parse HEAD)" > TestResults/owned-simulator.txt
           xcrun simctl boot "$TEST_DEVICE_ID"
-          xcrun simctl bootstatus "$TEST_DEVICE_ID" -b
 
       - name: Download both tested native package resolutions
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -337,6 +336,10 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile \
             -resultBundlePath TestResults/catalog-identity-build.xcresult \
             -quiet
+
+      # Package resolution and build-for-testing can run during the first boot.
+      - name: Wait for the owned catalog simulator
+        run: xcrun simctl bootstatus "$TEST_DEVICE_ID" -b
 
       - name: Run catalog identity acceptance
         timeout-minutes: 25

@@ -7,21 +7,21 @@
 
 import SwiftUI
 
-let credit =
-    "Credit to FeedKit, Fuzi, Introspect, Reeeed, SwiftFormat, SwiftSoup, SwiftyJSON, which all makes this app possible.😘"
-
 struct LegalPage: View {
+    private static let libraries = [
+        "FeedKit", "Fuzi", "KeychainAccess", "Oklch", "Reeeed", "SwiftSoup", "SwiftyJSON",
+    ]
+
     var body: some View {
-        VStack {
-            List {
-                VStack(alignment: .leading) {
-                    Text("Open source code usage:")
-                        .padding(.bottom, 2)
-                    Text(credit)
-                        .font(.caption)
-                        .bold()
-                        .foregroundColor(.secondary)
+        List {
+            Section("Open-source libraries") {
+                ForEach(Self.libraries, id: \.self) { library in
+                    Text(verbatim: library)
                 }
+            }
+            Section("Additional thanks") {
+                Text(verbatim: "Introspect")
+                Text(verbatim: "SwiftFormat")
             }
         }
         .navigationTitle("Legal")

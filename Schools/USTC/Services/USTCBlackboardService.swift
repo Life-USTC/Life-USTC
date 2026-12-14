@@ -30,15 +30,25 @@ struct USTCBlackboardService {
     func fetchCalendarEvents() async throws -> [USTCBlackboardSelectedCalendarEvent] {
         let data = try await connection.fetchBlackboardEvents()
         let events = try USTCBlackboard.parseSelectedCalendarEvents(data)
+        // The shared parser also returns no rows for an object. An error envelope is not an empty calendar.
+        if events.isEmpty {
+            guard let array = try JSONSerialization.jsonObject(with: data) as? [Any], array.isEmpty else {
+                throw BaseError.runtimeError("Unexpected Blackboard calendar response")
+            }
+        }
         logger.debug("Fetched \(events.count) BB calendar events")
         return events
     }
 
-    /// Parse a BB date string (ISO 8601 with milliseconds) into a Date.
-    static func parseDate(_ raw: String) -> Date? {
+    private static let calendarDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
         formatter.timeZone = TimeZone(abbreviation: "UTC")
-        return formatter.date(from: raw)
+        return formatter
+    }()
+
+    static func parseDate(_ raw: String) -> Date? {
+        calendarDateFormatter.date(from: raw)
     }
 }

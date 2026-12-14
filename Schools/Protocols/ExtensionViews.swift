@@ -7,17 +7,14 @@
 
 import SwiftUI
 
-struct FeatureWithView: Identifiable, Hashable {
-    var id = UUID()
-    var image: String
-    var title: LocalizedStringKey
-    var subTitle: LocalizedStringKey
-    var destinationView: () -> any View
+struct FeatureWithView: Identifiable {
+    let image: String
+    let title: String
+    let subTitle: String
+    let destinationView: () -> any View
     var identifier: String? = nil
 
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-    }
+    var id: String { identifier ?? title }
 }
 
 struct SettingWithView: Identifiable {

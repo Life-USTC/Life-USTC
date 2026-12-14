@@ -20,9 +20,33 @@ final class CatalogPresentationTests: XCTestCase {
     func testEducationLevelCasingPreservesAcronyms() {
         for (source, expected) in [("undergraduate", "Undergraduate"), ("PhD", "PhD"),
                                    ("MBA", "MBA"), ("MSc programme", "MSc programme")] {
-            let level = NamedEntity(id: 71, nameCn: "研究生", nameEn: source)
+            let level = NamedEntity(id: 71, nameCn: "研究生", nameEn: source, namePrimary: nil, nameSecondary: nil)
             XCTAssertEqual(ServerCatalogDisplay.educationLevelName(level, locale: Locale(identifier: "en_US")), expected)
             XCTAssertEqual(ServerCatalogDisplay.educationLevelName(level, locale: Locale(identifier: "zh_CN")), "研究生")
+        }
+    }
+
+    func testAcademicCampusUsesLocalizedLabelFromEitherResponseLanguage() throws {
+        for (primary, secondary) in [("Gaoxin Campus", "高新区"), ("高新区", "Gaoxin Campus")] {
+            let json: [String: Any] = [
+                "id": 2, "jwId": 63, "nameCn": "高新区", "nameEn": "high and new  campus",
+                "namePrimary": primary, "nameSecondary": secondary,
+            ]
+            let campus = try JSONDecoder().decode(NamedEntity.self, from: JSONSerialization.data(withJSONObject: json))
+            XCTAssertEqual(ServerCatalogDisplay.campusName(campus, locale: Locale(identifier: "en_US")), "Gaoxin Campus")
+            XCTAssertEqual(ServerCatalogDisplay.campusName(campus, locale: Locale(identifier: "zh_CN")), "高新区")
+            XCTAssertEqual(campus.nameEn, "high and new  campus")
+        }
+    }
+
+    func testAcademicCampusPreservesOtherNamesAndOlderResponses() throws {
+        let english = Locale(identifier: "en_US")
+        let old = Data(#"{"id":1,"nameCn":"东校区","nameEn":"East Campus"}"#.utf8)
+        let east = try JSONDecoder().decode(NamedEntity.self, from: old)
+        XCTAssertEqual(ServerCatalogDisplay.campusName(east, locale: english), "East Campus")
+        for (source, expected) in [("New translation", "New translation"), ("  ", "高新区"), (nil, "高新区")] {
+            let campus = NamedEntity(id: 2, nameCn: "高新区", nameEn: source, namePrimary: "高新区", nameSecondary: "  ")
+            XCTAssertEqual(ServerCatalogDisplay.campusName(campus, locale: english), expected)
         }
     }
 

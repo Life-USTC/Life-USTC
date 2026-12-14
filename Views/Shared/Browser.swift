@@ -18,6 +18,7 @@ struct BrowserUIKitView: UIViewControllerRepresentable {
 
     // Closure used to open external URLs in an extension-safe way
     var openExternalURL: (URL) -> Void
+    var loginAttempt: UUID?
 
     func makeUIViewController(context: Context) -> UIViewController {
         let vc = UIViewController()
@@ -63,9 +64,6 @@ final class Coordinator: NSObject, WKNavigationDelegate {
     private let parent: BrowserUIKitView
     init(_ parent: BrowserUIKitView) { self.parent = parent }
 
-    @AppSecureStorage("passportUsername") var username: String
-    @AppSecureStorage("passportPassword") var password: String
-
     func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
@@ -78,13 +76,18 @@ final class Coordinator: NSObject, WKNavigationDelegate {
 
         if ["http", "https"].contains(scheme) {
             if USTCCAS.isBrowserSuccess(url) {
+                let attempt = parent.loginAttempt
                 webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-                    HTTPCookieStorage.shared.setCookies(
-                        cookies,
-                        for: USTCCAS.cookieURL,
-                        mainDocumentURL: nil
-                    )
-                    USTCCASClient.shared.loginSuccess()
+                    Task { @MainActor in
+                        let client = USTCCASClient.shared
+                        if let attempt, !client.isCurrentLogin(attempt) { return }
+                        HTTPCookieStorage.shared.setCookies(
+                            cookies,
+                            for: USTCCAS.cookieURL,
+                            mainDocumentURL: nil
+                        )
+                        if let attempt { client.loginSuccess(attempt) }
+                    }
                 }
                 decisionHandler(.cancel)
                 return
@@ -99,14 +102,20 @@ final class Coordinator: NSObject, WKNavigationDelegate {
         return
     }
 
+    @MainActor
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let attempt = parent.loginAttempt, !USTCCASClient.shared.isCurrentLogin(attempt) { return }
         guard let currentURL = webView.url else { return }
         if USTCCAS.isBrowserLoginPage(currentURL) {
             injectCASCredentials(into: webView)
         }
     }
 
+    @MainActor
     func injectCASCredentials(into webView: WKWebView) {
+        let (username, password) = AppSecureStorage.shared.universityLogin()
+        guard !username.isEmpty, !password.isEmpty else { return }
+
         let statusScript = """
             function showAutofillStatus(usernameInput) {
                 if (document.getElementById('life-ustc-autofill-banner')) return;
@@ -144,6 +153,7 @@ struct Browser: View {
     @State var url: URL
 
     var title: LocalizedStringKey = "Detail"
+    var loginAttempt: UUID?
 
     var contentView: some View {
         Group {
@@ -156,7 +166,8 @@ struct Browser: View {
                     reeedMode: $reeedMode,
                     openExternalURL: { url in
                         openURL(url)
-                    }
+                    },
+                    loginAttempt: loginAttempt
                 )
                 .ignoresSafeArea(.container, edges: .bottom)
             }
