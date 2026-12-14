@@ -823,6 +823,7 @@
 "Room highlighted" = "已标注教室";
 "Route" = "路线";
 "Save Bus Preferences" = "保存校车偏好";
+"We couldn’t confirm the save. Retry checks your saved bus preferences." = "暂时无法确认是否已保存。点按“重试”检查已保存的校车偏好。";
 "Search Campus" = "搜索校园";
 "Search names, pinyin, or websites" = "搜索名称、拼音或网址";
 "Search shows up to 25 matches per category. Refine your query for more specific results." = "每类最多显示 25 个结果。请细化关键词以查找更具体的结果。";
