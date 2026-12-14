@@ -84,7 +84,8 @@ final class WorkspaceJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["todo.edit.\(todoID)"].waitForExistence(timeout: 10))
         capture("Todos")
         open("todo.create")
-        replaceText("todo.title", old: "", new: "Prepare native journey notes")
+        let title = "Prepare native journey notes"
+        replaceText("todo.title", old: "", new: title)
         let notes = "Created through the app"
         let notesField = app.textFields["todo.notes"]
         XCTAssertTrue(notesField.waitForExistence(timeout: 10))
@@ -96,15 +97,58 @@ final class WorkspaceJourneyTests: XCTestCase {
         setDueDate(true)
         open("todo.save")
         waitForRequest("POST", "/api/workspace/todos")
-        let created = try XCTUnwrap(fixture.workspaceTodos.first { $0["title"] as? String == "Prepare native journey notes" })
+        let created = try XCTUnwrap(fixture.workspaceTodos.first { $0["title"] as? String == title })
         let id = try XCTUnwrap(created["id"] as? String)
         XCTAssertNotNil(created["dueAt"] as? String)
         XCTAssertEqual(created["content"] as? String, notes)
         XCTAssertTrue(app.buttons["todo.edit.\(id)"].waitForExistence(timeout: 10))
         back()
-        open("workspace_event_todo_due:\(id)")
+        let event = app.buttons["workspace_event_todo_due:\(id)"]
+        let titles = event.staticTexts.matching(NSPredicate(format: "label == %@", title))
+        let screen = app.frame
+        let navigation = app.navigationBars["Workspace"]
+        let tabs = app.tabBars.firstMatch
+        func encloses(_ outer: CGRect, _ inner: CGRect) -> Bool {
+            !inner.isEmpty && outer.minX <= inner.minX && inner.maxX <= outer.maxX
+                && outer.minY <= inner.minY && inner.maxY <= outer.maxY
+        }
+        func viewport() -> CGRect {
+            let top = navigation.exists ? navigation.frame.maxY : screen.minY
+            let bottom = tabs.exists ? tabs.frame.minY : screen.maxY
+            return screen.intersection(CGRect(x: screen.minX, y: top, width: screen.width, height: max(0, bottom - top)))
+        }
+        func titleIsVisible() -> Bool {
+            guard titles.count == 1, titles.element.isHittable else { return false }
+            let row = event.frame
+            return encloses(viewport(), row) && encloses(row, titles.element.frame)
+        }
+        if !event.exists && !app.revealJourneyButton(event) && !event.waitForExistence(timeout: 10) {
+            XCTFail("Missing created todo on the workspace")
+            return
+        }
+        // Back can leave this row partly behind either bar. A full swipe
+        // can skip the whole visible range, so pan toward the middle.
+        for _ in 0..<8 {
+            let pane = viewport()
+            let row = event.frame
+            guard !row.isEmpty, row.minX >= pane.minX, row.maxX <= pane.maxX,
+                  row.height <= pane.height, !encloses(pane, row) else { break }
+            let limit = pane.height / 2
+            let distance = min(limit, max(-limit, pane.midY - row.midY))
+            let start = app.coordinate(withNormalizedOffset: CGVector(
+                dx: (row.midX - screen.minX) / screen.width,
+                dy: (pane.midY - distance / 2 - screen.minY) / screen.height
+            ))
+            let end = start.withOffset(CGVector(dx: 0, dy: distance))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: 230, thenHoldForDuration: 0.2)
+        }
+        guard requireJourneyCondition("Expected one actionable title inside the created todo", timeout: 10, condition: {
+            event.isEnabled && event.isHittable && titleIsVisible()
+        }) else { return }
+        titles.element.press(forDuration: 0.2)
         XCTAssertTrue(app.staticTexts["todo.detail.title"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["todo.detail.title"].label, "Prepare native journey notes")
+        XCTAssertEqual(app.staticTexts["todo.detail.title"].label, title)
+        XCTAssertFalse(app.menus.firstMatch.exists)
         capture("TodoDetail")
         let requestsBeforeCalendarReturn = fixture.requests.count
         selectTab("Calendar", index: 1)

@@ -48,7 +48,7 @@ for condition in normal axxxl; do
     -disableAutomaticPackageResolution \
     -onlyUsePackageVersionsFromResolvedFile \
     -resultBundlePath "$bundle" \
-    2>&1 | python3 -u scripts/diagnose_catalog_stall.py
+    -quiet
   result=$?
   set -e
   printf '%s.exit=%s\n%s.seconds=%s\n' "$condition" "$result" "$condition" "$(( $(date +%s) - started ))" >> "$receipt"

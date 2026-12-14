@@ -169,7 +169,9 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         let teacherText = teachers ?? teacherName
         let row = app.buttons[id]
         try identity(row, fields: [courseName, teacherText, CatalogIdentityAcceptanceFacts.sectionCode, "2026 Fall"])
-        let viewport = try captureIdentity(row, labels: [courseName, teacherText, sectionCodeLabel, semesterLabel], page: page)
+        let viewport = try captureIdentity(
+            row, labels: [courseName, teacherText, sectionCodeLabel, semesterLabel], page: page, sectionID: id
+        )
         guard open else { return }
         // At maximum text size the row's center can be above the navigation bar.
         // The final capture brings its exact semester label into the readable pane.
@@ -206,20 +208,39 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
     @discardableResult
     @MainActor
     private func captureIdentity(
-        _ container: XCUIElement, labels: [String], page: String, checkTextHit: Bool = false
+        _ container: XCUIElement, labels: [String], page: String, checkTextHit: Bool = false, sectionID: String? = nil
     ) throws -> CGRect {
         var lastViewport = CGRect.null
         for (index, label) in labels.enumerated() {
             lastViewport = try captureIdentityField(
-                container, label: label, page: "\(page)-Field\(index + 1)", checkTextHit: checkTextHit
+                container, label: label, page: "\(page)-Field\(index + 1)", checkTextHit: checkTextHit, sectionID: sectionID
             )
         }
         return lastViewport
     }
 
     @MainActor
+    private func captureSnapshots(
+        _ container: XCUIElement, sectionID: String?
+    ) throws -> (content: XCUIElementSnapshot, application: XCUIElementSnapshot) {
+        guard let sectionID else { return try (container.snapshot(), app.snapshot()) }
+
+        // Measure a section and the surrounding bars in the same frame. Resolving
+        // the button remotely first can stall even when its text is already visible.
+        let application = try app.snapshot()
+        var pending = application.children
+        var matches: [XCUIElementSnapshot] = []
+        while let node = pending.popLast() {
+            if node.elementType == .button && node.identifier == sectionID { matches.append(node) }
+            pending.append(contentsOf: node.children)
+        }
+        guard matches.count == 1 else { throw failure("Expected one section button: \(sectionID)") }
+        return (matches[0], application)
+    }
+
+    @MainActor
     private func captureIdentityField(
-        _ container: XCUIElement, label: String, page: String, checkTextHit: Bool
+        _ container: XCUIElement, label: String, page: String, checkTextHit: Bool, sectionID: String?
     ) throws -> CGRect {
         let deadline = ProcessInfo.processInfo.systemUptime + 10
         var covered: CGFloat = 0
@@ -227,7 +248,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         var previousPan: IdentityPan?
         var part = 0
         for action in 0...8 {
-            let content = try container.snapshot()
+            let (content, application) = try captureSnapshots(container, sectionID: sectionID)
             var pending = [content]
             var fields: [CGRect] = []
             while let node = pending.popLast() {
@@ -237,7 +258,6 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
             guard fields.count == 1 else { throw failure("Identity field must have one exact native StaticText: \(label)") }
             let target = fields[0]
             guard !target.isEmpty, [target.minX, target.minY, target.width, target.height].allSatisfy(\.isFinite) else { throw failure("Invalid identity field geometry") }
-            let application = try app.snapshot()
             guard !application.frame.isEmpty,
                   [application.frame.minX, application.frame.minY, application.frame.width, application.frame.height].allSatisfy(\.isFinite) else { throw failure("Invalid application geometry") }
             guard !content.frame.isEmpty,
