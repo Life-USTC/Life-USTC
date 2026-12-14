@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Native UI integration with a stateful wire peer, independent of production OAuth.
