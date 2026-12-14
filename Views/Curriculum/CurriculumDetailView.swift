@@ -11,6 +11,7 @@ import SwiftData
 import SwiftUI
 
 struct CurriculumDetailView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("HideWeekendinCurriculum") var hideWeekend = true
 
@@ -27,6 +28,8 @@ struct CurriculumDetailView: View {
 
     @State private var week = CurriculumWeekNavigation(now: .now)
 
+    private var showChart: Bool { showLandscape && !dynamicTypeSize.isAccessibilitySize }
+
     private var currentSemester: Semester? {
         semesters.first { $0.containsCampusDay(week.date) }
             ?? semesters.first {
@@ -36,13 +39,13 @@ struct CurriculumDetailView: View {
             }
     }
 
-    var body: some View {
+    private var timetable: some View {
         VStack {
             CurriculumWeekHeader(week: $week, semester: currentSemester)
 
             CurriculumWeekView(
                 referenceDate: week.date, now: week.now,
-                showLandscape: showLandscape, hideWeekend: hideWeekend
+                showLandscape: showChart, hideWeekend: $hideWeekend
             )
             .simultaneousGesture(
                 DragGesture(minimumDistance: 20).onEnded { value in
@@ -50,15 +53,30 @@ struct CurriculumDetailView: View {
                 }
             )
         }
+    }
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                GeometryReader { viewport in
+                    ScrollView {
+                        timetable.frame(minHeight: viewport.size.height, alignment: .top)
+                    }
+                    .id(ProductCalendar.weekRange(containing: week.date).lowerBound)
+                }
+            } else {
+                timetable
+            }
+        }
         .navigationTitle("Curriculum")
         .accountToolbar()
-        .task(id: scenePhase == .active ? showLandscape : nil) {
+        .task(id: scenePhase == .active ? showChart : nil) {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 let now = Date.now
                 week.updateClock(now)
                 // Only the landscape chart has a moving current-time line.
-                let interval: Calendar.Component = showLandscape ? .minute : .day
+                let interval: Calendar.Component = showChart ? .minute : .day
                 guard let tick = ProductCalendar.calendar.dateInterval(of: interval, for: now) else { return }
                 do { try await Task.sleep(for: .seconds(tick.end.timeIntervalSince(now))) }
                 catch { return }
@@ -70,7 +88,7 @@ struct CurriculumDetailView: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                if !showLandscape {
+                if !showChart {
                     Button {
                         hideWeekend.toggle()
                     } label: {
@@ -146,17 +164,28 @@ struct CurriculumWeekHeader: View {
                 .font(.subheadline.weight(.semibold))
                 .accessibilityIdentifier("curriculum.week.range")
             if let semester {
-                HStack(spacing: 4) {
-                    Text(semester.name)
+                Group {
                     if let number = ProductCalendar.teachingWeekNumber(
                         containing: week.date, semesterStart: semester.startDate, semesterEnd: semester.endDate
                     ) {
-                        Text("·").accessibilityHidden(true)
-                        Text("Week \(String(number))")
+                        let weekNumber = Text("Week \(String(number))")
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 4) {
+                                Text(semester.name)
+                                Text("·").accessibilityHidden(true)
+                                weekNumber
+                            }
+                            .fixedSize()
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(semester.name)
+                                weekNumber
+                            }
+                        }
+                    } else {
+                        Text(semester.name)
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
                 .accessibilityElement(children: .combine)
             }
         }
@@ -195,13 +224,13 @@ private struct CurriculumWeekView: View {
     let referenceDate: Date
     let now: Date
     let showLandscape: Bool
-    let hideWeekend: Bool
+    @Binding var hideWeekend: Bool
 
-    init(referenceDate: Date, now: Date, showLandscape: Bool, hideWeekend: Bool) {
+    init(referenceDate: Date, now: Date, showLandscape: Bool, hideWeekend: Binding<Bool>) {
         self.referenceDate = referenceDate
         self.now = now
         self.showLandscape = showLandscape
-        self.hideWeekend = hideWeekend
+        _hideWeekend = hideWeekend
         let week = ProductCalendar.weekRange(containing: referenceDate)
         _lectures = Query(Lecture.scheduled(startingIn: week))
     }
@@ -216,7 +245,7 @@ private struct CurriculumWeekView: View {
             )
         } else {
             CurriculumWeekViewVertical(
-                lectures: lectures, referenceDate: referenceDate, hideWeekend: hideWeekend
+                lectures: lectures, referenceDate: referenceDate, hideWeekend: $hideWeekend
             )
         }
     }

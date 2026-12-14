@@ -5,6 +5,7 @@
 //  End-to-end UI tests covering login, navigation, and feature access.
 //
 
+import UIKit
 import XCTest
 
 final class E2ETests: XCTestCase {
@@ -364,6 +365,10 @@ final class E2ETests: XCTestCase {
             return !label.isEmpty && label != current && today.isEnabled && today.isHittable
         }) else { return }
         let following = range.label
+        let message = app.staticTexts["curriculum.week.empty"]
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertEqual(message.label, "No lectures this week")
+        XCTAssertFalse(app.buttons["curriculum.lecture"].firstMatch.exists)
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshot.name = "curriculum-week-next"
         screenshot.lifetime = .keepAlways
@@ -382,6 +387,47 @@ final class E2ETests: XCTestCase {
         requireJourneyCondition("Today restores the current timetable", timeout: 5, condition: {
             range.label == current && !today.isEnabled && self.app.buttons["curriculum.lecture"].firstMatch.exists
         })
+    }
+
+    @MainActor
+    func testAccessibleCurriculumScrollsFromTheWeekHeaderToLectureDetails() {
+        launchAndLogin()
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "UI_TEST_RESET_ONBOARDING" }
+        app.launchArguments += [
+            "-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue
+        ]
+        app.launch()
+        selectTab("Features")
+        guard app.openJourneyButton(app.buttons["feature_curriculum"], named: "Curriculum") else { return }
+        let range = app.staticTexts["curriculum.week.range"]
+        XCTAssertTrue(range.waitForExistence(timeout: 5))
+        let label = range.label
+        XCTAssertFalse(label.isEmpty)
+        let first = app.buttons.matching(identifier: "curriculum.lecture")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "数学分析 B1,")).firstMatch
+        XCTAssertTrue(app.revealJourneyButton(first))
+        XCTAssertTrue(first.label.contains("09:45 – 11:20"))
+        XCTAssertTrue(first.label.contains("5104"))
+        XCTAssertTrue(first.label.contains("程艺"))
+        XCTAssertGreaterThan(first.frame.width, app.frame.width / 2)
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = "curriculum-week-accessible"
+        image.lifetime = .keepAlways
+        add(image)
+
+        let evening = app.buttons.matching(identifier: "curriculum.lecture")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "计算机程序设计 A,")).firstMatch
+        XCTAssertTrue(app.revealJourneyButton(evening))
+        XCTAssertTrue(evening.label.contains("19:30 – 21:55"))
+        let previous = app.buttons["curriculum.week.previous"]
+        for _ in 0..<6 {
+            if previous.exists && previous.isHittable { break }
+            app.swipeDown()
+        }
+        XCTAssertTrue(previous.isHittable)
+        XCTAssertEqual(range.label, label)
+        XCTAssertFalse(app.buttons["curriculum.week.today"].isEnabled)
     }
 
     @MainActor
