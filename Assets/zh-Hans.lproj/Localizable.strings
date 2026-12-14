@@ -267,6 +267,7 @@
 "Select Additional Course" = "添加额外课程";
 "Graduate timetables only include the current semester." = "研究生课表仅显示当前学期的课程。";
 "Current semester" = "当前学期";
+"Previous semester" = "上学期";
 "Choose courses you audit or help teach. Refresh your local timetable to see them. Your enrollment and subscriptions stay the same." = "选择旁听或担任助教的课程，刷新本地课表后即可查看。这里的选择不会更改教务系统选课或课程订阅。";
 "Course, teacher, or code" = "课程、教师或编号";
 "No courses this semester" = "本学期暂无课程";
