@@ -228,6 +228,7 @@
 "Sign in to view your subscribed homework." = "Sign in to view your subscribed homework.";
 "No Homework" = "No Homework";
 "Couldn’t refresh Blackboard assignments." = "Couldn’t refresh Blackboard assignments.";
+"Refresh to load Blackboard assignments for this sign-in." = "Refresh to load Blackboard assignments for this sign-in.";
 "No shared homework matches this status." = "No shared homework matches this status.";
 "Shared Homework" = "Shared Homework";
 "No completion required" = "No completion required";

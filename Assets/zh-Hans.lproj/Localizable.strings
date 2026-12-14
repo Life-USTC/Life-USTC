@@ -591,6 +591,7 @@
 "Sign in to view your subscribed homework." = "登录以查看订阅教学班的作业。";
 "No Homework" = "暂无作业";
 "Couldn’t refresh Blackboard assignments." = "未能刷新 Blackboard 作业。";
+"Refresh to load Blackboard assignments for this sign-in." = "请刷新以加载当前账号的 Blackboard 作业。";
 "No shared homework matches this status." = "没有符合此状态的共享作业。";
 "Shared Homework" = "共享作业";
 "No completion required" = "无需标记完成";

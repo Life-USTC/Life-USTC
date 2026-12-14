@@ -48,25 +48,37 @@ private struct HomeworkView: View {
 
 struct HomeworkDetailView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.modelContext) private var context
+    @AppStorage("appShouldPresentDemo", store: .appGroup) private var isDemo = false
     @State private var date = Date.now
-    @Query(sort: \Homework.dueDate) private var assignments: [Homework]
+    @Query(sort: \Homework.dueDate) private var cached: [Homework]
     @State private var refreshID = UUID()
     @State private var refresh = LocalLearningRefresh()
     @State private var refreshFailed = false
+    private let homework = BlackboardHomeworkRefresh.shared
+
+    private var assignments: [Homework] {
+        guard SwiftDataStack.container(forDemo: isDemo) === context.container else { return [] }
+        if isDemo { return cached }
+        return homework.visibleAssignments(in: context.container, cached: cached)
+    }
 
     var body: some View {
         let schedule = HomeworkSchedule(sortedByDeadline: assignments, at: date)
+        let awaitingRefresh = !isDemo && homework.awaitingRefresh
         List {
-            if refreshFailed {
+            if !isDemo && (refreshFailed || (awaitingRefresh && !refresh.isRefreshing)) {
                 ListLoadErrorRow(
-                    message: "Couldn’t refresh Blackboard assignments.".localized,
+                    message: refreshFailed
+                        ? "Couldn’t refresh Blackboard assignments.".localized
+                        : "Refresh to load Blackboard assignments for this sign-in.".localized,
                     isLoading: refresh.isRefreshing
                 ) {
                     refreshID = UUID()
                 }
             }
             Section {
-                if schedule.rows.isEmpty && !refreshFailed && !refresh.isRefreshing {
+                if schedule.rows.isEmpty && !awaitingRefresh && !refreshFailed && !refresh.isRefreshing {
                     ContentUnavailableView(
                         "No Homework",
                         systemImage: "checkmark.seal.fill"
