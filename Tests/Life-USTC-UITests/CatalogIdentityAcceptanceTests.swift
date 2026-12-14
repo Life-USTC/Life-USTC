@@ -64,10 +64,11 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         launch(signedIn: true)
         try openCatalog()
         try chooseCatalog(chinese ? "课程" : "Courses")
-        let course = app.buttons["catalog_course_1001"]
+        let courseID = "catalog_course_1001"
+        let course = app.buttons[courseID]
         try identity(course, fields: [CatalogIdentityAcceptanceFacts.courseCode, courseName])
-        try captureIdentity(course, labels: [courseCodeLabel, courseName], page: "CourseCatalog")
-        try open("catalog_course_1001")
+        try captureIdentity(course, labels: [courseCodeLabel, courseName], page: "CourseCatalog", buttonID: courseID)
+        try open(courseID)
         try detailHeader(
             title: chinese ? "课程详情" : "Course details", code: courseCodeLabel,
             labels: [courseCodeLabel, courseName], page: "CourseDetail"
@@ -97,11 +98,12 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         XCTAssertEqual(identityCells.element.staticTexts.count, 1, "No course, teachers, or semester may be invented inside the identity")
         XCTAssertEqual(identityCells.element.staticTexts.element.label, CatalogIdentityAcceptanceFacts.historicalCode)
         try captureIdentity(identityCells.element, labels: [CatalogIdentityAcceptanceFacts.historicalCode], page: "MissingContextHistoricalSection")
-        let scheduleTeacher = app.buttons["section_schedule_901_teacher_3"]
+        let scheduleTeacherID = "section_schedule_901_teacher_3"
+        let scheduleTeacher = app.buttons[scheduleTeacherID]
         try reveal(scheduleTeacher)
         XCTAssertTrue(scheduleTeacher.isHittable)
         XCTAssertTrue(scheduleTeacher.label.contains(teacherName), "The independent schedule teacher is retained")
-        try captureIdentity(scheduleTeacher, labels: [teacherName], page: "HistoricalScheduleTeacher")
+        try captureIdentity(scheduleTeacher, labels: [teacherName], page: "HistoricalScheduleTeacher", buttonID: scheduleTeacherID)
 
         launch(signedIn: true)
         try open("home_subscriptions")
@@ -169,7 +171,9 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         let teacherText = teachers ?? teacherName
         let row = app.buttons[id]
         try identity(row, fields: [courseName, teacherText, CatalogIdentityAcceptanceFacts.sectionCode, "2026 Fall"])
-        let viewport = try captureIdentity(row, labels: [courseName, teacherText, sectionCodeLabel, semesterLabel], page: page)
+        let viewport = try captureIdentity(
+            row, labels: [courseName, teacherText, sectionCodeLabel, semesterLabel], page: page, buttonID: id
+        )
         guard open else { return }
         // At maximum text size the row's center can be above the navigation bar.
         // The final capture brings its exact semester label into the readable pane.
@@ -206,20 +210,39 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
     @discardableResult
     @MainActor
     private func captureIdentity(
-        _ container: XCUIElement, labels: [String], page: String, checkTextHit: Bool = false
+        _ container: XCUIElement, labels: [String], page: String, checkTextHit: Bool = false, buttonID: String? = nil
     ) throws -> CGRect {
         var lastViewport = CGRect.null
         for (index, label) in labels.enumerated() {
             lastViewport = try captureIdentityField(
-                container, label: label, page: "\(page)-Field\(index + 1)", checkTextHit: checkTextHit
+                container, label: label, page: "\(page)-Field\(index + 1)", checkTextHit: checkTextHit, buttonID: buttonID
             )
         }
         return lastViewport
     }
 
     @MainActor
+    private func captureSnapshots(
+        _ container: XCUIElement, buttonID: String?
+    ) throws -> (content: XCUIElementSnapshot, application: XCUIElementSnapshot) {
+        guard let buttonID else { return try (container.snapshot(), app.snapshot()) }
+
+        // Measure a row and the surrounding bars in the same frame. Resolving
+        // the button remotely first can stall even when its text is already visible.
+        let application = try app.snapshot()
+        var pending = application.children
+        var matches: [XCUIElementSnapshot] = []
+        while let node = pending.popLast() {
+            if node.elementType == .button && node.identifier == buttonID { matches.append(node) }
+            pending.append(contentsOf: node.children)
+        }
+        guard matches.count == 1 else { throw failure("Expected one identity button: \(buttonID)") }
+        return (matches[0], application)
+    }
+
+    @MainActor
     private func captureIdentityField(
-        _ container: XCUIElement, label: String, page: String, checkTextHit: Bool
+        _ container: XCUIElement, label: String, page: String, checkTextHit: Bool, buttonID: String?
     ) throws -> CGRect {
         let deadline = ProcessInfo.processInfo.systemUptime + 10
         var covered: CGFloat = 0
@@ -227,7 +250,7 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         var previousPan: IdentityPan?
         var part = 0
         for action in 0...8 {
-            let content = try container.snapshot()
+            let (content, application) = try captureSnapshots(container, buttonID: buttonID)
             var pending = [content]
             var fields: [CGRect] = []
             while let node = pending.popLast() {
@@ -237,7 +260,6 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
             guard fields.count == 1 else { throw failure("Identity field must have one exact native StaticText: \(label)") }
             let target = fields[0]
             guard !target.isEmpty, [target.minX, target.minY, target.width, target.height].allSatisfy(\.isFinite) else { throw failure("Invalid identity field geometry") }
-            let application = try app.snapshot()
             guard !application.frame.isEmpty,
                   [application.frame.minX, application.frame.minY, application.frame.width, application.frame.height].allSatisfy(\.isFinite) else { throw failure("Invalid application geometry") }
             guard !content.frame.isEmpty,
@@ -429,11 +451,13 @@ private struct IdentityPan {
         // A 12pt drag left the native list stationary. Allow for the drag threshold
         // even when only a few points of the label extend below the visible pane.
         var travel = min(limit, max(48, abs(distance) + 20))
-        if covered == 0 && field.height + 128 <= viewport.height {
-            // A fitting field can clear the clipped edge in one drag. Allow 48 points
-            // for the drag threshold and 80 for coast without losing the other edge.
+        let slack = viewport.height - field.height
+        if covered == 0 && slack >= 80 {
+            // Aim inside both edges of a fitting label on its first drag.
+            // Center near fits and leave at most 48 points for the drag threshold.
             let clipped = max(field.maxY - viewport.maxY, viewport.minY - field.minY)
-            travel = max(travel, min(viewport.height - 64, clipped + 48))
+            let inset = min(48, slack / 2)
+            travel = max(travel, min(viewport.height - 64, clipped + inset))
         }
         shift = distance < 0 ? -travel : travel
     }
