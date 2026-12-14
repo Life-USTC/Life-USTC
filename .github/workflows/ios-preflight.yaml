@@ -24,6 +24,8 @@ jobs:
         include:
           - family: iPhone
             device: iPhone 17
+          - family: iPad
+            device: iPad Pro 13-inch (M5)
     env:
       TEST_DEVICE: ${{ matrix.device }}
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -36,7 +38,7 @@ jobs:
 
       - name: Require only the isolated control on the candidate
         run: |
-          test "$(git rev-parse 'HEAD^2^{tree}')" = eb0bf0f4a3053d4e361ad69723c7b61b76af7bf7
+          test "$(git rev-parse 'HEAD^2^{tree}')" = 34d52b2d40787460a2f0d0a64ac63e5a1ce9e6b3
           test "$(git diff --name-only HEAD^2 HEAD)" = .github/workflows/ios-preflight.yaml
 
       - name: Set up Go
@@ -128,7 +130,7 @@ jobs:
             --lock Life-USTC.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved --baseline TestResults/Package.native.resolved \
             --output TestResults/Package.before.resolved
 
-      - name: Wait for the owned iPhone
+      - name: Wait for the owned simulator
         id: native_boot
         run: xcrun simctl bootstatus "$TEST_DEVICE_ID" -b
 
@@ -144,37 +146,28 @@ jobs:
             -resultBundlePath TestResults/unit.xcresult \
             -quiet
 
-      - name: Run the twelve focused UI journeys
+      - name: Check Server Account in two separate launches
         if: "!cancelled() && steps.native_boot.outcome == 'success'"
         timeout-minutes: 25
         run: |
-          xcodebuild test \
-            -project Life-USTC.xcodeproj \
-            -scheme Life-USTC-UITests \
-            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
-            -parallel-testing-enabled NO \
-            -only-testing:Life-USTC-UITests/CampusJourneyTests/testBusUsesExplicitRouteAndSavesPreferenceOnlyAfterUserRequest \
-            -only-testing:Life-USTC-UITests/CampusJourneyTests/testFeatureLayoutPersistsAndSearchShowsMatchingServicesOrAnEmptyState \
-            -only-testing:Life-USTC-UITests/CampusJourneyTests/testUniversityTimetableReturnsToTheFirstRouteOnDayChangeAtLargeType \
-            -only-testing:Life-USTC-UITests/CampusJourneyTests/testUniversityTimetableShowsPublishedTimesAndDistinguishesEmptySunday \
-            -only-testing:Life-USTC-UITests/CampusJourneyTests/testWeatherSwitchesCanonicalLocationsAndShowsForecastProvenance \
-            -only-testing:Life-USTC-UITests/E2ETests/testAdditionalCoursesRetriesPublicCatalogAndPreservesSelection \
-            -only-testing:Life-USTC-UITests/E2ETests/testBlackboardShowsBothDemoDeadlinesInCampusTime \
-            -only-testing:Life-USTC-UITests/E2ETests/testCurriculumFeatureNavigation \
-            -only-testing:Life-USTC-UITests/E2ETests/testLoginScreenAppears \
-            -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testHomeShowsActionableGroupsAndTypedDestinations \
-            -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testSignedOutCalendarKeepsSignInReachableAtLargestType \
-            -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testTodoCreateDeleteRefreshesHomeAndCalendar \
-            -clonedSourcePackagesDirPath SourcePackages \
-            -disableAutomaticPackageResolution \
-            -onlyUsePackageVersionsFromResolvedFile \
-            -resultBundlePath TestResults/ui.xcresult \
-            -quiet
+          for mode in ui confirmation; do
+            xcodebuild test \
+              -project Life-USTC.xcodeproj \
+              -scheme Life-USTC-UITests \
+              -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
+              -parallel-testing-enabled NO \
+              -only-testing:Life-USTC-UITests/AccountJourneyTests/testAccountManagementOpensSupportedWebsitePagesAndRefreshesProfileOnReturn \
+              -clonedSourcePackagesDirPath SourcePackages \
+              -disableAutomaticPackageResolution \
+              -onlyUsePackageVersionsFromResolvedFile \
+              -resultBundlePath "TestResults/$mode.xcresult" \
+              -quiet
+          done
 
-      - name: Check both result bundles and all expected case names
+      - name: Check all three result bundles and all expected case names
         if: "!cancelled() && steps.native_boot.outcome == 'success'"
         run: |
-          for mode in unit ui; do
+          for mode in unit ui confirmation; do
             if [[ -d "TestResults/$mode.xcresult" ]]; then
               xcrun xcresulttool get test-results tests --path "TestResults/$mode.xcresult" --compact >"TestResults/$mode-tests.json"
             fi
@@ -189,7 +182,8 @@ jobs:
                   yield from cases(node.get('children', []))
           for suite, count, expected in [
               ('unit', 676, 'ccc1ba0ae01168ba69ed98404890427162df516a24212de78a3123aba35c3f9d'),
-              ('ui', 12, '4d43ba47e413f26d0fcf38936784ee83b9884de67e78cf95b01c473bf260f64f')
+              ('ui', 1, '300250b9968f26700b3139fa09f2dab72bc678cc457f55277136fa67a97a9042'),
+              ('confirmation', 1, '300250b9968f26700b3139fa09f2dab72bc678cc457f55277136fa67a97a9042')
           ]:
               report = json.loads(Path(f'TestResults/{suite}-tests.json').read_bytes())
               device, = report['devices']
