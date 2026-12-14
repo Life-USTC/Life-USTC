@@ -101,12 +101,23 @@ struct YoungLoginRequiredView: View {
     @State private var error: String?
 
     var body: some View {
+        // A list row can grow with its content. A standalone calendar or
+        // activity page may need to scroll to reach Sign In at large sizes.
+        ViewThatFits(in: .vertical) {
+            prompt.fixedSize(horizontal: false, vertical: true)
+            ScrollView { prompt }
+        }
+    }
+
+    private var prompt: some View {
         VStack(spacing: 14) {
-            Image(systemName: "person.crop.circle.badge.lock")
+            Image(systemName: AccountSymbol.signIn)
                 .font(.system(size: 42))
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             Text("Sign in to use workspace features")
                 .font(.headline)
+                .multilineTextAlignment(.center)
             Text("Subscriptions, your personal calendar, and notifications are linked to your Life@USTC account.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -216,14 +227,11 @@ enum YoungFormatting {
         String(format: key.localized, arguments: arguments)
     }
 
-    static func dateRange(
-        _ start: Date?, _ end: Date?, includeYear: Bool = false, locale: Locale = .current
-    ) -> String {
+    static func dateRange(_ start: Date?, _ end: Date?, locale: Locale = .current) -> String {
         let time = Date.FormatStyle(
             time: .shortened, locale: locale, calendar: YoungCalendarDate.calendar, timeZone: YoungCalendarDate.shanghai
         )
-        let day = time.month(.abbreviated).day()
-        let full = includeYear ? day.year() : day
+        let full = time.month(.abbreviated).day().year()
         switch (start, end) {
         case let (start?, end?):
             let sameDay = YoungCalendarDate.calendar.isDate(start, inSameDayAs: end)
@@ -268,6 +276,7 @@ struct YoungSourceFreshnessView: View {
 struct YoungEventRow: View {
     let event: ServerYoungEvent
     let basis: YoungEventTimeBasis
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -281,9 +290,10 @@ struct YoungEventRow: View {
             }
 
             let range = event.dateRange(for: basis)
-            Text(YoungFormatting.dateRange(range.0, range.1))
+            Text(YoungFormatting.dateRange(range.0, range.1, locale: locale))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             TimelineView(.explicit(YoungEventStatus.transitions(for: event))) { context in
                 Text(YoungEventStatus(event, now: context.date).summary)

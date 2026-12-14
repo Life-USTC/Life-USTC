@@ -36,7 +36,7 @@ jobs:
 
       - name: Require only the isolated control on the candidate
         run: |
-          test "$(git rev-parse 'HEAD^2^{tree}')" = 5311841199b1af8c0526e77a4e78f78e7a1cb3df
+          test "$(git rev-parse 'HEAD^2^{tree}')" = 5958cddc9df32283b88e1b36fbd7156206801f92
           test "$(git diff --name-only HEAD^2 HEAD)" = .github/workflows/ios-preflight.yaml
 
       - name: Set up Go
@@ -144,7 +144,7 @@ jobs:
             -resultBundlePath TestResults/unit.xcresult \
             -quiet
 
-      - name: Run the seven focused UI journeys
+      - name: Run the eight focused UI journeys
         if: "!cancelled() && steps.native_boot.outcome == 'success'"
         timeout-minutes: 25
         run: |
@@ -159,6 +159,7 @@ jobs:
             -only-testing:Life-USTC-UITests/E2ETests/testAdditionalCoursesRetriesPublicCatalogAndPreservesSelection \
             -only-testing:Life-USTC-UITests/E2ETests/testBlackboardShowsBothDemoDeadlinesInCampusTime \
             -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testHomeShowsActionableGroupsAndTypedDestinations \
+            -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testSignedOutCalendarKeepsSignInReachableAtLargestType \
             -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testTodoCreateDeleteRefreshesHomeAndCalendar \
             -clonedSourcePackagesDirPath SourcePackages \
             -disableAutomaticPackageResolution \
@@ -183,8 +184,8 @@ jobs:
                       yield node
                   yield from cases(node.get('children', []))
           for suite, count, expected in [
-              ('unit', 645, '960363a044c828f4b575669902a06e5f72b0bd960400f62bfa695db5eff2bb2a'),
-              ('ui', 7, '5042886df39968d2511c7f099a7a2c47ccb51a738de131345a86b31ffc4293b2')
+              ('unit', 653, 'e7c1f1f87eef9ceea713bf27c9e9aaca2b969e353b22dc22c5039e1f4caad419'),
+              ('ui', 8, '5743fcc2b2b9adc160d105d25a7d42c9aee5d6359d2edc16fbf8e07b4c5ad246')
           ]:
               report = json.loads(Path(f'TestResults/{suite}-tests.json').read_bytes())
               device, = report['devices']

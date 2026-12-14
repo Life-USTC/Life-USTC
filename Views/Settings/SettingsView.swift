@@ -91,18 +91,20 @@ struct SettingsView: View {
                     NavigationLink {
                         ServerAccountManagementView()
                     } label: {
-                        Label("Account Management", systemImage: "person.crop.circle.badge.gearshape")
+                        Label("Account Management", systemImage: AccountSymbol.settings)
                     }
                     .accessibilityIdentifier("settings_account_management")
                     NavigationLink {
                         ServerOwnedFilesView()
                     } label: {
-                        Label("My Files", systemImage: "folder")
+                        Label("My Files", systemImage: AccountSymbol.files)
                     }
                     .accessibilityIdentifier("settings_my_files")
                     if let user = account.user {
-                        NavigationLink("Public profile") {
+                        NavigationLink {
                             ServerPublicUserProfileView(identifier: user.username ?? user.id)
+                        } label: {
+                            Label("Public profile", systemImage: AccountSymbol.profile)
                         }
                     }
                 }

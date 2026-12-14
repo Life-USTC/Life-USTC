@@ -1,5 +1,12 @@
 import SwiftUI
 
+enum AccountSymbol {
+    static let profile = "person.crop.circle"
+    static let settings = "gearshape"
+    static let files = "folder"
+    static let signIn = "lock"
+}
+
 enum AccountDestination: String, Identifiable {
     case account, settings, uploads
     var id: String { rawValue }
@@ -22,16 +29,16 @@ struct AccountMenu: View {
     var body: some View {
         Menu {
             Button { open(.account) } label: {
-                Label("Account", systemImage: "person.crop.circle")
+                Label("Account", systemImage: AccountSymbol.profile)
             }
             .accessibilityIdentifier("account_menu_account")
             Button { open(.settings) } label: {
-                Label("Settings", systemImage: "gearshape")
+                Label("Settings", systemImage: AccountSymbol.settings)
             }
             .accessibilityIdentifier("account_menu_settings")
             if account.isAuthenticated {
                 Button { open(.uploads) } label: {
-                    Label("My Uploads", systemImage: "folder")
+                    Label("My Uploads", systemImage: AccountSymbol.files)
                 }
                 .accessibilityIdentifier("account_menu_uploads")
             }
@@ -39,12 +46,12 @@ struct AccountMenu: View {
             Group {
                 if let image = account.user?.image, let url = URL(string: image) {
                     AsyncImage(url: url) { image in image.resizable() } placeholder: {
-                        Image(systemName: "person.crop.circle")
+                        Image(systemName: AccountSymbol.profile)
                     }
                     .frame(width: 28, height: 28)
                     .clipShape(Circle())
                 } else {
-                    Image(systemName: "person.crop.circle")
+                    Image(systemName: AccountSymbol.profile)
                         .font(.title2)
                 }
             }

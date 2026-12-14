@@ -70,7 +70,7 @@ class LoginClient<T: LoginClientProtocol> {
 
 @MainActor
 final class LoginState {
-    private var session = UUID()
+    private(set) var session = UUID()
     private var loginTask: Task<Bool, Error>?
     private var waitingForCAS: UUID?
 
