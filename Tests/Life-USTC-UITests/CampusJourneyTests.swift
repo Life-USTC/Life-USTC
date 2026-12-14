@@ -264,8 +264,8 @@ final class CampusJourneyTests: XCTestCase {
             XCTFail("Departed-trips switch is clipped by navigation")
             return
         }
-        // Tap the off-position thumb once. A horizontal drag can navigate back.
-        control.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        // Press the off-position thumb once. A horizontal drag can navigate back.
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.2)
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
         guard XCTWaiter.wait(for: [changed], timeout: 5) == .completed else {
             XCTFail("Departed-trips switch did not turn on")
