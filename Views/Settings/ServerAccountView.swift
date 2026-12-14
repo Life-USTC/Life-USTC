@@ -48,7 +48,7 @@ struct ServerAccountView: View {
                     NavigationLink {
                         ServerAccountManagementView()
                     } label: {
-                        Label("Account Management", systemImage: "person.crop.circle.badge.gearshape")
+                        Label("Account Management", systemImage: AccountSymbol.settings)
                     }
                     .accessibilityIdentifier("server_account_management")
                     NavigationLink {

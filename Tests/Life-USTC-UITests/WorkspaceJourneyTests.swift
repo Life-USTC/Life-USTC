@@ -37,6 +37,35 @@ final class WorkspaceJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testSignedOutCalendarKeepsSignInReachableAtLargestType() throws {
+        let app = try XCTUnwrap(self.app)
+        app.launchEnvironment["UI_TEST_SERVER_ACCESS_TOKEN"] = nil
+        app.launchArguments += [
+            "-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue
+        ]
+        app.launch()
+        selectTab("Calendar", index: 1)
+        let calendar = app.navigationBars["My Calendar"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Sign in to use workspace features"].waitForExistence(timeout: 10))
+
+        let button = app.buttons["Sign In"]
+        func reachable() -> Bool {
+            guard button.exists, button.isEnabled, button.isHittable else { return false }
+            let frame = button.frame
+            return !frame.isEmpty && app.frame.contains(frame) && frame.minY >= calendar.frame.maxY
+                && app.tabBars.allElementsBoundByIndex.allSatisfy { !$0.frame.intersects(frame) }
+        }
+        if !reachable() { app.swipeUp() }
+        guard requireJourneyCondition("Expected the whole Sign In button", timeout: 10, condition: reachable) else { return }
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = "workspace-calendar-large-sign-in"
+        screen.lifetime = .keepAlways
+        add(screen)
+        XCTAssertFalse(fixture.requests.contains { $0.path.hasPrefix("/api/workspace/") })
+    }
+
+    @MainActor
     func testHomeShowsActionableGroupsAndTypedDestinations() throws {
         app.launch()
         waitForRequest("GET", "/api/workspace/overview/actionable", query: ["locale": "en-us"])
