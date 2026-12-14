@@ -57,9 +57,11 @@ final class WorkspaceJourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Calculus problem set"].waitForExistence(timeout: 10))
         PrimaryNavigation.back(through: ["Homework", "Due in the next three days"], in: app, timeout: 10)
         open("home_deadlines_allPending")
+        let beforeTodo = fixture.requests.count
         open("workspace_event_todo_due:\(todoID)")
         XCTAssertTrue(app.staticTexts["todo.detail.title"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["todo.detail.title"].label, "Review Calculus notes")
+        assertTodoRead(todoID, since: beforeTodo)
     }
 
     @MainActor
@@ -112,24 +114,45 @@ final class WorkspaceJourneyTests: XCTestCase {
             !inner.isEmpty && outer.minX <= inner.minX && inner.maxX <= outer.maxX
                 && outer.minY <= inner.minY && inner.maxY <= outer.maxY
         }
+        func viewport() -> CGRect {
+            let top = navigation.exists ? navigation.frame.maxY : screen.minY
+            let bottom = tabs.exists ? tabs.frame.minY : screen.maxY
+            return screen.intersection(CGRect(x: screen.minX, y: top, width: screen.width, height: max(0, bottom - top)))
+        }
         func titleIsVisible() -> Bool {
             guard titles.count == 1, titles.element.isHittable else { return false }
             let row = event.frame
-            return encloses(screen, row) && encloses(row, titles.element.frame)
-                && (!navigation.exists || navigation.frame.intersection(row).isEmpty)
-                && (!tabs.exists || tabs.frame.intersection(row).isEmpty)
+            return encloses(viewport(), row) && encloses(row, titles.element.frame)
         }
-        guard app.revealJourneyButton(event, showing: titleIsVisible) || event.waitForExistence(timeout: 10) else {
+        if !event.exists && !app.revealJourneyButton(event) && !event.waitForExistence(timeout: 10) {
             XCTFail("Missing created todo on the workspace")
             return
+        }
+        // Back can leave this row partly behind either bar. A full swipe
+        // can skip the whole visible range, so pan toward the middle.
+        for _ in 0..<8 {
+            let pane = viewport()
+            let row = event.frame
+            guard !row.isEmpty, row.minX >= pane.minX, row.maxX <= pane.maxX,
+                  row.height <= pane.height, !encloses(pane, row) else { break }
+            let limit = pane.height / 2
+            let distance = min(limit, max(-limit, pane.midY - row.midY))
+            let start = app.coordinate(withNormalizedOffset: CGVector(
+                dx: (row.midX - screen.minX) / screen.width,
+                dy: (pane.midY - distance / 2 - screen.minY) / screen.height
+            ))
+            let end = start.withOffset(CGVector(dx: 0, dy: distance))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: 230, thenHoldForDuration: 0.2)
         }
         guard requireJourneyCondition("Expected one actionable title inside the created todo", timeout: 10, condition: {
             event.isEnabled && event.isHittable && titleIsVisible()
         }) else { return }
+        let beforeDetail = fixture.requests.count
         titles.element.press(forDuration: 0.2)
         XCTAssertTrue(app.staticTexts["todo.detail.title"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["todo.detail.title"].label, title)
         XCTAssertFalse(app.menus.firstMatch.exists)
+        assertTodoRead(id, since: beforeDetail)
         capture("TodoDetail")
         let requestsBeforeCalendarReturn = fixture.requests.count
         selectTab("Calendar", index: 1)
@@ -151,9 +174,11 @@ final class WorkspaceJourneyTests: XCTestCase {
             }
         }
         XCTAssertEqual(range.label, tomorrowRange)
+        let beforeCalendarDetail = fixture.requests.count
         open("workspace_event_todo_due:\(id)")
         XCTAssertGreaterThan(requestCount("GET", "/api/workspace/calendar/events"), originalCalendarReads)
         open("todo.detail.delete")
+        assertTodoRead(id, since: beforeCalendarDetail)
         let confirmation = app.buttons.matching(NSPredicate(
             format: "label == %@ AND identifier != %@", "Delete", "todo.detail.delete"
         )).firstMatch
@@ -308,6 +333,15 @@ final class WorkspaceJourneyTests: XCTestCase {
         screenshot.name = "after-workspace-\(page)" + (app.frame.width > 700 ? "-iPad" : "-iPhone")
         screenshot.lifetime = .keepAlways
         add(screenshot)
+    }
+
+    @MainActor
+    private func assertTodoRead(_ id: String, since start: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let reads = fixture.requests.dropFirst(start).filter {
+            $0.method == "GET" && $0.path.hasPrefix("/api/workspace/todos")
+        }
+        XCTAssertEqual(reads.map(\.path), ["/api/workspace/todos/\(id)"], file: file, line: line)
+        XCTAssertTrue(reads.allSatisfy { $0.query.isEmpty }, file: file, line: line)
     }
 
     @MainActor

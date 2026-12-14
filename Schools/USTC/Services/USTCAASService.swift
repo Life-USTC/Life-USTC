@@ -81,9 +81,9 @@ struct USTCAASService {
 
     // MARK: - Scores
 
-    func fetchScores(trainTypeId: Int = 1) async throws -> USTCScoreReport {
+    func fetchScores(trainTypeId: Int = 1) async throws -> USTCScoreSnapshot {
         let data = try await connection.fetchScoreList(trainTypeID: trainTypeId)
-        return try USTCAcademic.parseScores(data)
+        return try USTCScoreSnapshot(data)
     }
 
     // MARK: - Schedule Table (POST)

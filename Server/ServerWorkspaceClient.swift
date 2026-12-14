@@ -10,6 +10,19 @@ extension ServerError {
     }
 }
 
+private extension ServerTodoPageResponse {
+    // A truncated legacy list cannot establish that the requested item was deleted.
+    func isCompletePage(of first: PaginationInfo) -> Bool {
+        let total = pagination.total
+        let size = pagination.pageSize
+        guard total == first.total, total >= 0, size == first.pageSize, (1...100).contains(size) else { return false }
+        if total == 0 { return data.isEmpty && pagination.page == 1 && (0...1).contains(pagination.totalPages) }
+        let pages = 1 + (total - 1) / size
+        guard pagination.totalPages == pages, (1...pages).contains(pagination.page) else { return false }
+        return data.count == min(size, total - (pagination.page - 1) * size)
+    }
+}
+
 extension ServerClient {
     private func notifyWorkspaceChanged(revision: UUID) async throws {
         try await MainActor.run {
@@ -44,28 +57,65 @@ extension ServerClient {
     }
 
     func fetchTodosPage(
-        page: Int = 1, pageSize: Int = 100, filters: ServerTodoFilters = .init()
+        page: Int = 1, pageSize: Int = 100, filters: ServerTodoFilters = .init(),
+        expectedRevision: UUID? = nil
     ) async throws -> ServerTodoPageResponse {
-        try await request(.listTodosPage(page: page, pageSize: pageSize, filters: filters))
+        try await request(.listTodosPage(page: page, pageSize: pageSize, filters: filters),
+                          expectedRevision: expectedRevision ?? sessionRevision)
     }
 
-    func fetchAllTodos(filters: ServerTodoFilters = .init()) async throws -> ServerTodoCollection {
-        let revision = sessionRevision
+    func fetchTodo(id: String, expectedRevision: UUID) async throws -> ServerTodo? {
+        try checkWorkspaceRead(revision: expectedRevision)
+        do {
+            let todo: ServerTodo = try await request(.getTodo(id: id), expectedRevision: expectedRevision)
+            try checkWorkspaceRead(revision: expectedRevision)
+            guard todo.id == id else {
+                throw ServerError.serverError(String(localized: "Couldn’t load this todo. Try again."))
+            }
+            return todo
+        } catch ServerError.notFound {
+            try checkWorkspaceRead(revision: expectedRevision)
+            return nil
+        } catch ServerError.methodNotAllowed {
+            // Prior servers allowed only PATCH and DELETE on the item route.
+            let result = try await readTodoPages(filters: .init(), matching: id, revision: expectedRevision)
+            return result.todos.first
+        }
+    }
+
+    func fetchAllTodos(
+        filters: ServerTodoFilters = .init(), expectedRevision: UUID? = nil
+    ) async throws -> ServerTodoCollection {
+        try await readTodoPages(filters: filters, matching: nil, revision: expectedRevision ?? sessionRevision)
+    }
+
+    private func readTodoPages(
+        filters: ServerTodoFilters, matching id: String?, revision: UUID
+    ) async throws -> ServerTodoCollection {
         try checkWorkspaceRead(revision: revision)
-        let first = try await fetchTodosPage(filters: filters)
-        try checkWorkspaceRead(revision: revision)
-        guard first.pagination.page == 1 else { throw ServerError.serverError("Invalid pagination response") }
-        var todos = first.data
+        let first = try await fetchTodosPage(filters: filters, expectedRevision: revision)
         var page = 1
-        var totalPages = first.pagination.totalPages
-        while page < totalPages {
-            page += 1
-            try checkWorkspaceRead(revision: revision)
-            let response = try await fetchTodosPage(page: page, filters: filters)
+        var response = first
+        var todos: [ServerTodo] = []
+        var seenIDs = Set<String>()
+        while true {
             try checkWorkspaceRead(revision: revision)
             guard response.pagination.page == page else { throw ServerError.serverError("Invalid pagination response") }
-            todos.append(contentsOf: response.data)
-            totalPages = response.pagination.totalPages
+            if let id {
+                guard response.isCompletePage(of: first.pagination),
+                      response.data.allSatisfy({ seenIDs.insert($0.id).inserted }) else {
+                    throw ServerError.serverError(String(localized: "Couldn’t load this todo. Try again."))
+                }
+                if let match = response.data.first(where: { $0.id == id }) {
+                    todos = [match]
+                    break
+                }
+            } else {
+                todos.append(contentsOf: response.data)
+            }
+            guard page < response.pagination.totalPages else { break }
+            page += 1
+            response = try await fetchTodosPage(page: page, filters: filters, expectedRevision: revision)
         }
         return ServerTodoCollection(counts: first.meta.counts, todos: todos)
     }

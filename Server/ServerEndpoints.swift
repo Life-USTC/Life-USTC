@@ -98,6 +98,7 @@ enum ServerEndpoint {
     // Todos
     case listTodos
     case listTodosPage(page: Int, pageSize: Int, filters: ServerTodoFilters)
+    case getTodo(id: String)
     case createTodo(CreateTodoRequest)
     case updateTodo(id: String, UpdateTodoRequest)
     case deleteTodo(id: String)
@@ -258,6 +259,8 @@ enum ServerEndpoint {
             return ("listTodos", [:])
         case .listTodosPage:
             return ("listTodos", [:])
+        case .getTodo(let id):
+            return ("getTodo", ["id": id])
         case .createTodo:
             return ("createTodo", [:])
         case .updateTodo(let id, _):

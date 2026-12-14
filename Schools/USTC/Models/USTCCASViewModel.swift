@@ -39,6 +39,7 @@ class UstcCasViewModel: ObservableObject {
         // In-flight reads and cached service logins belong to the previous account.
         BlackboardHomeworkRefresh.shared.invalidate()
         USTCCurriculumRefresh.shared.invalidate()
+        USTCScoreRefresh.shared.invalidate()
         USTCExtraCourseOwner.forgetSession(in: .standard)
         _casClient.clearLoginStatus()
         LoginClient(USTCAASClient.ustcAAS).clearLoginStatus()

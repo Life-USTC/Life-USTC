@@ -82,9 +82,10 @@ class USTCCASClient: LoginClientProtocol {
         // The browser can complete with a different university account. Keep
         // only service logins that still depend on this chooser.
         USTCExtraCourseOwner.forgetSession(in: .standard)
-        LoginClient(USTCAASClient.ustcAAS).clearLoginStatus(preservingCASWait: true)
-        let waiting = LoginClient(USTCBlackboardClient.ustcBlackboard).clearLoginStatus(preservingCASWait: true)
-        BlackboardHomeworkRefresh.shared.invalidate(preservingCASWait: waiting)
+        let awaitingAAS = LoginClient(USTCAASClient.ustcAAS).clearLoginStatus(preservingCASWait: true)
+        let awaitingBlackboard = LoginClient(USTCBlackboardClient.ustcBlackboard).clearLoginStatus(preservingCASWait: true)
+        USTCScoreRefresh.shared.invalidate(preservingCASWait: awaitingAAS)
+        BlackboardHomeworkRefresh.shared.invalidate(preservingCASWait: awaitingBlackboard)
         return true
     }
 

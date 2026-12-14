@@ -133,37 +133,60 @@ extension ScoreSheet {
         try await SchoolSystem.current.updateScore()
     }
 
-    /// Sorted and grouped scores for presentation
-    func staged(
-        semesterNameToHide: [String] = [],
-        sortPreference: String? = "GPA"
-    ) -> [(name: String, entries: [ScoreEntry])] {
-        let filtered = entries.filter { !semesterNameToHide.contains($0.semesterName) }
+    struct Term: Identifiable {
+        enum ID: Hashable {
+            case semester(String)
+            case missingID(String)
 
-        let sorted: [ScoreEntry]
-        if sortPreference == "GPA" {
-            sorted = filtered.sorted { (lhs: ScoreEntry, rhs: ScoreEntry) -> Bool in
-                (lhs.gpa ?? 0) > (rhs.gpa ?? 0)
+            var number: Int {
+                guard case let .semester(value) = self, let id = Int(value), id > 0 else { return 0 }
+                return id
             }
-        } else {
-            sorted = filtered.sorted()
         }
 
-        let groupedBySemester = sorted.categorise { $0.semesterName }
-
-        return
-            groupedBySemester
-            .sorted { lhs, rhs in
-                lhs.value[0].semesterID > rhs.value[0].semesterID
-            }
-            .map { ($0.key, $0.value) }
+        let id: ID
+        var name: String
+        let entries: [ScoreEntry]
     }
 
-    /// List of semester names sorted by semester ID (descending)
-    var semesterNameList: [String] {
-        entries
-            .categorise { $0.semesterName }
-            .sorted(by: { lhs, rhs in lhs.value[0].semesterID > rhs.value[0].semesterID })
-            .map { $0.key }
+    /// A term can include rows without a translated name. Use the school ID
+    /// for grouping and selection, falling back to names for older cached rows.
+    func terms(sortByGPA: Bool) -> [Term] {
+        let grouped = Dictionary(grouping: entries) { entry -> Term.ID in
+            let id = entry.semesterID.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !id.isEmpty { return .semester(id) }
+            return .missingID(entry.semesterName.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        var result = grouped.map { key, rows -> Term in
+            let labels = rows.map { $0.semesterName.trimmingCharacters(in: .whitespacesAndNewlines) }
+            let name: String
+            if let label = labels.filter({ !$0.isEmpty }).min() {
+                name = label
+            } else if case let .semester(id) = key {
+                name = "Semester".localized + " " + id
+            } else {
+                name = "Semester unavailable".localized
+            }
+            let sorted = rows.sorted { lhs, rhs in
+                let left = lhs.gpa ?? 0
+                let right = rhs.gpa ?? 0
+                if sortByGPA, left != right { return left > right }
+                return lhs.lessonCode < rhs.lessonCode
+            }
+            return Term(id: key, name: name, entries: sorted)
+        }
+        let counts = Dictionary(grouping: result, by: \.name).mapValues(\.count)
+        for index in result.indices {
+            let term = result[index]
+            guard case let .semester(id) = term.id else { continue }
+            if counts[term.name] != 1 {
+                result[index].name += " (\(id))"
+            }
+        }
+        return result.sorted { lhs, rhs in
+            if lhs.id.number != rhs.id.number { return lhs.id.number > rhs.id.number }
+            if lhs.name != rhs.name { return lhs.name < rhs.name }
+            return (lhs.entries.first?.lessonCode ?? "") < (rhs.entries.first?.lessonCode ?? "")
+        }
     }
 }
