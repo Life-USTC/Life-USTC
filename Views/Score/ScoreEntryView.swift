@@ -8,95 +8,82 @@
 import SwiftUI
 
 struct ScoreEntryView: View {
-    var entry: ScoreEntry
-    var color: Color
-
-    var cornerRadius: CGFloat = {
-        guard #available(iOS 26, *) else {
-            return 5
-        }
-        return 10
-    }()
-
-    @ViewBuilder
-    var emptyScoreView: some View {
-        Image(systemName: "xmark")
-            .frame(width: 85, height: 30)
-            .background(
-                Stripes(
-                    config: .init(
-                        background: .gray,
-                        foreground: .white.opacity(0.4)
-                    )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-            )
-    }
-
-    @ViewBuilder
-    var passFailScoreView: some View {
-        Text(entry.score)
-            .frame(width: 85, height: 30)
-            .background(
-                Stripes(
-                    config: .init(
-                        background: .cyan,
-                        foreground: .white.opacity(0.4)
-                    )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-            )
-    }
-
-    @ViewBuilder
-    var numericScoreView: some View {
-        HStack(alignment: .center, spacing: 0) {
-            Text(entry.score)
-                .frame(width: 35)
-                .padding(.horizontal, 4)
-            Divider()
-            Text(String(format: "%.1f", entry.gpa ?? 0))
-                .frame(width: 35)
-                .padding(.horizontal, 4)
-        }
-        .frame(width: 85, height: 30)
-        .background(
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .fill(color)
-        )
-    }
+    let entry: ScoreEntry
+    let average: Double
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading) {
-                Text(entry.courseName)
-                    .fontWeight(.bold)
-                HStack {
-                    Text(String(entry.credit))
-                        .fontWeight(.bold)
-                        .foregroundColor(.gray)
-                    Text(entry.courseCode)
-                        .foregroundColor(.gray)
-                }
-                .font(.subheadline)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                course
+                Spacer(minLength: 0)
+                result
             }
-
-            Spacer()
-
-            Group {
-                if entry.gpa == nil {
-                    if entry.score.isEmpty {
-                        emptyScoreView
-                    } else {
-                        passFailScoreView
-                    }
-                } else {
-                    numericScoreView
-                }
+            VStack(alignment: .leading, spacing: 8) {
+                course
+                result
             }
-            .font(.body)
-            .fontWeight(.bold)
-            .foregroundColor(.white)
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var course: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: entry.courseName)
+                .font(.headline)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { details }
+                VStack(alignment: .leading, spacing: 2) { details }
+            }
+            .font(.subheadline)
+            .foregroundStyle(Color.primary.opacity(0.8))
+        }
+    }
+
+    @ViewBuilder
+    private var details: some View {
+        if !entry.courseCode.isEmpty {
+            Text(verbatim: entry.courseCode)
+                .accessibilityLabel(Text("Course code \(entry.courseCode)"))
+        }
+        Text("Credits \(String(entry.credit))")
+    }
+
+    private var result: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) { grades }
+            VStack(alignment: .leading, spacing: 6) { grades }
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private var grades: some View {
+        let score = entry.score.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !score.isEmpty {
+            metric("Grade", value: score)
+        }
+        if let point = entry.gpa {
+            metric("Grade point", value: String(format: "%.1f", point))
+        } else if score.isEmpty {
+            Text("Grade unavailable")
+                .font(.subheadline)
+        }
+    }
+
+    private func metric(_ name: LocalizedStringKey, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name).font(.caption)
+            Text(verbatim: value).font(.headline.monospacedDigit())
+        }
+    }
+
+    private var tint: Color {
+        guard let point = entry.gpa else { return .secondary }
+        if point < 1 { return .red }
+        return point >= average ? .cyan : .orange
     }
 }

@@ -55,7 +55,6 @@ struct ScoreDetailView: View {
                 "Choose Semester",
                 systemImage: "square.dashed.inset.filled"
             )
-            .lineLimit(1)
         }
     }
 
@@ -80,45 +79,50 @@ struct ScoreDetailView: View {
                 Label("Sort by: \(sortPreference.rawValue.localized)", systemImage: "number.square")
             } else {
                 Label("Sort by: Default", systemImage: "number.square")
-                    .hStackLeading()
             }
         }
     }
 
     private func rankingView(_ sheet: ScoreSheet, terms: [ScoreSheet.Term]) -> some View {
         Section {
-            VStack(alignment: .leading) {
-                HStack {
-                    Text(sheet.majorName)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.secondary)
-
-                    Spacer()
-
-                    if sheet.majorRank > 0, sheet.majorStdCount > 0 {
-                        Text("\("Ranking:".localized) \(sheet.majorRank) / \(sheet.majorStdCount)")
-                            .fontWeight(.semibold)
-                            .foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text(sheet.majorName)
+                        Spacer()
+                        rank(sheet)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(sheet.majorName)
+                        rank(sheet)
                     }
                 }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.primary.opacity(0.8))
                 Text("GPA: \(String(format: "%.2f", sheet.gpa))")
                     .font(.title2)
                     .bold()
             }
         } header: {
-            HStack(alignment: .bottom) {
-                Spacer()
-                HStack {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    semesterButton(terms)
+                    sortButton
+                }
+                VStack(alignment: .leading, spacing: 8) {
                     semesterButton(terms)
                     sortButton
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
-    private func color(for entry: ScoreEntry, average: Double) -> Color {
-        guard let gpa = entry.gpa, gpa >= 1 else { return .red.opacity(0.6) }
-        return (gpa >= average ? Color.cyan : Color.orange).opacity(0.6)
+    @ViewBuilder
+    private func rank(_ sheet: ScoreSheet) -> some View {
+        if sheet.majorRank > 0, sheet.majorStdCount > 0 {
+            Text("\("Ranking:".localized) \(sheet.majorRank) / \(sheet.majorStdCount)")
+        }
     }
 
     private var listContent: some View {
@@ -129,12 +133,12 @@ struct ScoreDetailView: View {
                 ForEach(terms.filter { !hiddenTerms.contains($0.id) }) { term in
                     Section {
                         ForEach(term.entries, id: \.lessonCode) { entry in
-                            ScoreEntryView(entry: entry, color: color(for: entry, average: sheet.gpa))
+                            ScoreEntryView(entry: entry, average: sheet.gpa)
                         }
                     } header: {
                         Text(term.name)
                             .fontWeight(.semibold)
-                            .foregroundColor(.gray)
+                            .foregroundStyle(Color.primary.opacity(0.8))
                     }
                 }
             } else if isDemo || (!refreshFailed && !refresh.isRefreshing && !grades.awaitingRefresh) {
@@ -149,7 +153,11 @@ struct ScoreDetailView: View {
 
     @MainActor
     func generateLongScreenshot() -> UIImage? {
-        let renderer = ImageRenderer(content: listContent.padding(20).background(Color.white))
+        let renderer = ImageRenderer(content: listContent
+            .padding(20)
+            .background(Color.white)
+            .environment(\.colorScheme, .light)
+        )
         renderer.scale = 3.0
         renderer.isOpaque = true
         return renderer.uiImage
