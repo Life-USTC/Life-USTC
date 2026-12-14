@@ -11,6 +11,7 @@ import SwiftUI
 struct YoungEventDetailView: View {
     let youngId: String
 
+    @Environment(\.locale) private var locale
     @State private var event: ServerYoungEvent?
     @State private var isLoading = false
     @State private var error: String?
@@ -155,11 +156,11 @@ struct YoungEventDetailView: View {
     private func detailFields(_ event: ServerYoungEvent) -> some View {
         let activityRange = event.dateRange(for: .activity)
         if activityRange.0 != nil || activityRange.1 != nil {
-            LabeledContent("Activity time", value: YoungFormatting.dateRange(activityRange.0, activityRange.1, includeYear: true))
+            LabeledContent("Activity time", value: YoungFormatting.dateRange(activityRange.0, activityRange.1, locale: locale))
         }
         let registrationRange = event.dateRange(for: .registration)
         if registrationRange.0 != nil || registrationRange.1 != nil {
-            LabeledContent("Signup window", value: YoungFormatting.dateRange(registrationRange.0, registrationRange.1, includeYear: true))
+            LabeledContent("Signup window", value: YoungFormatting.dateRange(registrationRange.0, registrationRange.1, locale: locale))
         }
         if let location = event.location, !location.isEmpty {
             LabeledContent("Location", value: location)
@@ -206,9 +207,10 @@ struct YoungEventDetailView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(activity.name)
                 if activity.startAt != nil || activity.endAt != nil {
-                    Text(YoungFormatting.dateRange(activity.startAt, activity.endAt, includeYear: true))
+                    Text(YoungFormatting.dateRange(activity.startAt, activity.endAt, locale: locale))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let location = activity.location, !location.isEmpty {
                     Text(location)
