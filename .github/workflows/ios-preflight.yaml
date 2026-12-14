@@ -36,7 +36,7 @@ jobs:
 
       - name: Require only the isolated control on the candidate
         run: |
-          test "$(git rev-parse 'HEAD^2^{tree}')" = 5958cddc9df32283b88e1b36fbd7156206801f92
+          test "$(git rev-parse 'HEAD^2^{tree}')" = a50a94bab225049a14012e941a3760a526914fe7
           test "$(git diff --name-only HEAD^2 HEAD)" = .github/workflows/ios-preflight.yaml
 
       - name: Set up Go
@@ -144,7 +144,7 @@ jobs:
             -resultBundlePath TestResults/unit.xcresult \
             -quiet
 
-      - name: Run the eight focused UI journeys
+      - name: Run the twelve focused UI journeys
         if: "!cancelled() && steps.native_boot.outcome == 'success'"
         timeout-minutes: 25
         run: |
@@ -153,11 +153,15 @@ jobs:
             -scheme Life-USTC-UITests \
             -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
             -parallel-testing-enabled NO \
+            -only-testing:Life-USTC-UITests/CampusJourneyTests/testBusUsesExplicitRouteAndSavesPreferenceOnlyAfterUserRequest \
             -only-testing:Life-USTC-UITests/CampusJourneyTests/testFeatureLayoutPersistsAndSearchShowsMatchingServicesOrAnEmptyState \
             -only-testing:Life-USTC-UITests/CampusJourneyTests/testUniversityTimetableReturnsToTheFirstRouteOnDayChangeAtLargeType \
             -only-testing:Life-USTC-UITests/CampusJourneyTests/testUniversityTimetableShowsPublishedTimesAndDistinguishesEmptySunday \
+            -only-testing:Life-USTC-UITests/CampusJourneyTests/testWeatherSwitchesCanonicalLocationsAndShowsForecastProvenance \
             -only-testing:Life-USTC-UITests/E2ETests/testAdditionalCoursesRetriesPublicCatalogAndPreservesSelection \
             -only-testing:Life-USTC-UITests/E2ETests/testBlackboardShowsBothDemoDeadlinesInCampusTime \
+            -only-testing:Life-USTC-UITests/E2ETests/testCurriculumFeatureNavigation \
+            -only-testing:Life-USTC-UITests/E2ETests/testLoginScreenAppears \
             -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testHomeShowsActionableGroupsAndTypedDestinations \
             -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testSignedOutCalendarKeepsSignInReachableAtLargestType \
             -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testTodoCreateDeleteRefreshesHomeAndCalendar \
@@ -185,7 +189,7 @@ jobs:
                   yield from cases(node.get('children', []))
           for suite, count, expected in [
               ('unit', 653, 'e7c1f1f87eef9ceea713bf27c9e9aaca2b969e353b22dc22c5039e1f4caad419'),
-              ('ui', 8, '5743fcc2b2b9adc160d105d25a7d42c9aee5d6359d2edc16fbf8e07b4c5ad246')
+              ('ui', 12, '4d43ba47e413f26d0fcf38936784ee83b9884de67e78cf95b01c473bf260f64f')
           ]:
               report = json.loads(Path(f'TestResults/{suite}-tests.json').read_bytes())
               device, = report['devices']
