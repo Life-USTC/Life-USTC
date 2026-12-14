@@ -19,15 +19,33 @@ struct ServerBusStopClock: Equatable {
 
 @MainActor @Observable
 final class ServerBusPlannerModel {
+    struct PreferenceFailure {
+        fileprivate enum Operation {
+            case read
+            case save(ServerBusPreference)
+        }
+
+        fileprivate let id = UUID()
+        fileprivate let operation: Operation
+        let message: String
+    }
+
+    private struct TimetableLoad {
+        let id = UUID()
+        let revision: UUID
+        let versionKey: String?
+    }
+
     private let client: ServerClient
     private let defaults: UserDefaults
     static let recentRouteKey = "serverBusRecentRoute"
-    private var revision: UUID?
+    private var timetableLoad: TimetableLoad?
     private var preferencesLoaded = false
     private var selectionChanged = false
     @ObservationIgnored private var latestRefresh = UUID()
     @ObservationIgnored private var displayedRequest: DepartureRequest?
-    private(set) var timetable: ServerCampusBusTimetable?
+    // The automatic choice is nil even when the server identifies the current edition.
+    private var loadedTimetable: (key: String?, value: ServerCampusBusTimetable)?
     private(set) var routeResult: ServerBusRouteSearchResponse?
     private(set) var next: ServerBusNextResponse?
     private(set) var isLoading = false
@@ -35,19 +53,38 @@ final class ServerBusPlannerModel {
     private(set) var isSavingPreference = false
     private(set) var error: String?
     private(set) var departureError: String?
-    private(set) var preferenceError: String?
+    private(set) var preferenceFailure: PreferenceFailure?
     private(set) var origin: Int?
     private(set) var destination: Int?
     private(set) var showDeparted = false
     var dayType = "auto"
-    var versionKey: String?
+    var versionKey: String? {
+        didSet {
+            guard versionKey != oldValue else { return }
+            latestRefresh = UUID()
+            isLoadingDepartures = false
+            departureError = nil
+            clearDepartures()
+        }
+    }
 
     init(client: ServerClient = .shared, defaults: UserDefaults = .standard) {
         self.client = client
         self.defaults = defaults
     }
 
-    var canSavePreference: Bool { client.isAuthenticated && revision == client.sessionRevision && preferencesLoaded && selectionChanged && !isSavingPreference }
+    var timetable: ServerCampusBusTimetable? {
+        loadedTimetable?.key == versionKey ? loadedTimetable?.value : nil
+    }
+
+    var availableVersions: [ServerCampusBusTimetable.Version]? {
+        loadedTimetable?.value.availableVersions
+    }
+
+    var canSavePreference: Bool {
+        timetable != nil && client.isAuthenticated && timetableLoad?.revision == client.sessionRevision
+            && preferencesLoaded && selectionChanged && !isSavingPreference
+    }
 
     struct DepartureRequest: Equatable {
         let revision: UUID
@@ -55,7 +92,7 @@ final class ServerBusPlannerModel {
     }
 
     func departureRequest(locale: String) -> DepartureRequest? {
-        guard let origin, let destination, origin != destination else { return nil }
+        guard timetable != nil, let origin, let destination, origin != destination else { return nil }
         return DepartureRequest(revision: client.sessionRevision, query: .init(
             originCampusId: origin, destinationCampusId: destination, dayType: dayType,
             includeDeparted: showDeparted, versionKey: versionKey, locale: locale
@@ -67,10 +104,26 @@ final class ServerBusPlannerModel {
         return ServerBusDayType(on: next?.atTime ?? Date())
     }
 
-    func selectOrigin(_ id: Int?) { origin = id; selectionChanged = true; saveRecentRoute() }
-    func selectDestination(_ id: Int?) { destination = id; selectionChanged = true; saveRecentRoute() }
-    func setShowDeparted(_ value: Bool) { showDeparted = value; selectionChanged = true }
-    func reverse() { (origin, destination) = (destination, origin); selectionChanged = true; saveRecentRoute() }
+    private var selectedPreference: ServerBusPreference {
+        .init(preferredOriginCampusId: origin, preferredDestinationCampusId: destination, showDepartedTrips: showDeparted)
+    }
+
+    func selectOrigin(_ id: Int?) { origin = id; editedSelection() }
+    func selectDestination(_ id: Int?) { destination = id; editedSelection() }
+    func setShowDeparted(_ value: Bool) { showDeparted = value; editedSelection(rememberRoute: false) }
+    func reverse() { (origin, destination) = (destination, origin); editedSelection() }
+
+    private func editedSelection(rememberRoute: Bool = true) {
+        selectionChanged = true
+        discardObsoleteRetry()
+        if rememberRoute { saveRecentRoute() }
+    }
+
+    private func discardObsoleteRetry() {
+        if case .save(let failed) = preferenceFailure?.operation, failed != selectedPreference {
+            preferenceFailure = nil
+        }
+    }
 
     private func saveRecentRoute() {
         guard !client.isAuthenticated, let origin, let destination,
@@ -80,24 +133,30 @@ final class ServerBusPlannerModel {
         defaults.set(data, forKey: Self.recentRouteKey)
     }
 
+    private func isCurrent(_ load: TimetableLoad) -> Bool {
+        !Task.isCancelled && timetableLoad?.id == load.id
+            && load.revision == client.sessionRevision && load.versionKey == versionKey
+    }
+
     func load() async {
-        if revision != client.sessionRevision {
+        guard !Task.isCancelled else { return }
+        let load = TimetableLoad(revision: client.sessionRevision, versionKey: versionKey)
+        if timetableLoad?.revision != load.revision {
             origin = nil
             destination = nil
             showDeparted = false
             preferencesLoaded = false
             selectionChanged = false
-            preferenceError = nil
         }
-        revision = client.sessionRevision
-        let expectedRevision = client.sessionRevision
+        timetableLoad = load
+        if !preferencesLoaded { preferenceFailure = nil }
         isLoading = true
         error = nil
-        defer { isLoading = false }
+        defer { if timetableLoad?.id == load.id { isLoading = false } }
         do {
-            let value = try await client.fetchCampusBusTimetable(versionKey: versionKey)
-            guard expectedRevision == client.sessionRevision, !Task.isCancelled else { return }
-            timetable = value
+            let value = try await client.fetchCampusBusTimetable(versionKey: load.versionKey)
+            guard isCurrent(load) else { return }
+            loadedTimetable = (load.versionKey, value)
             if !value.campuses.contains(where: { $0.id == origin }) { origin = value.routes.first?.stops.first?.campus.id }
             if !value.campuses.contains(where: { $0.id == destination }) { destination = value.routes.first?.stops.last?.campus.id }
             if !selectionChanged, !preferencesLoaded, let data = defaults.data(forKey: Self.recentRouteKey),
@@ -106,18 +165,22 @@ final class ServerBusPlannerModel {
                 origin = recent.origin
                 destination = recent.destination
             }
+            discardObsoleteRetry()
+            // Saved stops can only be validated against a successfully loaded timetable.
+            if !preferencesLoaded { await loadPreference() }
         } catch is CancellationError { return }
-        catch { if expectedRevision == client.sessionRevision { self.error = error.localizedDescription } }
-        if !preferencesLoaded { await loadPreference() }
+        catch {
+            guard isCurrent(load) else { return }
+            self.error = error.localizedDescription
+        }
     }
 
-    func loadPreference() async {
-        guard client.isAuthenticated else { return }
-        let expectedRevision = client.sessionRevision
-        preferenceError = nil
+    private func loadPreference() async {
+        guard let load = timetableLoad, isCurrent(load), client.isAuthenticated, timetable != nil else { return }
+        preferenceFailure = nil
         do {
-            let preference = try await client.fetchBusPreference()
-            guard revision == expectedRevision, expectedRevision == client.sessionRevision, !Task.isCancelled else { return }
+            let preference = try await client.fetchBusPreference(expectedRevision: load.revision)
+            guard isCurrent(load) else { return }
             preferencesLoaded = true
             if !selectionChanged {
                 if let id = preference.preferredOriginCampusId, timetable?.campuses.contains(where: { $0.id == id }) == true { origin = id }
@@ -125,22 +188,46 @@ final class ServerBusPlannerModel {
                 showDeparted = preference.showDepartedTrips
             }
         } catch is CancellationError { return }
-        catch { if expectedRevision == client.sessionRevision { preferenceError = error.localizedDescription } }
+        catch {
+            guard isCurrent(load) else { return }
+            preferenceFailure = .init(operation: .read, message: error.localizedDescription)
+        }
+    }
+
+    func retryPreference(_ failure: PreferenceFailure) async {
+        guard failure.id == preferenceFailure?.id else { return }
+        switch failure.operation {
+        case .read: await loadPreference()
+        case .save(let submitted):
+            guard submitted == selectedPreference else { return }
+            await savePreference()
+        }
     }
 
     func savePreference() async {
-        guard canSavePreference, let revision else { return }
-        let preference = ServerBusPreference(preferredOriginCampusId: origin, preferredDestinationCampusId: destination,
-                                             showDepartedTrips: showDeparted)
+        guard canSavePreference, let revision = timetableLoad?.revision, !Task.isCancelled else { return }
+        let preference = selectedPreference
         isSavingPreference = true
-        preferenceError = nil
+        preferenceFailure = nil
         defer { isSavingPreference = false }
+        func isCurrent() -> Bool {
+            revision == client.sessionRevision && !Task.isCancelled && preference == selectedPreference
+        }
         do {
             _ = try await client.saveBusPreference(preference, expectedRevision: revision)
-            guard revision == client.sessionRevision, !Task.isCancelled else { return }
+            guard isCurrent() else { return }
             selectionChanged = false
         } catch is CancellationError { return }
-        catch { if revision == client.sessionRevision { preferenceError = error.localizedDescription } }
+        catch {
+            guard isCurrent() else { return }
+            preferenceFailure = .init(operation: .save(preference), message: error.localizedDescription)
+        }
+    }
+
+    private func clearDepartures() {
+        next = nil
+        routeResult = nil
+        displayedRequest = nil
     }
 
     func refreshDepartures(locale: String) async {
@@ -149,11 +236,7 @@ final class ServerBusPlannerModel {
         departureError = nil
         let request = departureRequest(locale: locale)
         // Keep the current timetable in place during its one-minute refresh.
-        if request != displayedRequest {
-            next = nil
-            routeResult = nil
-            displayedRequest = nil
-        }
+        if request != displayedRequest { clearDepartures() }
         guard let request else {
             isLoadingDepartures = false
             return

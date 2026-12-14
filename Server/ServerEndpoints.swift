@@ -22,6 +22,7 @@ enum ServerEndpoint {
 
     // Semesters
     case listSemesters(page: Int?, pageSize: Int?)
+    case semesterSectionIndex(jwId: Int)
     case currentSemester
     case catalogMetadata
 
@@ -97,6 +98,7 @@ enum ServerEndpoint {
     // Todos
     case listTodos
     case listTodosPage(page: Int, pageSize: Int, filters: ServerTodoFilters)
+    case getTodo(id: String)
     case createTodo(CreateTodoRequest)
     case updateTodo(id: String, UpdateTodoRequest)
     case deleteTodo(id: String)
@@ -162,6 +164,8 @@ enum ServerEndpoint {
             return ("upsertDescription", [:])
         case .listSemesters:
             return ("listSemesters", [:])
+        case .semesterSectionIndex(let jwId):
+            return ("getSemesterSectionIndex", ["jwId": String(jwId)])
         case .catalogMetadata:
             return ("getMetadata", [:])
         case .currentSemester:
@@ -255,6 +259,8 @@ enum ServerEndpoint {
             return ("listTodos", [:])
         case .listTodosPage:
             return ("listTodos", [:])
+        case .getTodo(let id):
+            return ("getTodo", ["id": id])
         case .createTodo:
             return ("createTodo", [:])
         case .updateTodo(let id, _):

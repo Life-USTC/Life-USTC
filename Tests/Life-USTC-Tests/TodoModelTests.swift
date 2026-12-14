@@ -21,6 +21,86 @@ final class TodoModelTests: XCTestCase {
     }
 
     @MainActor
+    func testDetailReadRejectsTheWrongIDKeepsNotesOnFailureAndRetriesTheSamePath() async throws {
+        let model = ServerTodoListModel(client: client, detailID: "selected")
+        MockURLProtocol.stubJSON(todo("selected", content: "Saved", dueAt: timestamp))
+        await model.load()
+        XCTAssertNil(model.counts)
+        XCTAssertNotNil(model.todos.first?.dueAt)
+
+        for (status, payload) in [(200, todo("wrong")), (503, ["error": "Unavailable"] as [String: Any])] {
+            MockURLProtocol.stubJSON(payload, statusCode: status)
+            await model.load()
+            XCTAssertNotNil(model.loadError)
+            XCTAssertEqual(model.todos.map(\.id), ["selected"])
+            XCTAssertEqual(model.todos.first?.content, "Saved")
+        }
+        MockURLProtocol.stubJSON(todo("selected", content: "Updated", completed: true))
+        await model.load()
+        XCTAssertNil(model.loadError)
+        XCTAssertEqual(model.todos.first?.content, "Updated")
+        XCTAssertEqual(model.todos.first?.completed, true)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 4)
+        for request in MockURLProtocol.capturedRequests {
+            XCTAssertEqual(request.httpMethod, "GET")
+            XCTAssertEqual(request.url?.path, "/api/workspace/todos/selected")
+            XCTAssertNil(request.url?.query)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer todo-owner")
+        }
+    }
+
+    @MainActor
+    func testUnavailableDetailDropsPrivateContentAndPendingRetriesWithoutListingTodos() async throws {
+        for status in [404, 403, 401] {
+            MockURLProtocol.reset()
+            let model = ServerTodoListModel(client: client, detailID: "selected")
+            MockURLProtocol.stubJSON(todo("selected", content: "Private"))
+            await model.load()
+            let selected = try XCTUnwrap(model.todos.first)
+            MockURLProtocol.stubJSON(["error": "Unavailable"], statusCode: 503)
+            let failed = await model.toggleCompletion(selected)
+            XCTAssertFalse(failed)
+            XCTAssertTrue(model.canRetryMutation)
+
+            MockURLProtocol.stubJSON(["error": "Unavailable"], statusCode: status)
+            await model.load()
+            XCTAssertTrue(model.todos.isEmpty)
+            XCTAssertEqual(model.loadError == nil, status == 404)
+            XCTAssertNil(model.mutationError)
+            let repeated = await model.retryMutation()
+            let deleted = await model.delete(selected)
+            XCTAssertFalse(repeated)
+            XCTAssertFalse(deleted)
+            XCTAssertEqual(MockURLProtocol.capturedRequests.map(\.httpMethod), ["GET", "PATCH", "GET"])
+            XCTAssertTrue(MockURLProtocol.capturedRequests.allSatisfy { $0.url?.path == "/api/workspace/todos/selected" })
+        }
+    }
+
+    @MainActor
+    func testReplacedSessionCannotRunAFallbackOrReloadThePreviousDetail() async throws {
+        let client = client!
+        let model = ServerTodoListModel(client: client, detailID: "selected")
+        MockURLProtocol.stubJSON(todo("selected"))
+        await model.load()
+        let item = try XCTUnwrap(model.todos.first)
+        let replacement = try JSONDecoder().decode(OAuthTokenResponse.self, from:
+            Data(#"{"access_token":"new-owner","token_type":"Bearer"}"#.utf8))
+        MockURLProtocol.requestHandler = { request in
+            try client.acceptAuthorization(replacement, expectedRevision: client.sessionRevision)
+            return (HTTPURLResponse(url: request.url!, statusCode: 405, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        await model.load()
+        await model.load()
+        let wrote = await model.toggleCompletion(item)
+        XCTAssertFalse(wrote)
+        XCTAssertTrue(model.detailSessionChanged)
+        XCTAssertTrue(model.todos.isEmpty)
+        XCTAssertFalse(model.isLoading)
+        XCTAssertNil(model.loadError)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 2)
+    }
+
+    @MainActor
     func testFailedReloadKeepsSnapshotAndCountsUntilRetrySucceeds() async {
         let model = ServerTodoListModel(client: client)
         MockURLProtocol.stubJSON(page([todo("first")]))
@@ -84,39 +164,88 @@ final class TodoModelTests: XCTestCase {
         XCTAssertFalse(model.isLoading)
     }
 
-    @MainActor
-    func testLateResponseForPreviousFilterCannotReplaceNewerResults() async throws {
+    private func deferredClient() -> ServerClient {
         let tokens = MockTokenStore()
         tokens.accessToken = "todo-owner"
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [DeferredTodoURLProtocol.self]
-        let delayedClient = ServerClient(configuration: .init(
+        return ServerClient(configuration: .init(
             baseURL: URL(string: "https://todos.example")!,
             session: URLSession(configuration: configuration), tokenStore: tokens
         ))
-        let model = ServerTodoListModel(client: delayedClient)
+    }
+
+    @MainActor
+    private func startRequest<Result: Sendable>(
+        _ description: String, operation: @escaping @MainActor () async -> Result
+    ) async throws -> (request: DeferredTodoURLProtocol, task: Task<Result, Never>) {
+        let started = expectation(description: description)
         DeferredTodoURLProtocol.requests = []
+        DeferredTodoURLProtocol.onRequest = { started.fulfill() }
         defer {
             DeferredTodoURLProtocol.requests = []
             DeferredTodoURLProtocol.onRequest = nil
         }
-        let firstStarted = expectation(description: "Pending filter request started")
-        DeferredTodoURLProtocol.onRequest = { firstStarted.fulfill() }
-        let first = Task { await model.load() }
-        await fulfillment(of: [firstStarted], timeout: 2)
+        let task = Task { await operation() }
+        await fulfillment(of: [started], timeout: 2)
+        XCTAssertEqual(DeferredTodoURLProtocol.requests.count, 1)
+        return (try XCTUnwrap(DeferredTodoURLProtocol.requests.first), task)
+    }
 
-        let secondStarted = expectation(description: "Completed filter request started")
-        DeferredTodoURLProtocol.onRequest = { secondStarted.fulfill() }
+    @MainActor
+    func testLateDetailReadCannotRestoreAnUnavailableTodo() async throws {
+        let model = ServerTodoListModel(client: deferredClient(), detailID: "selected")
+        let first = try await startRequest("Started detail read") { await model.load() }
+        let second = try await startRequest("Refreshing after deletion") { await model.load() }
+        try second.request.complete(["error": "Deleted"], status: 404)
+        await second.task.value
+        try first.request.complete(todo("selected"))
+        await first.task.value
+        XCTAssertTrue(model.todos.isEmpty)
+        XCTAssertNil(model.loadError)
+        XCTAssertFalse(model.isLoading)
+    }
+
+    @MainActor
+    func testConfirmedDeleteAndCompletionSupersedeAnOutstandingDetailRead() async throws {
+        for deleting in [true, false] {
+            let model = ServerTodoListModel(client: deferredClient(), detailID: "selected")
+            let first = try await startRequest("Opened detail") { await model.load() }
+            try first.request.complete(todo("selected"))
+            await first.task.value
+            let item = try XCTUnwrap(model.todos.first)
+            let refresh = try await startRequest("Started pull to refresh") { await model.load() }
+            let write = try await startRequest("Changed item") {
+                if deleting { return await model.delete(item) }
+                return await model.toggleCompletion(item)
+            }
+            XCTAssertEqual(write.request.request.httpMethod, deleting ? "DELETE" : "PATCH")
+            var response: [String: Any] = ["success": true]
+            if !deleting { response["todo"] = todo("selected", completed: true) }
+            try write.request.complete(response)
+            let saved = await write.task.value
+            XCTAssertTrue(saved)
+            XCTAssertEqual(model.todos.map(\.completed), deleting ? [] : [true])
+            try refresh.request.complete(todo("selected"))
+            await refresh.task.value
+            XCTAssertEqual(model.todos.map(\.completed), deleting ? [] : [true])
+            XCTAssertNil(model.loadError)
+            XCTAssertFalse(model.isLoading)
+        }
+    }
+
+    @MainActor
+    func testLateResponseForPreviousFilterCannotReplaceNewerResults() async throws {
+        let model = ServerTodoListModel(client: deferredClient())
+        let first = try await startRequest("Pending filter request started") { await model.load() }
         model.query.status = .completed
-        let second = Task { await model.load() }
-        await fulfillment(of: [secondStarted], timeout: 2)
-        XCTAssertEqual(DeferredTodoURLProtocol.requests.count, 2)
-        try DeferredTodoURLProtocol.requests[1].complete(page([todo("new-completed", completed: true)]))
-        await second.value
+        let second = try await startRequest("Completed filter request started") { await model.load() }
+        try second.request.complete(page([todo("new-completed", completed: true)]))
+        await second.task.value
         XCTAssertEqual(model.todos.map(\.id), ["new-completed"])
 
-        try DeferredTodoURLProtocol.requests[0].complete(page([todo("old-pending")]))
-        await first.value
+        try first.request.complete(page([todo("old-pending")]))
+        await first.task.value
         XCTAssertEqual(model.todos.map(\.id), ["new-completed"])
         XCTAssertFalse(model.showsPreviousFilterResults)
         XCTAssertFalse(model.isLoading)
@@ -355,8 +484,8 @@ private final class DeferredTodoURLProtocol: URLProtocol {
     override func stopLoading() {}
 
     @MainActor
-    func complete(_ json: [String: Any]) throws {
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200,
+    func complete(_ json: [String: Any], status: Int = 200) throws {
+        let response = HTTPURLResponse(url: request.url!, statusCode: status,
                                        httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: try JSONSerialization.data(withJSONObject: json))

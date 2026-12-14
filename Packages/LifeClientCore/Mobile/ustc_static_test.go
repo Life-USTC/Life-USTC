@@ -2,12 +2,31 @@ package mobile
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"reflect"
 	"testing"
 
 	"github.com/Life-USTC/client-core/ustc"
 )
+
+func TestGraduateEnrollmentFetchDoesNotLookUpPrivateCodes(t *testing.T) {
+	const response = `{"d":{"lists":[{"course_name":"Example(PRIVATE.01)"}]}}`
+	var count int
+	call := NewNativeCall(testNativeTransport(func(request *NativeRequest) *NativeResponse {
+		count++
+		if request.Method() != http.MethodGet || request.Target() != ustc.GraduateAppCoursesURL || len(request.Body()) != 0 {
+			t.Fatal("unexpected enrollment request")
+		}
+		return NewNativeResponse(http.StatusOK, request.Target(), nil, []byte(response))
+	}))
+	defer call.Cancel()
+
+	data, err := NativeSchoolFetchGraduateAppCourses(call.School())
+	if err != nil || count != 1 || string(data) != response {
+		t.Fatalf("graduate fetch made %d requests, error %v", count, err)
+	}
+}
 
 type staticBindingFixtures struct {
 	GraduateAppCoursesURL, StaticSemestersPath string

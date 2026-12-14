@@ -57,11 +57,16 @@ final class ServerTodoListModel {
     private(set) var mutatingIDs: Set<String> = []
 
     private let client: ServerClient
-    private var snapshot: ServerTodoCollection?
-    private var snapshotQuery: ServerTodoListQuery?
+    private let detail: (id: String, revision: UUID)?
+    private var snapshot: Snapshot?
     private var loadedRevision: UUID?
     private var generation = 0
     private var failedMutation: Mutation?
+
+    private enum Snapshot {
+        case list(ServerTodoCollection, ServerTodoListQuery)
+        case detail(ServerTodo)
+    }
 
     private enum Mutation {
         case completion(id: String, completed: Bool)
@@ -74,20 +79,33 @@ final class ServerTodoListModel {
         }
     }
 
-    init(client: ServerClient = .shared) {
+    init(client: ServerClient = .shared, detailID: String? = nil) {
         self.client = client
+        detail = detailID.map { ($0, client.sessionRevision) }
+    }
+
+    var detailSessionChanged: Bool {
+        guard let detail else { return false }
+        return detail.revision != client.sessionRevision
     }
 
     var todos: [ServerTodo] {
-        ownsSnapshot ? snapshot?.todos ?? [] : []
+        guard ownsSnapshot else { return [] }
+        switch snapshot {
+        case .list(let result, _): return result.todos
+        case .detail(let todo): return [todo]
+        case nil: return []
+        }
     }
 
     var counts: ServerTodoCounts? {
-        ownsSnapshot ? snapshot?.counts : nil
+        guard ownsSnapshot, case .list(let result, _) = snapshot else { return nil }
+        return result.counts
     }
 
     var showsPreviousFilterResults: Bool {
-        ownsSnapshot && snapshot != nil && snapshotQuery != query
+        guard ownsSnapshot, case .list(_, let applied) = snapshot else { return false }
+        return applied != query
     }
 
     var canRetryMutation: Bool {
@@ -95,7 +113,7 @@ final class ServerTodoListModel {
     }
 
     private var ownsSnapshot: Bool {
-        client.isAuthenticated && loadedRevision == client.sessionRevision
+        client.isAuthenticated && loadedRevision == client.sessionRevision && !detailSessionChanged
     }
 
     func load() async {
@@ -105,8 +123,8 @@ final class ServerTodoListModel {
         let requestedQuery = query
         resetForSessionIfNeeded()
         loadError = nil
-        isLoading = client.isAuthenticated
-        guard client.isAuthenticated else { return }
+        isLoading = client.isAuthenticated && !detailSessionChanged
+        guard isLoading else { return }
         defer {
             if requestGeneration == generation {
                 isLoading = false
@@ -118,16 +136,23 @@ final class ServerTodoListModel {
             return
         }
         do {
-            let result = try await client.fetchAllTodos(filters: requestedQuery.filters)
+            let result: Snapshot?
+            if let detail {
+                let todo = try await client.fetchTodo(id: detail.id, expectedRevision: detail.revision)
+                result = todo.map(Snapshot.detail)
+            } else {
+                let collection = try await client.fetchAllTodos(filters: requestedQuery.filters, expectedRevision: revision)
+                result = .list(collection, requestedQuery)
+            }
             guard requestGeneration == generation, revision == client.sessionRevision,
                   requestedQuery == query, !Task.isCancelled else { return }
-            snapshot = result
-            snapshotQuery = requestedQuery
+            if let result { snapshot = result } else { clearSnapshot() }
         } catch is CancellationError {
             return
         } catch {
             guard requestGeneration == generation, revision == client.sessionRevision,
                   requestedQuery == query, !Task.isCancelled else { return }
+            if deniedDetailAccess(error) { clearSnapshot() }
             loadError = error.localizedDescription
         }
     }
@@ -166,29 +191,64 @@ final class ServerTodoListModel {
         do {
             switch mutation {
             case .completion(let id, let completed):
-                _ = try await client.updateTodo(id: id, request: UpdateTodoRequest(completed: completed), expectedRevision: revision)
+                let updated = try await client.updateTodo(
+                    id: id, request: UpdateTodoRequest(completed: completed), expectedRevision: revision
+                )
+                if detail != nil, revision == client.sessionRevision, snapshot != nil {
+                    guard updated.id == id else {
+                        throw ServerError.serverError(String(localized: "Couldn’t load this todo. Try again."))
+                    }
+                    settleDetailWrite(updated)
+                }
             case .delete(let id):
                 try await client.deleteTodo(id: id, expectedRevision: revision)
+                if detail != nil, revision == client.sessionRevision { settleDetailWrite(nil) }
             }
             return revision == client.sessionRevision && !Task.isCancelled
         } catch is CancellationError {
             return false
         } catch {
             guard revision == client.sessionRevision, !Task.isCancelled else { return false }
+            if deniedDetailAccess(error) {
+                settleDetailWrite(nil)
+                loadError = error.localizedDescription
+                return false
+            }
+            guard detail == nil || snapshot != nil else { return false }
             mutationError = error.localizedDescription
             failedMutation = mutation
             return false
         }
     }
 
+    private func settleDetailWrite(_ todo: ServerTodo?) {
+        // A read started before this write must not restore the previous state.
+        generation += 1
+        isLoading = false
+        loadError = nil
+        clearSnapshot()
+        snapshot = todo.map(Snapshot.detail)
+    }
+
+    private func deniedDetailAccess(_ error: Error) -> Bool {
+        guard detail != nil, let error = error as? ServerError else { return false }
+        switch error {
+        case .forbidden, .notAuthenticated, .notFound: return true
+        default: return false
+        }
+    }
+
+    private func clearSnapshot() {
+        snapshot = nil
+        mutationError = nil
+        failedMutation = nil
+    }
+
     private func resetForSessionIfNeeded() {
         guard loadedRevision != client.sessionRevision || !client.isAuthenticated else { return }
         loadedRevision = client.sessionRevision
-        snapshot = nil
-        snapshotQuery = nil
+        clearSnapshot()
         loadError = nil
-        mutationError = nil
-        failedMutation = nil
         mutatingIDs = []
     }
 }

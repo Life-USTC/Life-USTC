@@ -3,6 +3,14 @@ import XCTest
 @testable import Life_USTC
 
 final class USTCStaticImportTests: XCTestCase {
+    func testAdditionalCoursesKeepFirstOccurrenceOrderAndLeaveUnaffectedRequestsAlone() {
+        let enrolled = [9, 4, 9]
+        XCTAssertEqual(curriculumCourseIDs(enrolled, adding: nil), enrolled)
+        XCTAssertEqual(curriculumCourseIDs(enrolled, adding: []), [9, 4])
+        XCTAssertEqual(curriculumCourseIDs(enrolled, adding: [4, 7, 2, 7]), [9, 4, 7, 2])
+        XCTAssertEqual(curriculumCourseIDs([], adding: [3, 3, 5]), [3, 5])
+    }
+
     func testSemesterServicePreservesScalarDefaultsAndCustomBasePath() async throws {
         MockURLProtocol.reset()
         defer { MockURLProtocol.reset() }
@@ -214,6 +222,109 @@ final class USTCStaticImportTests: XCTestCase {
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Lecture>()), 1)
         XCTAssertEqual(try context.fetch(FetchDescriptor<Course>()).first?.name, "Completed")
         XCTAssertFalse(context.hasChanges)
+    }
+
+    @MainActor
+    func testHTTPFailureKeepsEarlierCommitAndCannotReplaceStoredLecturesWithValidJSON() async throws {
+        MockURLProtocol.reset()
+        defer { MockURLProtocol.reset() }
+        let writer = try makeContext()
+        let semester = Semester(jw_id: "301", name: "Fall", startDate: .distantPast, endDate: .distantFuture)
+        writer.insert(semester)
+        let service = makeService()
+        MockURLProtocol.stubData(Data(#"{"id":8,"name":"Stored","lectures":[{"name":"Stored lecture"}]}"#.utf8))
+        try await updateCourse(semester: semester, courseIDs: [8], service: service, context: writer)
+        let prior = try XCTUnwrap(try writer.fetch(FetchDescriptor<Lecture>()).first).persistentModelID
+
+        let rejected = Data(#"{"id":8,"name":"Replacement","lectures":[]}"#.utf8)
+        MockURLProtocol.stubData(rejected)
+        let control = try await service.fetchCourse(semesterId: "301", courseId: 8)
+        XCTAssertEqual(control.name, "Replacement")
+        MockURLProtocol.reset()
+        MockURLProtocol.requestHandler = { request in
+            let url = try XCTUnwrap(request.url)
+            let first = url.lastPathComponent == "7.json"
+            let data = first ? Data(#"{"id":7,"name":"Completed","lectures":[{"name":"New lecture"}]}"#.utf8) : rejected
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: first ? 200 : 503, httpVersion: nil, headerFields: nil))
+            return (response, data)
+        }
+        do {
+            try await updateCourse(semester: semester, courseIDs: [7, 8, 9], service: service, context: writer)
+            XCTFail("A 503 must stop the import even when the body is valid course JSON")
+        } catch {
+            XCTAssertFalse(error is CancellationError)
+        }
+
+        XCTAssertEqual(MockURLProtocol.capturedRequests.compactMap { $0.url?.lastPathComponent }, ["7.json", "8.json"])
+        XCTAssertFalse(writer.hasChanges)
+        let reader = ModelContext(writer.container)
+        let courses = try reader.fetch(FetchDescriptor<Course>(sortBy: [SortDescriptor(\Course.jw_id)]))
+        XCTAssertEqual(courses.map(\.name), ["Completed", "Stored"])
+        XCTAssertEqual(courses.first?.lectures.map(\.name), ["New lecture"])
+        XCTAssertEqual(courses.last?.lectures.map(\.persistentModelID), [prior])
+    }
+
+    @MainActor
+    func testRejectedCourseSavePreservesCommittedLecturesAndUnrelatedEdits() async throws {
+        enum Rejected: Error { case save }
+        MockURLProtocol.reset()
+        defer { MockURLProtocol.reset() }
+        let writer = try makeContext()
+        let semester = Semester(jw_id: "301", name: "Fall", startDate: .distantPast, endDate: .distantFuture)
+        writer.insert(semester)
+        let service = makeService()
+        MockURLProtocol.stubData(Data(#"{"id":7,"name":"Stored","lectures":[{"name":"Stored lecture"}]}"#.utf8))
+        try await updateCourse(semester: semester, courseIDs: [7], service: service, context: writer)
+
+        let editor = ModelContext(writer.container)
+        editor.autosaveEnabled = false
+        let pending = Semester(jw_id: "302", name: "Unrelated", startDate: .distantPast, endDate: .distantFuture)
+        editor.insert(pending)
+        let prior = try XCTUnwrap(try writer.fetch(FetchDescriptor<Lecture>()).first).persistentModelID
+        MockURLProtocol.stubData(Data(#"{"id":7,"name":"New","lectures":[{"name":"Replacement"}]}"#.utf8))
+        var saves = 0
+        do {
+            try await updateCourse(semester: semester, courseIDs: [7, 8], service: service, context: writer, save: { context in
+                saves += 1
+                XCTAssertTrue(context.hasChanges)
+                let reader = ModelContext(context.container)
+                XCTAssertEqual(try reader.fetch(FetchDescriptor<Lecture>()).map(\.persistentModelID), [prior])
+                throw Rejected.save
+            })
+            XCTFail("The rejected save must fail the import")
+        } catch Rejected.save {}
+
+        XCTAssertEqual(saves, 1)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.compactMap { $0.url?.lastPathComponent }, ["7.json", "7.json"])
+        XCTAssertFalse(writer.hasChanges)
+        XCTAssertTrue(editor.hasChanges)
+        XCTAssertTrue(pending.modelContext === editor)
+        let reader = ModelContext(writer.container)
+        XCTAssertEqual(try reader.fetch(FetchDescriptor<Course>()).map(\.name), ["Stored"])
+        XCTAssertEqual(try reader.fetch(FetchDescriptor<Lecture>()).map(\.persistentModelID), [prior])
+        XCTAssertEqual(try reader.fetch(FetchDescriptor<Semester>()).map(\.jw_id), ["301"])
+    }
+
+    @MainActor
+    func testStaleCourseResponseIsDiscardedBeforeWritingOrFetchingTheNextCourse() async throws {
+        MockURLProtocol.reset()
+        defer { MockURLProtocol.reset() }
+        let writer = try makeContext()
+        let semester = Semester(jw_id: "301", name: "Fall", startDate: .distantPast, endDate: .distantFuture)
+        writer.insert(semester)
+        try writer.save()
+        MockURLProtocol.stubData(Data(#"{"id":7,"name":"Stale","lectures":[{"name":"Stale lecture"}]}"#.utf8))
+        do {
+            try await updateCourse(semester: semester, courseIDs: [7, 8], service: makeService(), context: writer, validate: {
+                if !MockURLProtocol.capturedRequests.isEmpty { throw CancellationError() }
+            })
+            XCTFail("A changed account must invalidate the response")
+        } catch is CancellationError {}
+
+        XCTAssertEqual(MockURLProtocol.capturedRequests.compactMap { $0.url?.lastPathComponent }, ["7.json"])
+        XCTAssertFalse(writer.hasChanges)
+        XCTAssertEqual(try writer.fetchCount(FetchDescriptor<Course>()), 0)
+        XCTAssertEqual(try writer.fetchCount(FetchDescriptor<Lecture>()), 0)
     }
 
     @MainActor

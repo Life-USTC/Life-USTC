@@ -152,7 +152,7 @@ struct ServerSectionDetailView: View {
                             .accessibilityIdentifier("section_historical")
                     }
                     if let campus = section.campus {
-                        LabeledContent("Campus", value: ServerCatalogDisplay.name(campus.nameCn, campus.nameEn))
+                        LabeledContent("Campus", value: ServerCatalogDisplay.campusName(campus))
                     }
                     if let credits = section.credits { LabeledContent("Credits", value: credits.formatted()) }
                 }
@@ -520,7 +520,17 @@ struct ServerScheduleFields: View {
     let schedule: ServerScheduleEntry
 
     var body: some View {
-        Text(ProductCalendar.dayLabel(for: schedule.date) ?? String(localized: "Date unavailable"))
+        if let day = ProductCalendar.dayLabel(for: schedule.date) {
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: day).fixedSize()
+                // Keep the month and day together at large text sizes.
+                Text(verbatim: day.split(separator: "-", maxSplits: 1).joined(separator: "\n"))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(Text(verbatim: day))
+            }
+        } else {
+            Text("Date unavailable")
+        }
         Text(schedule.clock.displayText)
         if let week = schedule.weekIndex {
             Text(String(format: "Week %lld".localized, Int64(week))).font(.caption)
@@ -533,7 +543,7 @@ struct ServerScheduleFields: View {
                 Label(name, systemImage: "building.2").font(.caption)
             }
             if let campus = building.campus {
-                Text(ServerCatalogDisplay.name(campus.nameCn, campus.nameEn)).font(.caption)
+                Text(ServerCatalogDisplay.campusName(campus)).font(.caption)
             }
         }
     }

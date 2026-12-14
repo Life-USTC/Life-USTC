@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 final class CampusJourneyTests: XCTestCase {
@@ -29,6 +30,45 @@ final class CampusJourneyTests: XCTestCase {
         }
         app.terminate()
         fixture.stop()
+    }
+
+    @MainActor
+    func testFeatureLayoutPersistsAndSearchShowsMatchingServicesOrAnEmptyState() {
+        launchDiscover()
+        open("discover_university")
+        let layout = app.buttons.matching(identifier: "feature_layout")
+        XCTAssertTrue(layout.element.waitForExistence(timeout: 10))
+        let original = layout.element.label
+        guard original == "Show as List" || original == "Show as Grid" else {
+            XCTFail("Unexpected layout action: \(original)")
+            return
+        }
+        let alternate = original == "Show as List" ? "Show as Grid" : "Show as List"
+        let changed = layout.matching(NSPredicate(format: "label == %@", alternate)).element
+        let restored = layout.matching(NSPredicate(format: "label == %@", original)).element
+        open("feature_layout")
+        XCTAssertTrue(changed.waitForExistence(timeout: 5))
+
+        app.terminate()
+        launchDiscover()
+        open("discover_university")
+        XCTAssertTrue(changed.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["feature_curriculum"].exists)
+        open("feature_layout")
+        XCTAssertTrue(restored.waitForExistence(timeout: 5))
+
+        let field = app.searchFields.element
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let exam = app.buttons["feature_exam"]
+        XCTAssertTrue(exam.exists)
+        field.tap()
+        field.typeText("cUrRiC")
+        let curriculum = app.buttons["feature_curriculum"]
+        waitUntil { curriculum.exists && !exam.exists }
+        field.typeText("zzz")
+        let empty = app.descendants(matching: .any).matching(identifier: "feature_search_empty").firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        XCTAssertFalse(curriculum.exists)
     }
 
     @MainActor
@@ -109,6 +149,74 @@ final class CampusJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testUniversityTimetableShowsPublishedTimesAndDistinguishesEmptySunday() throws {
+        app.launchArguments += ["-showBeforeBus", "YES"]
+        launchDiscover()
+        open("discover_university")
+        open("feature_bus_timetable")
+        waitForRequest("GET", "/api/catalog/bus")
+
+        let weekday = app.segmentedControls.buttons["Weekday"]
+        guard app.openJourneyButton(weekday, named: "Weekday") else { return }
+        let arrival = app.staticTexts["23:55"].firstMatch
+        guard requireJourneyCondition("Expected the last published weekday arrival", timeout: 10, condition: {
+            weekday.isSelected && arrival.exists && arrival.isHittable
+        }) else { return }
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "university-bus-weekday"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        let sunday = app.segmentedControls.buttons["Sunday"]
+        guard app.openJourneyButton(sunday, named: "Sunday") else { return }
+        let empty = app.staticTexts["No trips for this selection."]
+        guard requireJourneyCondition("Expected Sunday without weekday trips", timeout: 10, condition: {
+            sunday.isSelected && empty.exists && empty.isHittable && !arrival.exists
+        }) else { return }
+        open("bus_timetable_settings")
+        XCTAssertTrue(app.navigationBars["Bus Settings"].waitForExistence(timeout: 10))
+        XCTAssertEqual(requestCount("GET", "/api/catalog/bus"), 1)
+        XCTAssertFalse(fixture.requests.contains { $0.path == "/api/workspace/bus-preferences" })
+    }
+
+    @MainActor
+    func testUniversityTimetableReturnsToTheFirstRouteOnDayChangeAtLargeType() throws {
+        fixture.enableBusParityFixture()
+        app.launchArguments += [
+            "-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityExtraLarge.rawValue
+        ]
+        launchDiscover()
+        open("discover_university")
+        open("feature_bus_timetable")
+        waitForRequest("GET", "/api/catalog/bus")
+
+        let outbound = app.staticTexts["East Campus → Gaoxin Campus"]
+        let inbound = app.staticTexts["Gaoxin Campus → East Campus"]
+        guard requireJourneyCondition("Expected the outbound heading", timeout: 10, condition: {
+            outbound.exists && outbound.isHittable
+        }) else { return }
+        outbound.swipeLeft()
+        guard requireJourneyCondition("Expected the return route after one swipe", timeout: 10, condition: {
+            inbound.exists && inbound.isHittable && (!outbound.exists || !outbound.isHittable)
+        }) else { return }
+        let saturday = app.segmentedControls.buttons["Saturday"]
+        let other = saturday.isSelected ? app.segmentedControls.buttons["Sunday"] : saturday
+        guard app.openJourneyButton(other, named: "Other service day") else { return }
+        guard requireJourneyCondition("Expected the new day to start on the first route", timeout: 10, condition: {
+            other.isSelected && outbound.exists && outbound.isHittable && (!inbound.exists || !inbound.isHittable)
+        }) else { return }
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = "university-bus-large-route"
+        screen.lifetime = .keepAlways
+        add(screen)
+        let hierarchy = XCTAttachment(string: app.debugDescription)
+        hierarchy.name = "university-bus-large-route-elements"
+        hierarchy.lifetime = .keepAlways
+        add(hierarchy)
+        XCTAssertEqual(requestCount("GET", "/api/catalog/bus"), 1)
+    }
+
+    @MainActor
     func testBusUsesExplicitRouteAndSavesPreferenceOnlyAfterUserRequest() throws {
         launchDiscover()
         open("discover_bus")
@@ -170,7 +278,7 @@ final class CampusJourneyTests: XCTestCase {
         let path = "/api/workspace/bus-preferences"
         XCTAssertEqual(requestCount("POST", path), 1)
         let failed = try XCTUnwrap(fixture.requests.last { $0.method == "POST" && $0.path == path })
-        open("Retry")
+        open("bus_preferences_retry")
         waitUntil { self.requestCount("POST", path) == 2 }
         let saved = try XCTUnwrap(fixture.requests.last { $0.method == "POST" && $0.path == path })
         XCTAssertEqual(saved.jsonBody as NSDictionary, failed.jsonBody as NSDictionary)
@@ -217,6 +325,7 @@ final class CampusJourneyTests: XCTestCase {
             predicate: NSPredicate(format: "selected == true"), object: gaoxin)
         XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "Gaoxin Campus should be selected")
         waitForRequest("GET", "/api/catalog/weather", query: ["locationKey": "ustc-gaoxin"])
+        XCTAssertTrue(app.staticTexts["Sleet"].waitForExistence(timeout: 10))
         assertText("Hourly Forecast")
         assertText("Daily Forecast")
         assertText("No active weather alerts.")

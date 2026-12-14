@@ -38,6 +38,7 @@ final class WorkspaceTodoHTTPState {
             return (404, ["error": "Todo not found"])
         }
         switch request.method {
+        case "GET": return (200, todos[index])
         case "PATCH":
             let body = request.jsonBody
             let fields = ["title", "content", "priority", "dueAt", "completed"]

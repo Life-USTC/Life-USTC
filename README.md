@@ -23,6 +23,27 @@ xcodegen --spec project.yml
 均从源码构建绑定。运行 `swift test --package-path Packages/LifeClientCore`
 可以验证 macOS 绑定。
 
+如需一次完成绑定构建、项目生成和 Debug 编译，可在仓库根目录运行
+`scripts/build.sh`。脚本会在检测到 `xcode-build-server` 时生成编辑器配置，
+在检测到 `xcbeautify` 时格式化构建日志。两者都可以省略。
+
+### 在 Linux 或 macOS 上运行基础测试
+
+在仓库根目录运行以下命令即可检查 Go 适配层和构建脚本，无需安装 Xcode。
+首次运行或更新 Go 依赖后，先用 `--fixtures-only` 生成测试数据。Go 的
+`-race` 检查需要启用 cgo 并安装 C 编译器。
+
+```sh
+export GOCACHE="$PWD/Packages/LifeClientCore/.build/go-cache"
+export GOMODCACHE="$PWD/Packages/LifeClientCore/.build/go-mod-cache"
+scripts/prepare-client-core.sh --fixtures-only
+go -C Packages/LifeClientCore/Mobile test -race -count=1 ./...
+go -C Packages/LifeClientCore/Mobile vet ./...
+python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'
+```
+
+Swift 绑定和模拟器测试仍需在 macOS 上按上面的步骤构建 XCFramework。
+
 ## 截图
 
 | <img src="./Docs/Assets/Screenshot-01.png" /> | <img src="./Docs/Assets/Screenshot-02.png" /> | <img src="./Docs/Assets/Screenshot-03.png" /> | <img src="./Docs/Assets/Screenshot-04.png" /> |

@@ -1,5 +1,5 @@
 {
-  "serverRevision": "a014bb4f299629a90f4974ede2f7dd70691b6751",
+  "serverRevision": "5bfae602cf1bdf0ee4e719d530a827ee9c5bbe50",
   "trackingIssue": 101,
   "coverageMeaning": "Entry and source coverage only. Runtime test success is recorded per PR and does not establish complete requirement parity or production OAuth acceptance. Canonical requirements remain in the server feature files.",
   "capabilities": [
@@ -582,11 +582,22 @@
     },
     {
       "feature": "semester",
+      "capability": "semester-section-index",
+      "surface": "native",
+      "implementation": "native_entry_partial",
+      "entrypoints": [
+        "Schools/USTC/Views/USTCAdditionalCourseView.swift",
+        "Schools/USTC/Services/USTCCurriculumCatalog.swift"
+      ]
+    },
+    {
+      "feature": "semester",
       "capability": "semester-list",
       "surface": "native",
       "implementation": "native_entry_partial",
       "entrypoints": [
-        "Views/Catalog/ServerCatalogView.swift"
+        "Views/Catalog/ServerCatalogView.swift",
+        "Schools/USTC/Views/USTCAdditionalCourseView.swift"
       ]
     },
     {
@@ -663,6 +674,7 @@
       "implementation": "native_entry_partial",
       "entrypoints": [
         "Views/Todos/TodoListView.swift",
+        "Views/Todos/ServerTodoDetailView.swift",
         "Views/Todos/TodoModels.swift",
         "Server/ServerWorkspaceClient.swift"
       ]

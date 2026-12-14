@@ -6,6 +6,11 @@ struct ServerBusPlannerView: View {
     @Bindable private var account = ServerAccountStore.shared
     @State private var model = ServerBusPlannerModel()
 
+    private struct TimetableSelection: Equatable {
+        let revision: UUID
+        let versionKey: String?
+    }
+
     var body: some View {
         List {
             if let error = model.error { Section { ListLoadErrorRow(message: error) { await model.load() } } }
@@ -47,29 +52,31 @@ struct ServerBusPlannerView: View {
                             .disabled(!model.canSavePreference)
                             .accessibilityIdentifier("bus_save_preferences")
                         if model.isSavingPreference { ProgressView() }
-                        if let error = model.preferenceError {
-                            ListLoadErrorRow(message: error) {
-                                if model.canSavePreference { await model.savePreference() }
-                                else { await model.loadPreference() }
+                        if let failure = model.preferenceFailure {
+                            ListLoadErrorRow(message: failure.message, retryIdentifier: "bus_preferences_retry") {
+                                await model.retryPreference(failure)
                             }
                         }
                     }
                     NavigationLink { ServerBusMapView(timetable: timetable) } label: { Label("Shuttle Map", systemImage: "map") }
                 }
                 .disabled(model.isSavingPreference)
+            }
+            // Keep the version picker available when a different timetable failed to load.
+            if let versions = model.availableVersions {
                 Section {
                     Picker("Timetable Version", selection: $model.versionKey) {
                         Text("Current timetable").tag(nil as String?)
-                        ForEach(timetable.availableVersions) { version in
+                        ForEach(versions) { version in
                             Text(versionLabel(version)).tag(Optional(version.key))
                         }
                     }
-                    if let notice = timetable.notice {
+                    if let notice = model.timetable?.notice {
                         if let message = notice.message { Text(message).font(.caption) }
                         if let rawURL = notice.url, let url = URL(string: rawURL) { Link("Timetable Notice", destination: url) }
                     }
                 }
-                if !model.isLoading {
+                if !model.isLoading, model.timetable != nil {
                     ForEach(model.orderedRoutes) { route in
                         Section {
                             let trips = model.trips(for: route.id)
@@ -101,7 +108,9 @@ struct ServerBusPlannerView: View {
         }
         .navigationTitle("Bus Timetable")
         .accountToolbar()
-        .task(id: "\(account.sessionRevision):\(model.versionKey ?? "current")") { await model.load() }
+        .task(id: TimetableSelection(revision: account.sessionRevision, versionKey: model.versionKey)) {
+            await model.load()
+        }
         .task(id: model.departureRequest(locale: campusAPILocale(locale))) {
             while !Task.isCancelled {
                 await model.refreshDepartures(locale: campusAPILocale(locale))

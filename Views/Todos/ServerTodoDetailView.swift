@@ -1,20 +1,16 @@
 import SwiftUI
 
 struct ServerTodoDetailView: View {
-    let todoID: String
     @State private var account = ServerAccountStore.shared
     @State private var model: ServerTodoListModel
     @State private var editingTodo: ServerTodo?
     @State private var showingDelete = false
 
     init(todoID: String) {
-        self.todoID = todoID
-        let model = ServerTodoListModel()
-        model.query.status = .all
-        _model = State(initialValue: model)
+        _model = State(initialValue: ServerTodoListModel(detailID: todoID))
     }
 
-    private var todo: ServerTodo? { model.todos.first { $0.id == todoID } }
+    private var todo: ServerTodo? { model.todos.first }
 
     var body: some View {
         List {
@@ -22,6 +18,11 @@ struct ServerTodoDetailView: View {
                 ContentUnavailableView(
                     "Sign In Required", systemImage: "person.crop.circle.badge.questionmark",
                     description: Text("Sign in to the server to use Todos.")
+                )
+            } else if model.detailSessionChanged {
+                ContentUnavailableView(
+                    "Todo Unavailable", systemImage: "checklist",
+                    description: Text("Your session changed. Reopen this todo to continue.")
                 )
             } else {
                 if let error = model.loadError {
@@ -56,7 +57,12 @@ struct ServerTodoDetailView: View {
                             Text(LocalizedStringKey(todo.completed ? "Completed" : "Pending"))
                         }
                         LabeledContent("Priority") {
-                            Label(LocalizedStringKey(todo.priority.displayName), systemImage: todo.priority.iconName)
+                            HStack(spacing: 6) {
+                                Image(systemName: todo.priority.iconName)
+                                    .foregroundStyle(.tint)
+                                    .accessibilityHidden(true)
+                                Text(LocalizedStringKey(todo.priority.displayName))
+                            }
                         }
                         if let dueAt = todo.dueAt {
                             LabeledContent("Due") {
@@ -113,6 +119,12 @@ struct ServerTodoDetailView: View {
         .onChange(of: account.sessionRevision) { _, _ in
             editingTodo = nil
             showingDelete = false
+        }
+        .onChange(of: todo?.id) { _, id in
+            if id == nil {
+                editingTodo = nil
+                showingDelete = false
+            }
         }
         .overlay {
             if model.isLoading && todo == nil { ProgressView() }

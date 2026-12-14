@@ -24,7 +24,7 @@ struct ExamProvider: TimelineProvider {
             do {
                 let exams = try SwiftDataStack.modelContext.fetch(FetchDescriptor<Exam>())
                 let changes = exams.flatMap { [$0.publishedStart, $0.publishedEnd].compactMap { $0 } }
-                let entries = CampusTimeRange.widgetDates(at: now, changes: changes).map(ExamEntry.init)
+                let entries = ProductCalendar.widgetDates(at: now, changes: changes).map(ExamEntry.init)
                 completion(Timeline(entries: entries, policy: .atEnd))
             } catch {
                 // Retry a failed read instead of waiting for the next campus day.

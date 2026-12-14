@@ -13,67 +13,55 @@ import WebKit
 class USTCCASClient: LoginClientProtocol {
     static let shared = USTCCASClient()
 
-    @AppSecureStorage("passportUsername") var username: String
-    @AppSecureStorage("passportPassword") var password: String
-
-    var loginContinuation: CheckedContinuation<Bool, Error>?
-    var loginWebViewController: UIViewController?
-    private var hiddenHostingController: UIHostingController<Browser>?
-    private var backgroundLoginCompleted = false
-    private var hiddenHostView: UIView?
+    private let attempt = USTCCASLoginAttempt()
+    @MainActor private(set) var loginWebViewController: UIViewController?
+    @MainActor private var hiddenHostingController: UIHostingController<Browser>?
+    @MainActor private var hiddenHostView: UIView?
 
     override func login() async throws -> Bool {
-        return try await login(shouldAutoLogin: true)
-    }
-
-    func login(
-        shouldAutoLogin: Bool = true,
-        username: String? = nil,
-        password: String? = nil
-    ) async throws -> Bool {
-        let result = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, Error>) in
-            Task { @MainActor [weak self] in
-                guard let self else {
-                    continuation.resume(throwing: CancellationError())
-                    return
-                }
-
-                self.loginContinuation = continuation
-                self.startBackgroundLogin()
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
-                if !self.backgroundLoginCompleted {
-                    self.presentLoginWebView(
-                        shouldAutoLogin: shouldAutoLogin,
-                        username: username,
-                        password: password
-                    )
-                }
-            }
-        }
-        return result
+        try await startLogin()
     }
 
     @MainActor
-    func presentLoginWebView(
-        shouldAutoLogin: Bool = true,
-        username: String? = nil,
-        password: String? = nil
-    ) {
+    func startLogin() async throws -> Bool {
+        try await attempt.start(
+            background: startBackgroundLogin,
+            present: presentLoginWebView,
+            close: closeBrowsers
+        )
+    }
+
+    @MainActor
+    func cancelLogin() {
+        attempt.cancel()
+    }
+
+    @MainActor
+    func isCurrentLogin(_ id: UUID) -> Bool { attempt.id == id }
+
+    @MainActor
+    func loginSuccess(_ id: UUID) {
+        attempt.finish(id, with: .success(true))
+    }
+
+    @MainActor
+    private func presentLoginWebView(_ id: UUID) -> Bool {
         let hosting = UIHostingController(
             rootView: Browser(
                 useReeed: false,
                 prepared: true,
                 reeedMode: .never,
                 url: USTCCAS.loginURL,
-                title: LocalizedStringKey("CAS Login")
+                title: LocalizedStringKey("CAS Login"),
+                loginAttempt: id
             )
         )
 
         let dismissButton = UIBarButtonItem(
             image: UIImage(systemName: "xmark"),
-            style: .plain,
-            target: self,
-            action: #selector(dismissLoginAction)
+            primaryAction: UIAction { [weak self] _ in
+                self?.attempt.finish(id, with: .failure(CancellationError()))
+            }
         )
         dismissButton.accessibilityLabel = NSLocalizedString("Cancel", comment: "")
         hosting.navigationItem.leftBarButtonItem = dismissButton
@@ -81,47 +69,43 @@ class USTCCASClient: LoginClientProtocol {
         let navigationController = UINavigationController(rootViewController: hosting)
         navigationController.modalPresentationStyle = .fullScreen
 
-        // Use runtime lookup to avoid compile-time reference to UIApplication.shared
-        guard let applicationClass = NSClassFromString("UIApplication") as? NSObject.Type,
-            applicationClass.responds(to: NSSelectorFromString("sharedApplication")),
-            let result = applicationClass.perform(NSSelectorFromString("sharedApplication")),
-            let application = result.takeUnretainedValue() as? UIApplication
-        else {
-            return
-        }
-
-        let scenes = application.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let keyWindow = scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? scenes.first?.windows.first
-        guard var topController = keyWindow?.rootViewController else { return }
+        guard var topController = window?.rootViewController else { return false }
         while let presented = topController.presentedViewController { topController = presented }
         if let nav = topController as? UINavigationController { topController = nav.visibleViewController ?? nav }
         if let tab = topController as? UITabBarController { topController = tab.selectedViewController ?? tab }
 
-        topController.present(navigationController, animated: true)
-
+        guard topController.viewIfLoaded?.window != nil, !topController.isBeingDismissed else { return false }
         loginWebViewController = navigationController
+        topController.present(navigationController, animated: true)
+        guard navigationController.presentingViewController != nil else { return false }
+
+        // The browser can complete with a different university account. Keep
+        // only service logins that still depend on this chooser.
+        USTCExtraCourseOwner.forgetSession(in: .standard)
+        let awaitingAAS = LoginClient(USTCAASClient.ustcAAS).clearLoginStatus(preservingCASWait: true)
+        let awaitingBlackboard = LoginClient(USTCBlackboardClient.ustcBlackboard).clearLoginStatus(preservingCASWait: true)
+        USTCScoreRefresh.shared.invalidate(preservingCASWait: awaitingAAS)
+        BlackboardHomeworkRefresh.shared.invalidate(preservingCASWait: awaitingBlackboard)
+        return true
     }
 
-    func dismissLoginWebView() {
-        loginWebViewController?.dismiss(animated: true)
-        loginWebViewController = nil
-    }
-
-    @objc private func dismissLoginAction() {
-        loginFailed()
-    }
-
-    private func startBackgroundLogin() {
+    @MainActor
+    private var window: UIWindow? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let keyWindow = scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? scenes.first?.windows.first
-        guard let window = keyWindow else { return }
+        return scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? scenes.first?.windows.first
+    }
+
+    @MainActor
+    private func startBackgroundLogin(_ id: UUID) {
+        guard let window else { return }
 
         let browser = Browser(
             useReeed: false,
             prepared: true,
             reeedMode: .never,
             url: USTCCAS.loginURL,
-            title: LocalizedStringKey("CAS Login")
+            title: LocalizedStringKey("CAS Login"),
+            loginAttempt: id
         )
         let hosting = UIHostingController(rootView: browser)
         hosting.view.isUserInteractionEnabled = false
@@ -137,27 +121,15 @@ class USTCCASClient: LoginClientProtocol {
         hiddenHostView = host
     }
 
-    func loginSuccess() {
-        loginContinuation?.resume(returning: true)
-        loginContinuation = nil
-        dismissLoginWebView()
-        backgroundLoginCompleted = true
+    @MainActor
+    private func closeBrowsers() {
+        loginWebViewController?.dismiss(animated: true)
+        loginWebViewController = nil
         hiddenHostingController?.view.removeFromSuperview()
         hiddenHostingController = nil
         hiddenHostView?.removeFromSuperview()
         hiddenHostView = nil
     }
-
-    func loginFailed() {
-        loginContinuation?.resume(returning: false)
-        loginContinuation = nil
-        dismissLoginWebView()
-        hiddenHostingController?.view.removeFromSuperview()
-        hiddenHostingController = nil
-        hiddenHostView?.removeFromSuperview()
-        hiddenHostView = nil
-    }
-
 }
 
 extension LoginClientProtocol {

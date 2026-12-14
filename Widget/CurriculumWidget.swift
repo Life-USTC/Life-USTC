@@ -1,119 +1,80 @@
-//
-//  CurriculumPreviewWidget.swift
-//  Widget
-//
-//  Created by Tiankai Ma on 2023/8/26.
-//
-
-import Intents
 import SwiftData
 import SwiftUI
 import WidgetKit
 
-struct CurriculumProvider: TimelineProvider {
-    func makeEntry(for _date: Date = Date()) -> CurriculumEntry {
-        return CurriculumEntry()
-    }
-
-    func placeholder(in _: Context) -> CurriculumEntry {
-        return makeEntry()
-    }
-
-    func getSnapshot(
-        in _: Context,
-        completion: @escaping (CurriculumEntry) -> Void
-    ) {
-        Task {
-            let entry = makeEntry()
-            completion(entry)
-        }
-    }
-
-    func getTimeline(
-        in _: Context,
-        completion: @escaping (Timeline<Entry>) -> Void
-    ) {
-        Task {
-            let entry = makeEntry()
-
-            let timeline = Timeline(entries: [entry], policy: .atEnd)
-            completion(timeline)
-        }
-    }
+struct CurriculumEntry: TimelineEntry {
+    let date: Date
 }
 
-struct CurriculumEntry: TimelineEntry {
-    let date: Date = Date()
+struct CurriculumProvider: TimelineProvider {
+    func placeholder(in _: Context) -> CurriculumEntry {
+        CurriculumEntry(date: .now)
+    }
+
+    func getSnapshot(in _: Context, completion: @escaping (CurriculumEntry) -> Void) {
+        completion(CurriculumEntry(date: .now))
+    }
+
+    func getTimeline(in _: Context, completion: @escaping (Timeline<CurriculumEntry>) -> Void) {
+        Task { @MainActor in
+            let now = Date.now
+            do {
+                let dates = try CurriculumWidgetKind.timelineDates(at: now, in: SwiftDataStack.modelContext)
+                completion(Timeline(entries: dates.map(CurriculumEntry.init), policy: .atEnd))
+            } catch {
+                completion(Timeline(entries: [CurriculumEntry(date: now)], policy: .after(now.addingTimeInterval(900))))
+            }
+        }
+    }
 }
 
 struct CurriculumWidgetEntryView: View {
-    @Environment(\.widgetFamily) var widgetFamily
-    var entry: CurriculumProvider.Entry
+    @Environment(\.widgetFamily) private var family
+    @Query private var lectures: [Lecture]
+    private let entry: CurriculumEntry
+    private let kind: CurriculumWidgetKind
 
-    static var referenceDate: Date { Date() }
-    static var todayStart: Date { ProductCalendar.dayStart(referenceDate) }
-    static var tomorrowStart: Date { ProductCalendar.addingDays(1, to: todayStart) }
-    static var dayAfterTomorrowStart: Date { ProductCalendar.addingDays(2, to: todayStart) }
-
-    @Query(
-        filter: #Predicate<Lecture> { lecture in
-            todayStart <= lecture.startDate && lecture.startDate < tomorrowStart
-        },
-        sort: [SortDescriptor(\Lecture.startDate, order: .forward)]
-    ) var _todayLectures: [Lecture]
-
-    var todayLectures: [Lecture] {
-        _todayLectures.staged()
-    }
-
-    @Query(
-        filter: #Predicate<Lecture> { lecture in
-            tomorrowStart <= lecture.startDate && lecture.startDate < dayAfterTomorrowStart
-        },
-        sort: [SortDescriptor(\Lecture.startDate, order: .forward)]
-    ) var _tomorrowLectures: [Lecture]
-
-    var tomorrowLectures: [Lecture] {
-        _tomorrowLectures.staged()
+    init(entry: CurriculumEntry, kind: CurriculumWidgetKind) {
+        self.entry = entry
+        self.kind = kind
+        _lectures = Query(kind.descriptor(at: entry.date))
     }
 
     var body: some View {
-        VStack {
-            if widgetFamily == .systemLarge {
+        Group {
+            switch kind {
+            case .today:
                 CurriculumListWidget(
-                    lectures: todayLectures,
-                    numberToShow: 4
+                    lectures: lectures.staged(at: entry.date),
+                    date: entry.date,
+                    numberToShow: family == .systemLarge ? 4 : 2
                 )
-            } else if widgetFamily == .systemMedium {
-                CurriculumListWidget(
-                    lectures: todayLectures,
-                    numberToShow: 2
+            case .next:
+                CurriculumDayWidget(lecture: lectures.first)
+            case .week:
+                CurriculumChartView(
+                    lectures: lectures,
+                    referenceDate: entry.date,
+                    behavior: .ustc,
+                    now: entry.date
                 )
             }
         }
         .padding(3)
-        .widgetBackground(
-            Color.clear
-        )
+        .widgetBackground(Color.clear)
     }
 }
 
 struct CurriculumWidget: Widget {
-    let kind: String = "CurriculumWidget"
+    let kind = CurriculumWidgetKind.today.rawValue
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(
-            kind: kind,
-            provider: CurriculumProvider()
-        ) {
-            CurriculumWidgetEntryView(entry: $0)
+        StaticConfiguration(kind: kind, provider: CurriculumProvider()) { entry in
+            CurriculumWidgetEntryView(entry: entry, kind: .today)
                 .modelContainer(SwiftDataStack.modelContainer)
         }
-        .supportedFamilies([
-            .systemMedium,
-            .systemLarge,
-        ])
+        .supportedFamilies([.systemMedium, .systemLarge])
         .configurationDisplayName("Curriculum")
-        .description("Show today & tomorrow's lectures")
+        .description("Show today's curriculum.")
     }
 }
