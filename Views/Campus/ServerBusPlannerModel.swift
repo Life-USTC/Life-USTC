@@ -36,11 +36,16 @@ final class ServerBusPlannerModel {
         let versionKey: String?
     }
 
+    private enum PreferenceState: Equatable {
+        case unread, checking(ServerBusPreference), loaded
+    }
+
     private let client: ServerClient
     private let defaults: UserDefaults
     static let recentRouteKey = "serverBusRecentRoute"
     private var timetableLoad: TimetableLoad?
-    private var preferencesLoaded = false
+    private var preferenceState = PreferenceState.unread
+    private var preferencesLoaded: Bool { preferenceState == .loaded }
     private var selectionChanged = false
     @ObservationIgnored private var latestRefresh = UUID()
     @ObservationIgnored private var displayedRequest: DepartureRequest?
@@ -115,6 +120,7 @@ final class ServerBusPlannerModel {
 
     private func editedSelection(rememberRoute: Bool = true) {
         selectionChanged = true
+        if case .checking = preferenceState { preferenceState = .unread }
         discardObsoleteRetry()
         if rememberRoute { saveRecentRoute() }
     }
@@ -133,9 +139,13 @@ final class ServerBusPlannerModel {
         defaults.set(data, forKey: Self.recentRouteKey)
     }
 
-    private func isCurrent(_ load: TimetableLoad) -> Bool {
-        !Task.isCancelled && timetableLoad?.id == load.id
+    private func ownsSelection(_ load: TimetableLoad) -> Bool {
+        timetableLoad?.id == load.id
             && load.revision == client.sessionRevision && load.versionKey == versionKey
+    }
+
+    private func isCurrent(_ load: TimetableLoad) -> Bool {
+        !Task.isCancelled && ownsSelection(load)
     }
 
     func load() async {
@@ -145,7 +155,7 @@ final class ServerBusPlannerModel {
             origin = nil
             destination = nil
             showDeparted = false
-            preferencesLoaded = false
+            preferenceState = .unread
             selectionChanged = false
         }
         timetableLoad = load
@@ -177,16 +187,25 @@ final class ServerBusPlannerModel {
 
     private func loadPreference() async {
         guard let load = timetableLoad, isCurrent(load), client.isAuthenticated, timetable != nil else { return }
+        let retry = preferenceFailure
         preferenceFailure = nil
+        defer {
+            // An interrupted check must leave the original read available to its owner.
+            if let retry, !preferencesLoaded, preferenceFailure == nil, ownsSelection(load) {
+                preferenceFailure = retry
+            }
+        }
         do {
             let preference = try await client.fetchBusPreference(expectedRevision: load.revision)
             guard isCurrent(load) else { return }
-            preferencesLoaded = true
             if !selectionChanged {
                 if let id = preference.preferredOriginCampusId, timetable?.campuses.contains(where: { $0.id == id }) == true { origin = id }
                 if let id = preference.preferredDestinationCampusId, timetable?.campuses.contains(where: { $0.id == id }) == true { destination = id }
                 showDeparted = preference.showDepartedTrips
+            } else if preferenceState == .checking(preference), preference == selectedPreference {
+                selectionChanged = false
             }
+            preferenceState = .loaded
         } catch is CancellationError { return }
         catch {
             guard isCurrent(load) else { return }
@@ -213,12 +232,27 @@ final class ServerBusPlannerModel {
         func isCurrent() -> Bool {
             revision == client.sessionRevision && !Task.isCancelled && preference == selectedPreference
         }
+        func requestConfirmation() {
+            preferenceState = .checking(preference)
+            preferenceFailure = .init(
+                operation: .read,
+                message: "We couldn’t confirm the save. Retry checks your saved bus preferences.".localized
+            )
+        }
         do {
-            _ = try await client.saveBusPreference(preference, expectedRevision: revision)
+            let saved = try await client.saveBusPreference(preference, expectedRevision: revision)
             guard isCurrent() else { return }
+            guard saved == preference else {
+                requestConfirmation()
+                return
+            }
             selectionChanged = false
-        } catch is CancellationError { return }
-        catch {
+        } catch is CancellationError {
+            return
+        } catch ServerError.decodingError {
+            guard isCurrent() else { return }
+            requestConfirmation()
+        } catch {
             guard isCurrent() else { return }
             preferenceFailure = .init(operation: .save(preference), message: error.localizedDescription)
         }

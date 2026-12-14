@@ -82,14 +82,14 @@ extension Lecture {
         USTCTeachingPeriods.placement(start: startDate, end: endDate, first: startIndex, last: endIndex)
     }
 
-    func timeRangeLabel(locale: Locale) -> String {
+    func timeRangeLabel(locale: Locale, separator: String = " – ") -> String {
         let start = ProductCalendar.clockLabel(for: startDate)
         let end = ProductCalendar.clockLabel(for: endDate)
         if ProductCalendar.dayRange(containing: startDate).contains(endDate) {
-            return "\(start) – \(end)"
+            return "\(start)\(separator)\(end)"
         }
         let day = ProductCalendar.shortDayLabel(for: endDate, locale: locale)
-        return "\(start) – \(day) \(end)"
+        return "\(start)\(separator)\(day) \(end)"
     }
 
     func spokenSummary(locale: Locale) -> String {
