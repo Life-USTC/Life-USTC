@@ -49,6 +49,7 @@ struct CurriculumWeekViewVertical: View {
                             .font(.headline)
                         Button("Show weekend") { hideWeekend = false }
                             .buttonStyle(.bordered)
+                            .accessibilityIdentifier("curriculum.week.showWeekend")
                     } else {
                         Text("No lectures this week")
                             .font(.headline)
@@ -73,13 +74,26 @@ struct CurriculumWeekViewVertical: View {
         VStack(alignment: .leading, spacing: 16) {
             ForEach(week.days, id: \.self) { day in
                 if let lectures = week.byDay[day] {
-                    Text(ProductCalendar.shortDayLabel(for: day, locale: locale, includingWeekday: true))
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
+                    let heading = ProductCalendar.shortDayLabel(for: day, locale: locale, includingWeekday: true)
+                    ViewThatFits(in: .horizontal) {
+                        Text(heading).fixedSize()
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(ProductCalendar.shortDayLabel(for: day, locale: locale))
+                            Text(ProductCalendar.weekdayLabel(for: day, locale: locale))
+                        }
+                    }
+                    .font(.headline)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(heading))
+                    .accessibilityAddTraits(.isHeader)
                     ForEach(lectures) { lecture in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(lecture.name).font(.headline)
-                            Text(lecture.timeRangeLabel(locale: locale)).monospacedDigit()
+                            ViewThatFits(in: .horizontal) {
+                                Text(lecture.timeRangeLabel(locale: locale)).fixedSize()
+                                Text(lecture.timeRangeLabel(locale: locale, separator: " –\n"))
+                            }
+                            .monospacedDigit()
                             if !lecture.location.isEmpty { Text(lecture.location) }
                             if !lecture.teacherName.isEmpty { Text(lecture.teacherName) }
                         }
