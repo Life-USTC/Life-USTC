@@ -48,12 +48,11 @@ struct YoungEventDetailView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             } else if let lastSeenAt = event.lastSeenAt {
-                                HStack(spacing: 6) {
-                                    Label("Catalog freshness", systemImage: "clock")
-                                    Text(lastSeenAt, style: .relative)
-                                }
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                let time = YoungFormatting.dateRange(lastSeenAt, nil, locale: locale)
+                                Label("Last listed \(time) (Shanghai)", systemImage: "clock")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .padding(.vertical, 4)

@@ -7,6 +7,7 @@ final class ServerWorkspaceCalendarModel {
     var selectedSemesterID: Int?
     private var semesterSnapshot: [ServerSemester] = []
     private var semesterRevision: UUID?
+    private var semesterGeneration = 0
     private(set) var semesterError: String?
     var referenceDate = Date()
     var rangeOverride: ServerCalendarRange?
@@ -16,22 +17,25 @@ final class ServerWorkspaceCalendarModel {
 
     private let client: ServerClient
     private var generation = 0
-    private var loadedRequest: String?
+    private var loadedRequest: Request?
 
     init(client: ServerClient = .shared) { self.client = client }
 
-    var requestID: String {
-        if let rangeOverride {
-            return "\(YoungCalendarDate.dateString(rangeOverride.start))/\(YoungCalendarDate.dateString(rangeOverride.end))"
-        }
-        return "\(mode.rawValue)-\(YoungCalendarDate.dateString(referenceDate))-\(mode == .semester ? String(selectedSemesterID ?? 0) : "")"
+    /// A semester can keep its ID after the university corrects its dates.
+    struct Request: Equatable {
+        let revision: UUID
+        let range: ServerCalendarRange?
     }
 
-    private var snapshotKey: String { "\(client.sessionRevision)-\(requestID)" }
+    func request(for revision: UUID) -> Request { Request(revision: revision, range: range) }
 
-    var events: [ServerPersonalCalendarEvent] {
-        client.isAuthenticated && loadedRequest == snapshotKey ? snapshot : []
+    private var snapshotKey: Request { request(for: client.sessionRevision) }
+
+    var hasSnapshot: Bool {
+        client.isAuthenticated && loadedRequest == snapshotKey
     }
+
+    var events: [ServerPersonalCalendarEvent] { hasSnapshot ? snapshot : [] }
 
     var semesters: [ServerSemester] {
         client.isAuthenticated && semesterRevision == client.sessionRevision ? semesterSnapshot : []
@@ -48,8 +52,10 @@ final class ServerWorkspaceCalendarModel {
         }
         let shortMode = YoungCalendarDisplayMode(rawValue: mode.rawValue)!
         let value = YoungCalendarDate.range(for: shortMode, date: referenceDate)
-        return ServerCalendarRange(start: YoungCalendarDate.dateFormatter.date(from: value.from)!,
-                                   end: YoungCalendarDate.dateFormatter.date(from: value.to)!)
+        guard let start = ProductCalendar.date(from: value.from), let end = ProductCalendar.date(from: value.to) else {
+            return nil
+        }
+        return ServerCalendarRange(start: start, end: end)
     }
 
     var agendaDays: [WorkspaceCalendarDay] {
@@ -84,47 +90,61 @@ final class ServerWorkspaceCalendarModel {
     func selectToday(_ today: Date = Date()) {
         referenceDate = today
         if mode == .semester {
-            selectedSemesterID = semesters.first {
-                guard let start = $0.startDate, let end = $0.endDate else { return false }
-                return start <= today && YoungCalendarDate.dayStart(today) <= end
-            }?.id
+            selectedSemesterID = semesterID(containing: today)
             if selectedSemesterID == nil { mode = .week }
         }
     }
 
-    func loadSemesters() async {
+    /// Catalog term timestamps can represent 08:00 on an inclusive campus day.
+    private func semesterID(containing date: Date) -> Int? {
+        let day = YoungCalendarDate.dayStart(date)
+        return semesters.first {
+            guard let start = $0.startDate, let end = $0.endDate else { return false }
+            return YoungCalendarDate.dayStart(start) <= day && day <= YoungCalendarDate.dayStart(end)
+        }?.id
+    }
+
+    func loadSemesters(refreshEvents: Bool = false) async {
+        guard !Task.isCancelled else { return }
+        semesterGeneration += 1
+        let requestGeneration = semesterGeneration
+        let previousGeneration = generation
+        let previous = snapshotKey
         let revision = client.sessionRevision
         if semesterRevision != revision { semesterSnapshot = []; semesterRevision = revision }
         semesterError = nil
         guard client.isAuthenticated else { return }
         do {
-            let subscriptions = try await client.fetchLearningSubscriptions()
-            guard revision == client.sessionRevision, !Task.isCancelled else { return }
+            let subscriptions = try await client.fetchLearningSubscriptions(expectedRevision: revision)
+            guard requestGeneration == semesterGeneration, revision == client.sessionRevision,
+                  !Task.isCancelled else { return }
             var ids = Set<Int>()
             semesterSnapshot = subscriptions.compactMap(\.semester).filter {
                 guard let start = $0.startDate, let end = $0.endDate, start <= end else { return false }
                 return ids.insert($0.id).inserted
             }.sorted { $0.startDate! > $1.startDate! }
             if !semesters.contains(where: { $0.id == selectedSemesterID }) {
-                selectedSemesterID = semesters.first {
-                    $0.startDate! <= referenceDate && YoungCalendarDate.dayStart(referenceDate) <= $0.endDate!
-                }?.id ?? semesters.first?.id
+                selectedSemesterID = semesterID(containing: referenceDate) ?? semesters.first?.id
             }
             if semesters.isEmpty && mode == .semester { mode = .week }
         } catch {
-            guard revision == client.sessionRevision, !Task.isCancelled else { return }
+            guard requestGeneration == semesterGeneration, revision == client.sessionRevision,
+                  !Task.isCancelled else { return }
             semesterError = error.localizedDescription
         }
+        // The view's task already starts a read when the selected period changes.
+        guard refreshEvents, previousGeneration == generation, previous == snapshotKey else { return }
+        await load()
     }
 
     func load() async {
+        guard !Task.isCancelled else { return }
         generation += 1
         let requestGeneration = generation
-        let revision = client.sessionRevision
         let key = snapshotKey
         if key != loadedRequest {
             snapshot = []
-            loadedRequest = key
+            loadedRequest = nil
         }
         error = nil
         isLoading = client.isAuthenticated
@@ -132,11 +152,11 @@ final class ServerWorkspaceCalendarModel {
             snapshot = []
             return
         }
-        guard let range else { isLoading = false; return }
+        guard let range = key.range else { isLoading = false; return }
         defer {
             if requestGeneration == generation {
                 isLoading = false
-                if revision != client.sessionRevision {
+                if key.revision != client.sessionRevision {
                     snapshot = []
                     loadedRequest = nil
                 }
@@ -146,19 +166,20 @@ final class ServerWorkspaceCalendarModel {
             var result: [ServerPersonalCalendarEvent] = []
             var ids = Set<String>()
             for window in range.requestWindows {
-                let page = try await client.fetchPersonalCalendarEvents(dateFrom: window.from, dateTo: window.to)
-                guard revision == client.sessionRevision, !Task.isCancelled else { return }
+                let page = try await client.fetchPersonalCalendarEvents(
+                    dateFrom: window.from, dateTo: window.to, expectedRevision: key.revision
+                )
+                guard requestGeneration == generation, key == snapshotKey, !Task.isCancelled else { return }
                 result.append(contentsOf: page.filter { ids.insert($0.id).inserted })
             }
             result.sort { ($0.at ?? .distantFuture, $0.id) < ($1.at ?? .distantFuture, $1.id) }
-            guard requestGeneration == generation, revision == client.sessionRevision,
-                  key == snapshotKey, !Task.isCancelled else { return }
+            guard requestGeneration == generation, key == snapshotKey, !Task.isCancelled else { return }
             snapshot = result
+            loadedRequest = key
         } catch is CancellationError {
             return
         } catch {
-            guard requestGeneration == generation, revision == client.sessionRevision,
-                  key == snapshotKey, !Task.isCancelled else { return }
+            guard requestGeneration == generation, key == snapshotKey, !Task.isCancelled else { return }
             self.error = error.localizedDescription
         }
     }

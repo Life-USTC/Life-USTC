@@ -259,16 +259,29 @@ enum YoungFormatting {
 
 struct YoungSourceFreshnessView: View {
     let source: ServerYoungCatalogSource
+    @Environment(\.locale) private var locale
 
     var body: some View {
-        HStack(spacing: 6) {
-            Label(source.status.localized, systemImage: source.status == "fresh" ? "checkmark.circle" : "clock")
-            if let lastSyncedAt = source.lastSyncedAt {
-                Text(lastSyncedAt, style: .relative)
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                if source.status == "stale" {
+                    Text("Activity details may be out of date.")
+                } else if source.status != "fresh", source.lastSyncedAt != nil {
+                    Text("Catalog status unknown")
+                }
+                if let synced = source.lastSyncedAt {
+                    let time = YoungFormatting.dateRange(synced, nil, locale: locale)
+                    Text("Last synced \(time) (Shanghai)")
+                } else {
+                    Text("Last sync time unavailable")
+                }
             }
+        } icon: {
+            Image(systemName: source.status == "stale" ? "clock.badge.exclamationmark" : "clock")
         }
         .font(.caption)
         .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
 }

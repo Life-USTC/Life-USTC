@@ -61,7 +61,8 @@ struct WorkspaceCalendarView: View {
                                 Button("Reload semester choices") { Task { await model.loadSemesters() } }
                             }
                         }
-                        let agendaDays = model.agendaDays
+                        let hasSnapshot = model.hasSnapshot
+                        let agendaDays = hasSnapshot ? model.agendaDays : []
                         ForEach(agendaDays) { day in
                             Section {
                                 if day.events.isEmpty {
@@ -79,7 +80,7 @@ struct WorkspaceCalendarView: View {
                                 ForEach(undated) { event in WorkspaceEventLink(event: event) }
                             }
                         }
-                        if agendaDays.isEmpty && undated.isEmpty && !model.isLoading && model.error == nil {
+                        if hasSnapshot && agendaDays.isEmpty && undated.isEmpty && !model.isLoading && model.error == nil {
                             ContentUnavailableView("Calendar Empty", systemImage: "calendar",
                                 description: Text("No personal events overlap this period."))
                         }
@@ -91,8 +92,8 @@ struct WorkspaceCalendarView: View {
         .navigationTitle("My Calendar")
         .accountToolbar()
         .task(id: account.sessionRevision) { await model.loadSemesters() }
-        .task(id: "\(model.requestID)-\(account.sessionRevision)") { await model.load() }
-        .refreshable { await model.loadSemesters(); await model.load() }
+        .task(id: model.request(for: account.sessionRevision)) { await model.load() }
+        .refreshable { await model.loadSemesters(refreshEvents: true) }
         .toolbar {
             if account.isAuthenticated {
                 ToolbarItem(placement: .primaryAction) {
@@ -107,7 +108,7 @@ struct WorkspaceCalendarView: View {
             Task { await model.load() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .serverSubscriptionsDidChange)) { _ in
-            Task { await model.loadSemesters(); await model.load() }
+            Task { await model.loadSemesters(refreshEvents: true) }
         }
     }
 

@@ -5,11 +5,22 @@ import XCTest
 
 final class LearningRowRenderingTests: XCTestCase {
     func testGradeAndCreditLabelsAreAvailableInBothLanguages() throws {
+        try checkLabels(["Grade", "Grade point", "Grade unavailable", "Credits %@", "Course code %@"])
+    }
+
+    func testActivitySyncLabelsAreAvailableInBothLanguages() throws {
+        try checkLabels([
+            "Last synced %@ (Shanghai)", "Last listed %@ (Shanghai)",
+            "Last sync time unavailable", "Activity details may be out of date.", "Catalog status unknown"
+        ])
+    }
+
+    private func checkLabels(_ keys: [String]) throws {
         let app = Bundle(for: AppDelegate.self)
         for language in ["en", "zh-Hans"] {
             let folder = try XCTUnwrap(app.url(forResource: language, withExtension: "lproj"))
             let resources = try XCTUnwrap(Bundle(url: folder))
-            for key in ["Grade", "Grade point", "Grade unavailable", "Credits %@", "Course code %@"] {
+            for key in keys {
                 let value = resources.localizedString(forKey: key, value: "<missing>", table: nil)
                 XCTAssertNotEqual(value, "<missing>")
                 XCTAssertEqual(value.contains("%@"), key.contains("%@"))
@@ -70,7 +81,16 @@ final class LearningRowRenderingTests: XCTestCase {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let event = try decoder.decode(ServerYoungEvent.self, from: Data(fixture.utf8))
+        let syncTime = try XCTUnwrap(event.endAt)
+        let recent = YoungSourceFreshnessView(source: .init(status: "fresh", lastSyncedAt: syncTime))
+        let stale = YoungSourceFreshnessView(source: .init(status: "stale", lastSyncedAt: syncTime))
+        let recentImage = try render(recent, width: 280)
+        let staleImage = try render(stale, width: 280)
+        XCTAssertGreaterThan(staleImage.size.height, recentImage.size.height)
         let sample = VStack(alignment: .leading, spacing: 12) {
+            recent
+            stale
+            YoungSourceFreshnessView(source: .init(status: "unknown", lastSyncedAt: nil))
             YoungEventRow(event: event, basis: .activity)
             YoungEventRow(event: event, basis: .registration)
         }
