@@ -36,7 +36,7 @@ jobs:
 
       - name: Require only the isolated control on the candidate
         run: |
-          test "$(git rev-parse 'HEAD^2^{tree}')" = 396b5683fafceb335168f6e70f05c1848a52eae6
+          test "$(git rev-parse 'HEAD^2^{tree}')" = eb0bf0f4a3053d4e361ad69723c7b61b76af7bf7
           test "$(git diff --name-only HEAD^2 HEAD)" = .github/workflows/ios-preflight.yaml
 
       - name: Set up Go
@@ -188,7 +188,7 @@ jobs:
                       yield node
                   yield from cases(node.get('children', []))
           for suite, count, expected in [
-              ('unit', 672, '95cef7d931fc740ddcfc4df69b81f23b50c551fd804f13095287017b61f98c24'),
+              ('unit', 676, 'ccc1ba0ae01168ba69ed98404890427162df516a24212de78a3123aba35c3f9d'),
               ('ui', 12, '4d43ba47e413f26d0fcf38936784ee83b9884de67e78cf95b01c473bf260f64f')
           ]:
               report = json.loads(Path(f'TestResults/{suite}-tests.json').read_bytes())
