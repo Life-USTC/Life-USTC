@@ -80,8 +80,8 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
-          run-id: 49179002606
-          pattern: native-packages-49179002606-1-*
+          run-id: 49198791434
+          pattern: native-packages-49198791434-1-*
           path: TestResults/native-packages
           merge-multiple: false
 
@@ -91,8 +91,8 @@ jobs:
           python3 scripts/package_resolution.py consume \
             --inputs TestResults/native-packages --lock Life-USTC.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
             --baseline TestResults/Package.native.resolved \
-            --checkout 1ee610c7c1d2109981f798553d7ac3de8e2961a0 --tree 8ed80269bb38e2f9b9184bccffaf4ecd0c76187c \
-            --run 49179002606 --attempt 1
+            --checkout 6c9af284f8e4d36cdd0031cbec212ae8451e1765 --tree 44b1ead47c8a21ec72d2cdd3121c0fb4cfe1543b \
+            --run 49198791434 --attempt 1
 
       - name: Resolve and record catalog identity packages
         run: |
