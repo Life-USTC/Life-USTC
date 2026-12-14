@@ -345,6 +345,46 @@ final class E2ETests: XCTestCase {
     }
 
     @MainActor
+    func testCurriculumWeekButtonsAndSwipeReturnToToday() {
+        launchAndLogin()
+        selectTab("Features")
+        guard app.openJourneyButton(app.buttons["feature_curriculum"], named: "Curriculum") else { return }
+        let range = app.staticTexts["curriculum.week.range"]
+        let today = app.buttons["curriculum.week.today"]
+        let previous = app.buttons["curriculum.week.previous"]
+        let next = app.buttons["curriculum.week.next"]
+        guard requireJourneyCondition("Current timetable and week controls", timeout: 5, condition: {
+            range.exists && !range.label.isEmpty && today.exists && !today.isEnabled
+                && previous.isHittable && next.isHittable
+        }) else { return }
+        let current = range.label
+        guard app.openJourneyButton(next, named: "Next week") else { return }
+        guard requireJourneyCondition("Next week enables Today", timeout: 5, condition: {
+            let label = range.label
+            return !label.isEmpty && label != current && today.isEnabled && today.isHittable
+        }) else { return }
+        let following = range.label
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "curriculum-week-next"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        app.swipeRight()
+        guard requireJourneyCondition("A right swipe returns one week", timeout: 5, condition: {
+            range.label == current && !today.isEnabled
+        }) else { return }
+        guard app.openJourneyButton(previous, named: "Previous week") else { return }
+        guard requireJourneyCondition("Previous week differs from next week", timeout: 5, condition: {
+            let label = range.label
+            return !label.isEmpty && label != current && label != following && today.isEnabled
+        }) else { return }
+        guard app.openJourneyButton(today, named: "Today") else { return }
+        requireJourneyCondition("Today restores the current timetable", timeout: 5, condition: {
+            range.label == current && !today.isEnabled && self.app.buttons["curriculum.lecture"].firstMatch.exists
+        })
+    }
+
+    @MainActor
     func testBlackboardShowsBothDemoDeadlinesInCampusTime() {
         var campus = Calendar(identifier: .gregorian)
         campus.timeZone = TimeZone(identifier: "Asia/Shanghai")!

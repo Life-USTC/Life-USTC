@@ -7,6 +7,9 @@
 "Graduate timetables only include the current semester." = "Graduate timetables only include the current semester.";
 "Current semester" = "Current semester";
 "Previous semester" = "Previous semester";
+"Previous week" = "Previous week";
+"Next week" = "Next week";
+"Week %@" = "Week %@";
 "Choose courses you audit or help teach. Refresh your local timetable to see them. Your enrollment and subscriptions stay the same." = "Choose courses you audit or help teach. Refresh your local timetable to see them. Your enrollment and subscriptions stay the same.";
 "Course, teacher, or code" = "Course, teacher, or code";
 "No courses this semester" = "No courses this semester";
