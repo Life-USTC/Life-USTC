@@ -2,7 +2,8 @@ import SwiftData
 import SwiftUI
 
 enum SwiftDataStack {
-    private static let schema = Schema([
+    static let schema = Schema([
+        LocalLearningReceipt.self,
         Curriculum.self,
         Semester.self,
         Course.self,

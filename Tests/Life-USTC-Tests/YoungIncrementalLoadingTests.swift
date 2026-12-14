@@ -58,6 +58,27 @@ final class YoungIncrementalLoadingTests: XCTestCase {
     }
 
     @MainActor
+    func testMonthSelectionKeepsPendingPageAndContinuesAfterInterruption() async throws {
+        let model = YoungActivityCalendarModel(client: makeClient())
+        defer { DeferredYoungPageURLProtocol.reset() }
+        model.mode = .month
+        model.referenceDate = try XCTUnwrap(YoungCalendarDate.dateFormatter.date(from: "2026-10-25"))
+        let selected = try XCTUnwrap(YoungCalendarDate.dateFormatter.date(from: "2026-10-31"))
+        let requestID = model.requestID
+        try await verifyContinuation(pages: model.pages, load: { await model.load() }, whilePending: {
+            model.referenceDate = selected
+            XCTAssertEqual(model.requestID, requestID)
+            XCTAssertTrue(model.isLoading)
+            XCTAssertEqual(model.events.count, 100)
+        })
+        XCTAssertEqual(model.requestID, requestID)
+        for request in DeferredYoungPageURLProtocol.requests {
+            XCTAssertEqual(query(request)["dateFrom"], "2026-10-01")
+            XCTAssertEqual(query(request)["dateTo"], "2026-10-31")
+        }
+    }
+
+    @MainActor
     func testListKeepsFirstBatchAndContinuesOnlyTheFailedPage() async throws {
         let model = YoungEventsViewModel(filters: .init(search: "workshop", module: "智"), client: makeClient())
         defer { DeferredYoungPageURLProtocol.reset() }
@@ -153,13 +174,17 @@ final class YoungIncrementalLoadingTests: XCTestCase {
     }
 
     @MainActor
-    private func verifyContinuation(pages: YoungEventsPageModel, load: @escaping () async -> Void) async throws {
+    private func verifyContinuation(
+        pages: YoungEventsPageModel, load: @escaping () async -> Void,
+        whilePending: () -> Void = {}
+    ) async throws {
         let firstStarted = expectRequest("First page before interruption")
         let firstLoad = Task { await load() }
         await fulfillment(of: [firstStarted], timeout: 2)
         let secondStarted = expectRequest("Second page before interruption")
         try DeferredYoungPageURLProtocol.requests[0].complete(page(1))
         await fulfillment(of: [secondStarted], timeout: 2)
+        whilePending()
         try DeferredYoungPageURLProtocol.requests[1].complete(["error": "Unavailable"], status: 503)
         await firstLoad.value
         XCTAssertEqual(pages.events.count, 100)

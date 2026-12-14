@@ -39,7 +39,7 @@ final class USTCCurriculumRefresh {
         }
         func validate() throws {
             guard !Task.isCancelled, activeRequest == request, isCurrent() else { throw CancellationError() }
-            if let universitySession, universitySession != USTCExtraCourseOwner.session(in: preferences) {
+            if let universitySession, universitySession != USTCLearningSession.current(in: preferences) {
                 throw CancellationError()
             }
         }
@@ -58,6 +58,7 @@ final class USTCCurriculumRefresh {
             let writer = ModelContext(container)
             writer.autosaveEnabled = false
             guard !importing.isEmpty else {
+                try LocalLearningReceipt.recordPublicTerms(in: writer)
                 _ = try store(terms, in: writer)
                 return
             }
@@ -65,11 +66,12 @@ final class USTCCurriculumRefresh {
             let authenticated = try await authenticate()
             try validate()
             guard authenticated else { throw USTCServiceError.notAuthenticated }
-            let session = USTCExtraCourseOwner.session(in: preferences)
+            let session = USTCLearningSession.forImport(in: preferences)
             universitySession = session
             let school = try await prepare(studentType)
             try validate()
             let owner = USTCExtraCourseOwner(session: session, studentType: studentType, studentID: school.studentID)
+            try LocalLearningReceipt.beginImport(session: session, in: writer)
             let semesters = try store(terms, in: writer)
             var confirmed: [String: Set<Int>] = [:]
             for term in importing {
