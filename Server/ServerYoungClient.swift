@@ -82,24 +82,6 @@ extension ServerClient {
         try await request(.getYoungOrganizer(organizerId: organizerId))
     }
 
-    // MARK: - Complete personal calendar
-
-    func fetchPersonalCalendarEvents(
-        dateFrom: String,
-        dateTo: String
-    ) async throws -> [ServerPersonalCalendarEvent] {
-        try await fetchAllPages { page, pageSize in
-            try await request(
-                .listCalendarEvents(
-                    dateFrom: dateFrom,
-                    dateTo: dateTo,
-                    page: page,
-                    pageSize: pageSize
-                )
-            )
-        }
-    }
-
     // MARK: - Event subscriptions
 
     func fetchYoungEventSubscriptions() async throws -> [ServerYoungEventSubscription] {

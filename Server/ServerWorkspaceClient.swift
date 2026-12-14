@@ -8,6 +8,10 @@ extension ServerError {
     static var incompleteExamSnapshot: ServerError {
         .serverError(NSLocalizedString("Couldn’t load all exams. Try again.", comment: "Incomplete exam snapshot"))
     }
+
+    static var incompleteCalendarSnapshot: ServerError {
+        .serverError(NSLocalizedString("Couldn’t load all calendar events. Try again.", comment: "Incomplete calendar"))
+    }
 }
 
 private extension ServerTodoPageResponse {
@@ -37,10 +41,10 @@ extension ServerClient {
     }
 
     private func collectWorkspacePages<Value: Codable>(
-        pageSize: Int,
+        pageSize: Int, expectedRevision: UUID? = nil,
         load: (Int, Int) async throws -> PaginatedResponse<Value>
     ) async throws -> [Value] {
-        let revision = sessionRevision
+        let revision = expectedRevision ?? sessionRevision
         var page = 1
         var values: [Value] = []
         while true {
@@ -180,22 +184,46 @@ extension ServerClient {
         filters: ServerExamFilters = .init(), expectedRevision: UUID? = nil
     ) async throws -> [ServerWorkspaceExam] {
         let revision = expectedRevision ?? sessionRevision
-        var expectedTotal: Int?
-        var seen: Set<Int> = []
-        return try await collectWorkspacePages(pageSize: 100) { page, pageSize in
-            let response = try await fetchSubscribedExamsPage(
+        return try await collectSnapshot(revision: revision, incomplete: .incompleteExamSnapshot) { page, pageSize in
+            try await fetchSubscribedExamsPage(
                 page: page, pageSize: pageSize, filters: filters, expectedRevision: revision
             )
+        }
+    }
+
+    func fetchPersonalCalendarEvents(
+        dateFrom: String, dateTo: String, expectedRevision: UUID
+    ) async throws -> [ServerPersonalCalendarEvent] {
+        try await collectSnapshot(revision: expectedRevision, incomplete: .incompleteCalendarSnapshot) { page, pageSize in
+            let response: PaginatedResponse<ServerPersonalCalendarEvent> = try await request(
+                .listCalendarEvents(dateFrom: dateFrom, dateTo: dateTo, page: page, pageSize: pageSize),
+                expectedRevision: expectedRevision
+            )
+            guard response.data.allSatisfy({ !$0.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+                throw ServerError.incompleteCalendarSnapshot
+            }
+            return response
+        }
+    }
+
+    /// Reject shifted pages within one query. An event spanning adjacent
+    /// calendar windows can legitimately occur once in each window.
+    private func collectSnapshot<Value: Codable & Identifiable>(
+        revision: UUID, incomplete: ServerError,
+        load: (Int, Int) async throws -> PaginatedResponse<Value>
+    ) async throws -> [Value] {
+        var expectedTotal: Int?
+        var seen: Set<Value.ID> = []
+        return try await collectWorkspacePages(pageSize: 100, expectedRevision: revision) { page, pageSize in
+            let response = try await load(page, pageSize)
             let info = response.pagination
-            // A page can be individually valid while a subscription changes between pages.
-            // Never let a partial or overlapping result replace the app and widget caches.
             let pages = info.total > 0 ? 1 + (info.total - 1) / pageSize : 1
-            guard info.pageSize == pageSize, info.total >= seen.count,
+            guard info.page == page, info.pageSize == pageSize, pages <= 100_000, info.total >= seen.count,
                   info.totalPages == pages || (info.total == 0 && info.totalPages == 0),
                   expectedTotal == nil || expectedTotal == info.total,
                   response.data.count == min(pageSize, info.total - seen.count),
                   response.data.allSatisfy({ seen.insert($0.id).inserted }) else {
-                throw ServerError.incompleteExamSnapshot
+                throw incomplete
             }
             expectedTotal = info.total
             return response
