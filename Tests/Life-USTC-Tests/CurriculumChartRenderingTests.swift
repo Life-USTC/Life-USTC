@@ -38,12 +38,62 @@ final class CurriculumChartRenderingTests: XCTestCase {
         XCTAssertEqual(lecture.gridPeriods, 11...13)
         for hideWeekend in [true, false] {
             let renderer = ImageRenderer(content: CurriculumWeekViewVertical(
-                lectures: [lecture], referenceDate: start, hideWeekend: hideWeekend
+                lectures: [lecture], referenceDate: start, hideWeekend: .constant(hideWeekend)
             ).frame(width: 375, height: 650))
             renderer.scale = 1
             let image = try XCTUnwrap(renderer.cgImage)
             XCTAssertEqual(image.width, 375)
             XCTAssertEqual(image.height, 650)
+        }
+    }
+
+    @MainActor
+    func testWeekendOnlyAndEmptyWeeksHaveDistinctStates() throws {
+        let sunday = try XCTUnwrap(ProductCalendar.date(from: "2026-10-17T16:30:00Z"))
+        let saturday = ProductCalendar.addingDays(6, to: sunday)
+        func lecture(_ start: Date) -> Lecture {
+            Lecture(startDate: start, endDate: start.addingTimeInterval(3600), name: "Studio")
+        }
+        func contents(_ dates: [Date], hideWeekend: Bool = true) -> CurriculumWeekContents {
+            CurriculumWeekContents(
+                lectures: dates.map(lecture), referenceDate: referenceDate, hideWeekend: hideWeekend
+            )
+        }
+        XCTAssertEqual(contents([]).state, .empty)
+        XCTAssertEqual(contents([ProductCalendar.addingDays(7, to: sunday)]).state, .empty)
+        XCTAssertEqual(contents([sunday, saturday]).state, .weekendHidden)
+        XCTAssertEqual(contents([sunday, referenceDate]).state, .visible)
+        let expanded = contents([sunday, saturday], hideWeekend: false)
+        XCTAssertEqual(expanded.state, .visible)
+        XCTAssertEqual(expanded.days.first, ProductCalendar.dayStart(sunday))
+        XCTAssertEqual(expanded.days.last, ProductCalendar.dayStart(saturday))
+        XCTAssertEqual(expanded.byDay[ProductCalendar.dayStart(sunday)]?.count, 1)
+    }
+
+    @MainActor
+    func testAccessibleAgendaIncludesTheFullOvernightLectureInBothLanguages() throws {
+        let start = try XCTUnwrap(ProductCalendar.date(from: "2026-10-19T23:30:00+08:00"))
+        let meeting = Lecture(
+            startDate: start, endDate: start.addingTimeInterval(3600),
+            name: "Introduction to Experimental Physics", location: "East 2201", teacherName: "周老师"
+        )
+        for language in ["en", "zh-Hans"] {
+            let agenda = CurriculumWeekViewVertical(
+                lectures: [meeting], referenceDate: start, hideWeekend: .constant(true)
+            )
+            .frame(width: 320)
+            .environment(\.locale, Locale(identifier: language))
+            .environment(\.dynamicTypeSize, .accessibility5)
+            .environment(\.colorScheme, .light)
+            .background(.white)
+            let renderer = ImageRenderer(content: agenda)
+            renderer.scale = 2
+            let image = try XCTUnwrap(renderer.uiImage)
+            XCTAssertGreaterThan(image.size.height, 320)
+            let screenshot = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
+            screenshot.name = "curriculum-week-agenda-\(language)"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
         }
     }
 
