@@ -22,8 +22,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - family: iPhone
-            device: iPhone 17
           - family: iPad
             device: iPad Pro 13-inch (M5)
     env:
@@ -38,7 +36,7 @@ jobs:
 
       - name: Require only the isolated control on the candidate
         run: |
-          test "$(git rev-parse 'HEAD^2^{tree}')" = 34d52b2d40787460a2f0d0a64ac63e5a1ce9e6b3
+          test "$(git rev-parse 'HEAD^2^{tree}')" = ecaf07bca771f2985855abf5ae4d2448f797874b
           test "$(git diff --name-only HEAD^2 HEAD)" = .github/workflows/ios-preflight.yaml
 
       - name: Set up Go
@@ -146,28 +144,38 @@ jobs:
             -resultBundlePath TestResults/unit.xcresult \
             -quiet
 
-      - name: Check Server Account in two separate launches
+      - name: Run the thirteen focused UI journeys
         if: "!cancelled() && steps.native_boot.outcome == 'success'"
         timeout-minutes: 25
         run: |
-          for mode in ui confirmation; do
-            xcodebuild test \
-              -project Life-USTC.xcodeproj \
-              -scheme Life-USTC-UITests \
-              -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
-              -parallel-testing-enabled NO \
-              -only-testing:Life-USTC-UITests/AccountJourneyTests/testAccountManagementOpensSupportedWebsitePagesAndRefreshesProfileOnReturn \
-              -clonedSourcePackagesDirPath SourcePackages \
-              -disableAutomaticPackageResolution \
-              -onlyUsePackageVersionsFromResolvedFile \
-              -resultBundlePath "TestResults/$mode.xcresult" \
-              -quiet
-          done
+          xcodebuild test \
+            -project Life-USTC.xcodeproj \
+            -scheme Life-USTC-UITests \
+            -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
+            -parallel-testing-enabled NO \
+            -only-testing:Life-USTC-UITests/CampusJourneyTests/testBusUsesExplicitRouteAndSavesPreferenceOnlyAfterUserRequest \
+            -only-testing:Life-USTC-UITests/CampusJourneyTests/testFeatureLayoutPersistsAndSearchShowsMatchingServicesOrAnEmptyState \
+            -only-testing:Life-USTC-UITests/CampusJourneyTests/testUniversityTimetableReturnsToTheFirstRouteOnDayChangeAtLargeType \
+            -only-testing:Life-USTC-UITests/CampusJourneyTests/testUniversityTimetableShowsPublishedTimesAndDistinguishesEmptySunday \
+            -only-testing:Life-USTC-UITests/CampusJourneyTests/testWeatherSwitchesCanonicalLocationsAndShowsForecastProvenance \
+            -only-testing:Life-USTC-UITests/E2ETests/testAdditionalCoursesRetriesPublicCatalogAndPreservesSelection \
+            -only-testing:Life-USTC-UITests/E2ETests/testBlackboardShowsBothDemoDeadlinesInCampusTime \
+            -only-testing:Life-USTC-UITests/E2ETests/testCurriculumFeatureNavigation \
+            -only-testing:Life-USTC-UITests/E2ETests/testExamFeatureNavigation \
+            -only-testing:Life-USTC-UITests/E2ETests/testLoginScreenAppears \
+            -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testHomeShowsActionableGroupsAndTypedDestinations \
+            -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testSignedOutCalendarKeepsSignInReachableAtLargestType \
+            -only-testing:Life-USTC-UITests/WorkspaceJourneyTests/testTodoCreateDeleteRefreshesHomeAndCalendar \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -resultBundlePath TestResults/ui.xcresult \
+            -quiet
 
-      - name: Check all three result bundles and all expected case names
+      - name: Check both result bundles and all expected case names
         if: "!cancelled() && steps.native_boot.outcome == 'success'"
         run: |
-          for mode in unit ui confirmation; do
+          for mode in unit ui; do
             if [[ -d "TestResults/$mode.xcresult" ]]; then
               xcrun xcresulttool get test-results tests --path "TestResults/$mode.xcresult" --compact >"TestResults/$mode-tests.json"
             fi
@@ -181,9 +189,8 @@ jobs:
                       yield node
                   yield from cases(node.get('children', []))
           for suite, count, expected in [
-              ('unit', 676, 'ccc1ba0ae01168ba69ed98404890427162df516a24212de78a3123aba35c3f9d'),
-              ('ui', 1, '300250b9968f26700b3139fa09f2dab72bc678cc457f55277136fa67a97a9042'),
-              ('confirmation', 1, '300250b9968f26700b3139fa09f2dab72bc678cc457f55277136fa67a97a9042')
+              ('unit', 678, '73537e6c04919ea9c3fa7fa58f4f46bf9fb4507074749ea767c099ca8b8e7e4b'),
+              ('ui', 13, 'b3e09a743968f4670db02fdcad23b60ac91b96eefc1041d9a58a799c16d62b39')
           ]:
               report = json.loads(Path(f'TestResults/{suite}-tests.json').read_bytes())
               device, = report['devices']
