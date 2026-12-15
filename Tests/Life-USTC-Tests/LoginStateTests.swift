@@ -102,6 +102,49 @@ final class LoginStateTests: XCTestCase {
     }
 
     @MainActor
+    func testAccountChooserContinuesOnlyServicesStillWaitingForCAS() async throws {
+        let waiting = Client()
+        let established = Client()
+        let pending = try await startLogin(established)
+        let result = try await waiting.login {
+            try await waiting.state.waitForCAS {
+                XCTAssertTrue(waiting.state.invalidate(preservingCASWait: true))
+                XCTAssertFalse(established.state.invalidate(preservingCASWait: true))
+                return true
+            }
+        }
+        pending.response.resume(returning: true)
+        do {
+            _ = try await pending.task.value
+            XCTFail("An earlier service login cannot repopulate the cache")
+        } catch is CancellationError {}
+        XCTAssertTrue(result)
+        XCTAssertEqual(waiting.writes, 1)
+        XCTAssertEqual(established.writes, 0)
+        XCTAssertFalse(waiting.state.invalidate(preservingCASWait: true))
+    }
+
+    @MainActor
+    func testExplicitSignInAlwaysInvalidatesTheActiveCASWait() async throws {
+        let client = Client()
+        do {
+            _ = try await client.login {
+                let ok = try await client.state.waitForCAS {
+                    client.clear()
+                    return true
+                }
+                XCTFail("An invalidated CAS result must not start service login")
+                return ok
+            }
+            XCTFail("An earlier account satisfied a request")
+        } catch is CancellationError {}
+        XCTAssertEqual(client.writes, 0)
+        let result = try await client.login { true }
+        XCTAssertTrue(result)
+        XCTAssertEqual(client.writes, 1)
+    }
+
+    @MainActor
     private final class Client {
         let state = LoginState()
         var timestamp: Date?

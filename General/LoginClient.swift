@@ -17,6 +17,7 @@ class LoginClientProtocol {
     let state = LoginState()
 
     /// Return True if login success
+    @MainActor
     func login() async throws -> Bool {
         assert(true)
         throw BaseError.notImplemented
@@ -46,9 +47,10 @@ class LoginClient<T: LoginClientProtocol> {
     }
 
     @MainActor
-    func clearLoginStatus() {
-        wrappedValue.state.invalidate()
+    @discardableResult
+    func clearLoginStatus(preservingCASWait: Bool = false) -> Bool {
         lastLogined = nil
+        return wrappedValue.state.invalidate(preservingCASWait: preservingCASWait)
     }
 
     private func clearIfNeededOnLaunch() {
@@ -70,14 +72,32 @@ class LoginClient<T: LoginClientProtocol> {
 final class LoginState {
     private var session = UUID()
     private var loginTask: Task<Bool, Error>?
+    private var waitingForCAS: UUID?
 
     nonisolated init() {}
 
-    func invalidate() {
+    /// A service waiting for the account chooser has no authenticated session
+    /// yet. Let that login continue, but expire any already-established one.
+    @discardableResult
+    func invalidate(preservingCASWait: Bool = false) -> Bool {
+        if preservingCASWait, waitingForCAS == session { return true }
         // Existing callers can still receive the service's error. New callers
         // must never join an earlier account's login or reuse its result.
         session = UUID()
         loginTask = nil
+        waitingForCAS = nil
+        return false
+    }
+
+    func waitForCAS(_ authenticate: @MainActor () async throws -> Bool) async throws -> Bool {
+        let current = session
+        waitingForCAS = current
+        defer {
+            if waitingForCAS == current { waitingForCAS = nil }
+        }
+        let authenticated = try await authenticate()
+        guard session == current else { throw CancellationError() }
+        return authenticated
     }
 
     func requireLogin(

@@ -282,6 +282,102 @@ final class USTCHomeworkImportTests: XCTestCase {
     }
 
     @MainActor
+    func testAnotherSignInHidesCachedRowsAcrossFailuresAndRelaunchUntilCommit() async throws {
+        let suite = "Blackboard-\(UUID())"
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let (container, context) = try makeStore()
+        let cached = [Homework(title: "Prior", courseName: "Math", dueDate: .distantFuture)]
+        context.insert(cached[0])
+        try context.save()
+
+        let original = BlackboardHomeworkRefresh(preferences: preferences)
+        XCTAssertEqual(original.visibleAssignments(in: container, cached: cached).map(\.title), ["Prior"])
+        original.invalidate()
+        XCTAssertTrue(original.visibleAssignments(in: container, cached: cached).isEmpty)
+        let refresh = BlackboardHomeworkRefresh(preferences: preferences)
+        do {
+            try await refresh.run(in: context, isCurrent: { true }, authenticate: { true }, fetch: {
+                throw URLError(.notConnectedToInternet)
+            })
+            XCTFail("A failed read cannot authorize cached rows")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .notConnectedToInternet)
+        }
+        do {
+            try await refresh.run(in: context, isCurrent: { true }, authenticate: { true }, fetch: { [] }, save: { _ in
+                throw CocoaError(.fileWriteNoPermission)
+            })
+            XCTFail("A failed commit cannot authorize cached rows")
+        } catch let error as CocoaError {
+            XCTAssertEqual(error.code, .fileWriteNoPermission)
+        }
+        XCTAssertTrue(BlackboardHomeworkRefresh(preferences: preferences).awaitingRefresh)
+        XCTAssertTrue(refresh.visibleAssignments(in: container, cached: cached).isEmpty)
+        XCTAssertEqual(try ModelContext(container).fetch(FetchDescriptor<Homework>()).map(\.title), ["Prior"])
+
+        try await refresh.run(in: context, isCurrent: { true }, authenticate: { true }, fetch: {
+            [.init(title: "Later", courseName: "History", endDate: "2026-03-03T00:00:00.000Z"),
+             .init(title: "First", courseName: "Physics", endDate: "2026-03-02T00:00:00.000Z")]
+        })
+        XCTAssertEqual(refresh.visibleAssignments(in: container, cached: cached).map(\.title), ["First", "Later"])
+        XCTAssertFalse(BlackboardHomeworkRefresh(preferences: preferences).awaitingRefresh)
+        let reader = ModelContext(container)
+        let loaded = try reader.fetch(FetchDescriptor<Homework>(sortBy: [SortDescriptor(\.dueDate)]))
+        XCTAssertEqual(loaded.map(\.title), ["First", "Later"])
+        refresh.invalidate()
+        try await refresh.run(in: context, isCurrent: { true }, authenticate: { true }, fetch: { [] })
+        XCTAssertFalse(refresh.awaitingRefresh)
+        XCTAssertTrue(refresh.visibleAssignments(in: container, cached: loaded).isEmpty)
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<Homework>()), 0)
+    }
+
+    @MainActor
+    func testSameSignInOfflineKeepsCommittedHomeworkWithoutLeakingAcrossContainers() async throws {
+        let (container, context) = try makeStore()
+        let (other, _) = try makeStore()
+        let refresh = BlackboardHomeworkRefresh()
+        try await refresh.run(in: context, isCurrent: { true }, authenticate: { true }, fetch: {
+            [.init(title: "Mine", courseName: "Math", endDate: "2026-03-02T00:00:00.000Z")]
+        })
+        do {
+            try await refresh.run(in: context, isCurrent: { true }, authenticate: { true }, fetch: {
+                throw URLError(.timedOut)
+            })
+            XCTFail("Missing read error")
+        } catch let error as URLError { XCTAssertEqual(error.code, .timedOut) }
+        let cached = refresh.visibleAssignments(in: container, cached: [])
+        XCTAssertEqual(cached.map(\.title), ["Mine"])
+        XCTAssertEqual(BlackboardHomeworkRefresh().visibleAssignments(in: container, cached: cached).map(\.title), ["Mine"])
+        XCTAssertTrue(refresh.visibleAssignments(in: other, cached: cached).isEmpty)
+    }
+
+    @MainActor
+    func testBrowserKeepsItsOwnSignInButInvalidatesAnOlderReadAndLateError() async throws {
+        let (container, context) = try makeStore()
+        let refresh = BlackboardHomeworkRefresh()
+        for fail in [false, true] {
+            do {
+                try await refresh.run(in: context, isCurrent: { true }, authenticate: { true }, fetch: {
+                    refresh.invalidate(preservingCASWait: true)
+                    XCTAssertTrue(refresh.visibleAssignments(in: container, cached: []).isEmpty)
+                    try await refresh.run(in: context, isCurrent: { true }, authenticate: {
+                        refresh.invalidate(preservingCASWait: true)
+                        return true
+                    }, fetch: {
+                        [.init(title: "Current", courseName: "Math", endDate: "2026-03-02T00:00:00.000Z")]
+                    })
+                    if fail { throw URLError(.timedOut) }
+                    return []
+                })
+                XCTFail("A response for the previous user cannot replace or hide this user's list")
+            } catch is CancellationError {}
+            XCTAssertFalse(refresh.awaitingRefresh)
+            XCTAssertEqual(refresh.visibleAssignments(in: container, cached: []).map(\.title), ["Current"])
+        }
+    }
+
+    @MainActor
     private func makeStore() throws -> (ModelContainer, ModelContext) {
         let schema = Schema([Homework.self])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)

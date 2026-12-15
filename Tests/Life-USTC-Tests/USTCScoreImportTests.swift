@@ -285,6 +285,33 @@ final class USTCScoreImportTests: XCTestCase {
     }
 
     @MainActor
+    func testAccountChooserPreservesOnlyGradeRequestsStillWaitingForCAS() async throws {
+        let store = try makeStore()
+        let snapshot = try USTCScoreSnapshot(Data(replacement.utf8))
+        try await store.refresh.run(
+            in: store.container, isCurrent: { true },
+            authenticate: {
+                store.refresh.invalidate(preservingCASWait: true)
+                XCTAssertNil(store.refresh.visibleSheet(in: store.container, cached: store.cached))
+                return true
+            }, fetch: { snapshot }
+        )
+        XCTAssertEqual(store.refresh.visibleSheet(in: store.container, cached: store.cached)?.gpa, 3.5)
+        do {
+            try await store.refresh.run(
+                in: store.container, isCurrent: { true }, authenticate: { true },
+                fetch: {
+                    store.refresh.invalidate(preservingCASWait: true)
+                    return snapshot
+                },
+                save: { _ in XCTFail("An older request cannot authorize the previous grades") }
+            )
+            XCTFail("A read in progress at account selection must be discarded")
+        } catch is CancellationError {}
+        XCTAssertNil(store.refresh.visibleSheet(in: store.container, cached: store.cached))
+    }
+
+    @MainActor
     func testInteractiveSignInDuringAuthenticationRequiresANewRead() async throws {
         let store = try makeStore()
         do {

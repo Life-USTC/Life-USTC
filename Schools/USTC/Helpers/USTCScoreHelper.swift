@@ -28,6 +28,7 @@ final class USTCScoreRefresh {
     private static let pendingKey = "dev.tiankaima.Life-USTC.gradesAwaitingRefresh"
     private let preferences: UserDefaults
     private var activeRequest: UUID?
+    private var authenticating: UUID?
     private var latest: (context: ModelContext, sheet: ScoreSheet)?
     private(set) var awaitingRefresh: Bool
     private(set) var session = UUID()
@@ -37,8 +38,8 @@ final class USTCScoreRefresh {
         awaitingRefresh = preferences.bool(forKey: Self.pendingKey)
     }
 
-    func invalidate() {
-        activeRequest = nil
+    func invalidate(preservingCASWait: Bool = false) {
+        if !preservingCASWait || authenticating != activeRequest { activeRequest = nil }
         session = UUID()
         latest = nil
         // A different sign-in must never reveal the previous grades, even
@@ -66,7 +67,9 @@ final class USTCScoreRefresh {
         guard !Task.isCancelled, isCurrent() else { throw CancellationError() }
         let request = UUID()
         activeRequest = request
+        authenticating = request
         defer {
+            if authenticating == request { authenticating = nil }
             if activeRequest == request { activeRequest = nil }
         }
         func validate() throws {
@@ -75,6 +78,7 @@ final class USTCScoreRefresh {
 
         let authenticated = try await authenticate()
         try validate()
+        authenticating = nil
         guard authenticated else { throw USTCServiceError.notAuthenticated }
         let snapshot = try await fetch()
         try validate()

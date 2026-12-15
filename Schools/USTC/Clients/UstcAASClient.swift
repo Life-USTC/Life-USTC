@@ -18,7 +18,7 @@ class USTCAASClient: LoginClientProtocol {
     var session: URLSession = .shared
 
     override func login() async throws -> Bool {
-        if !(try await _casClient.requireLogin()) {
+        guard try await state.waitForCAS({ try await self._casClient.requireLogin() }) else {
             throw BaseError.runtimeError("UstcCAS Not logined")
         }
 
