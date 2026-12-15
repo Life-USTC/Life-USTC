@@ -55,7 +55,7 @@ struct ContentView: View {
         tab.view.toolbar {
             ToolbarItem(id: "message-center", placement: .topBarTrailing) {
                 NavigationLink {
-                    ServerContentDestination(route: .notifications)
+                    ServerContentDestination(route: .notifications())
                 } label: {
                     Label("Messages", systemImage: "bell")
                         .labelStyle(.iconOnly)

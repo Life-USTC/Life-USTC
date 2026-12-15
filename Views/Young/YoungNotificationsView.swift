@@ -10,7 +10,7 @@ import SwiftUI
 @Observable
 @MainActor
 final class YoungNotificationsModel {
-    var unreadOnly = false
+    var unreadOnly: Bool
     private var snapshot: [ServerYoungNotification] = []
     private var loadedRevision: UUID?
     private var loadedUnreadOnly: Bool?
@@ -21,7 +21,10 @@ final class YoungNotificationsModel {
     private var generation = 0
     private let client: ServerClient
 
-    init(client: ServerClient = .shared) { self.client = client }
+    init(client: ServerClient = .shared, unreadOnly: Bool = false) {
+        self.client = client
+        self.unreadOnly = unreadOnly
+    }
 
     private var ownsSnapshot: Bool {
         client.isAuthenticated && loadedRevision == client.sessionRevision && loadedUnreadOnly == unreadOnly
@@ -94,7 +97,11 @@ final class YoungNotificationsModel {
 struct YoungNotificationsView: View {
     @Environment(\.locale) private var locale
     @Bindable private var account = ServerAccountStore.shared
-    @State private var model = YoungNotificationsModel()
+    @State private var model: YoungNotificationsModel
+
+    init(unreadOnly: Bool) {
+        _model = State(initialValue: YoungNotificationsModel(unreadOnly: unreadOnly))
+    }
 
     var body: some View {
         Group {

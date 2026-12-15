@@ -6,7 +6,8 @@ enum ServerContentRoute: Hashable, Identifiable {
     case publication(String), publicationSources
     case todos, homeworks, exams, calendar
     case workspace, campus, catalog, activities, activityCalendar, organizers, subscriptions
-    case activitySubscriptions, organizerFollows, notifications
+    case activitySubscriptions, organizerFollows
+    case notifications(unreadOnly: Bool = false)
 
     enum PrimaryDestination: Hashable { case workspace, calendar, campus, activities }
 
@@ -28,7 +29,7 @@ enum ServerContentRoute: Hashable, Identifiable {
         }
     }
 
-    var id: String { path + (activityView.map { "?view=\($0)" } ?? "") }
+    var id: String { path + (routeQuery.map { "?\($0.name)=\($0.value ?? "")" } ?? "") }
 
     init?(url: URL, baseURL: URL) {
         let parts: [String]
@@ -44,6 +45,11 @@ enum ServerContentRoute: Hashable, Identifiable {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let plainRoot = query.isEmpty && url.fragment == nil
         let rootPath = parts.joined(separator: "/")
+        if rootPath == "workspace/notifications" {
+            guard let messages = Self.messages(query: query, fragment: url.fragment) else { return nil }
+            self = messages
+            return
+        }
         if plainRoot {
             switch rootPath {
             case "", "workspace": self = .workspace; return
@@ -57,14 +63,19 @@ enum ServerContentRoute: Hashable, Identifiable {
             }
         }
         if rootPath == "workspace/subscriptions/activities" {
-            guard url.fragment == nil, query.count <= 1,
-                  query.allSatisfy({ $0.name == "view" }) else { return nil }
-            let view = query.isEmpty ? "events" : (query[0].value ?? "")
-            guard !view.isEmpty else { return nil }
+            let views = query.filter { $0.name == "view" }
+            guard url.fragment == nil, views.count <= 1 else { return nil }
+            let view = views.isEmpty ? "events" : (views[0].value ?? "")
+            let filters = query.filter { $0.name != "view" }
+            if view == "notifications" {
+                guard let messages = Self.messages(query: filters, fragment: nil) else { return nil }
+                self = messages
+                return
+            }
+            guard filters.isEmpty else { return nil }
             switch view {
             case "events": self = .activitySubscriptions
             case "organizers": self = .organizerFollows
-            case "notifications": self = .notifications
             default: return nil
             }
             return
@@ -96,18 +107,31 @@ enum ServerContentRoute: Hashable, Identifiable {
         }
     }
 
+    private static func messages(query: [URLQueryItem], fragment: String?) -> Self? {
+        guard fragment == nil, Set(query.map(\.name)).count == query.count else { return nil }
+        var unreadOnly = false
+        for item in query {
+            switch (item.name, item.value ?? "") {
+            case ("unread", "true"): unreadOnly = true
+            case ("unread", "false"), ("page", "1"): break
+            default: return nil
+            }
+        }
+        return .notifications(unreadOnly: unreadOnly)
+    }
+
     func url(baseURL: URL) -> URL {
         let url = baseURL.appendingPathComponent(path)
-        guard let activityView else { return url }
+        guard let routeQuery else { return url }
         var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
-        components.queryItems = [.init(name: "view", value: activityView)]
+        components.queryItems = [routeQuery]
         return components.url!
     }
 
-    private var activityView: String? {
+    private var routeQuery: URLQueryItem? {
         switch self {
-        case .organizerFollows: "organizers"
-        case .notifications: "notifications"
+        case .organizerFollows: .init(name: "view", value: "organizers")
+        case .notifications(unreadOnly: true): .init(name: "unread", value: "true")
         default: nil
         }
     }
@@ -134,7 +158,8 @@ enum ServerContentRoute: Hashable, Identifiable {
         case .activityCalendar: "catalog/young-events/calendar"
         case .organizers: "catalog/young-events/organizers"
         case .subscriptions: "workspace/subscriptions"
-        case .activitySubscriptions, .organizerFollows, .notifications: "workspace/subscriptions/activities"
+        case .activitySubscriptions, .organizerFollows: "workspace/subscriptions/activities"
+        case .notifications: "workspace/notifications"
         }
     }
 }

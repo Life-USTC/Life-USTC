@@ -28,7 +28,7 @@ struct ServerContentDestination: View {
         case .subscriptions: ServerSubscriptionsView()
         case .activitySubscriptions: YoungEventSubscriptionsView()
         case .organizerFollows: YoungOrganizerSubscriptionsView()
-        case .notifications: YoungNotificationsView()
+        case .notifications(let unreadOnly): YoungNotificationsView(unreadOnly: unreadOnly)
         }
     }
 }

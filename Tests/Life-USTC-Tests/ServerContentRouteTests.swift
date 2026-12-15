@@ -55,7 +55,7 @@ final class ServerContentRouteTests: XCTestCase {
     func testPrimaryOwnersRetainPublicPrivateAndPersonalCalendarBoundaries() {
         let groups: [(ServerContentRoute.PrimaryDestination, [ServerContentRoute])] = [
             (.workspace, [.workspace, .todos, .homeworks, .exams, .subscriptions,
-                          .activitySubscriptions, .organizerFollows, .notifications]),
+                          .activitySubscriptions, .organizerFollows, .notifications(), .notifications(unreadOnly: true)]),
             (.calendar, [.calendar]),
             (.campus, [.campus, .catalog, .course(1001), .section(42), .teacher(3),
                        .comment("comment-1"), .publicProfile("student"), .publication("news-1"), .publicationSources]),
@@ -72,7 +72,7 @@ final class ServerContentRouteTests: XCTestCase {
 
     func testNewNativeRootsAndActivityViewsRoundTripWithoutDuplicatePrimarySheets() {
         let routes: [ServerContentRoute] = [.workspace, .campus, .catalog, .activities,
-            .activityCalendar, .organizers, .subscriptions, .activitySubscriptions, .organizerFollows, .notifications]
+            .activityCalendar, .organizers, .subscriptions, .activitySubscriptions, .organizerFollows, .notifications()]
         for route in routes {
             XCTAssertEqual(ServerContentRoute(url: route.url(baseURL: base), baseURL: base), route)
         }
@@ -84,7 +84,7 @@ final class ServerContentRouteTests: XCTestCase {
         for route in [ServerContentRoute.workspace, .campus, .activities, .calendar] {
             XCTAssertTrue(route.opensPrimaryRoot)
         }
-        for route in [ServerContentRoute.activityCalendar, .subscriptions, .notifications, .course(1001)] {
+        for route in [ServerContentRoute.activityCalendar, .subscriptions, .notifications(), .course(1001)] {
             XCTAssertFalse(route.opensPrimaryRoot)
         }
     }
@@ -93,7 +93,7 @@ final class ServerContentRouteTests: XCTestCase {
         for path in ["/?q=course", "/#section", "/campus?q=course", "/workspace?view=notifications", "/workspace#section", "/catalog?search=course",
                      "/catalog/young-events?active=true", "/catalog/young-events#section", "/catalog/young-events/calendar?month=2026-10",
                      "/catalog/young-events/organizers?search=student", "/workspace/subscriptions?view=notifications",
-                     "/workspace/subscriptions/activities?view", "/workspace/subscriptions/activities?view=", "/workspace/subscriptions/activities?view=unknown", "/workspace/subscriptions/activities?view=notifications&unread=true",
+                     "/workspace/subscriptions/activities?view", "/workspace/subscriptions/activities?view=", "/workspace/subscriptions/activities?view=unknown",
                      "/workspace/subscriptions/activities?view=events&view=notifications", "/campus#section"] {
             XCTAssertNil(ServerContentRoute(url: URL(string: "https://life.example" + path)!, baseURL: base), path)
         }
@@ -101,4 +101,20 @@ final class ServerContentRouteTests: XCTestCase {
         XCTAssertNil(ServerContentRoute(url: URL(string: "dev.tiankaima.life-ustc://auth/campus")!, baseURL: base))
     }
 
+    func testMessagesRoutePreservesUnreadAndLeavesOtherPagesOnTheWeb() {
+        let unread = ServerContentRoute.notifications(unreadOnly: true)
+        for path in ["/workspace/notifications?unread=true", "/workspace/notifications?page=1&unread=true",
+                     "/workspace/subscriptions/activities?view=notifications&unread=true"] {
+            XCTAssertEqual(ServerContentRoute(url: URL(string: "https://life.example" + path)!, baseURL: base), unread)
+        }
+        XCTAssertEqual(unread.url(baseURL: base).absoluteString, "https://life.example/workspace/notifications?unread=true")
+        XCTAssertNotEqual(unread.id, ServerContentRoute.notifications().id)
+        let previous = URL(string: "https://life.example/workspace/subscriptions/activities?view=notifications")!
+        XCTAssertEqual(ServerContentRoute(url: previous, baseURL: base), .notifications())
+        for path in ["/workspace/notifications?page=2", "/workspace/notifications?unread=true&unread=false",
+                     "/workspace/notifications?unread", "/workspace/notifications?type=young",
+                     "/workspace/subscriptions/activities?view=notifications&page=2", "/workspace/notifications#news"] {
+            XCTAssertNil(ServerContentRoute(url: URL(string: "https://life.example" + path)!, baseURL: base), path)
+        }
+    }
 }
