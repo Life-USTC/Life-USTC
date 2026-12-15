@@ -254,10 +254,28 @@ final class E2ETests: XCTestCase {
         XCTAssertTrue(curriculum.waitForExistence(timeout: 10))
         curriculum.tap()
 
-        // Should navigate to curriculum detail — verify we're not still on features grid
-        sleep(1)
-
-        navigateBack()
+        let back = app.navigationBars.buttons["BackButton"]
+        guard requireJourneyCondition(
+            "The weekly grid should fit the morning and evening lectures and allow Back", timeout: 5, condition: {
+                guard let screen = try? self.app.snapshot() else { return false }
+                var expected = [
+                    ("力学 A", "07:50 – 09:25"),
+                    ("数学分析 B1", "09:45 – 11:20"),
+                    ("计算机程序设计 A", "19:30 – 21:55"),
+                ]
+                var pending = screen.children
+                while let node = pending.popLast() {
+                    if node.elementType == .button, node.identifier == "curriculum.lecture",
+                       !node.frame.isEmpty, screen.frame.contains(node.frame) {
+                        expected.removeAll { node.label.hasPrefix($0.0 + ", ") && node.label.contains($0.1) }
+                    }
+                    pending.append(contentsOf: node.children)
+                }
+                return expected.isEmpty && back.exists && back.isEnabled && back.isHittable
+            }
+        ) else { return }
+        back.tap()
+        XCTAssertTrue(curriculum.isHittable, "Back should return to the curriculum tile on Features")
     }
 
     @MainActor

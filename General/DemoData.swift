@@ -321,16 +321,16 @@ enum DemoData {
                 durationMinutes: durationMinutes
             )
 
+            let units = USTCTeachingPeriods.placement(start: window.start, end: window.end)
             let lecture = Lecture(
                 startDate: window.start,
                 endDate: window.end,
                 name: course.name,
                 location: location,
                 teacherName: teacher,
-                periods: Double(durationMinutes) / 50.0,
-                startIndex: startHour == 0 ? nil : max(1, (startHour - 7)),
-                endIndex: startHour == 0
-                    ? nil : max(1, (startHour - 7)) + Int(round(Double(durationMinutes) / 50.0)) - 1
+                periods: Double(units.count),
+                startIndex: units.lowerBound,
+                endIndex: units.upperBound
             )
             lecture.course = course
             course.lectures.append(lecture)

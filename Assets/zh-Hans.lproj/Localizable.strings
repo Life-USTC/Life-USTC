@@ -42,6 +42,7 @@
 "widgetsWelcomeDescription" = "长按主屏幕，点击「+」，搜索「Life@USTC」即可添加课表和考试小组件，方便快速访问。";
 "Next" = "下一步";
 "Next Lecture" = "下一节课";
+"No upcoming lectures" = "暂无后续课程";
 "Show the next upcoming lecture" = "显示下一节课程";
 "Next Exam" = "下一场考试";
 "Show the next upcoming exam" = "显示下一场考试安排";

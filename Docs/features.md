@@ -274,3 +274,11 @@ are not changed to fill a row. Explicit meeting dates win over stored week
 positions; undated meetings retain the API's stored weekIndex and Mon1…Sun7
 weekday encoding, clipped to the stored semester dates. A selected calendar
 week label does not rewrite a rescheduled meeting's teaching week.
+
+Lecture cards, details, the landscape chart and widgets show Shanghai clock
+times and localized weekdays. The grid uses published period numbers 1–13
+when available. If numbers are missing or invalid, it estimates the occupied
+rows from the meeting times and keeps the card within the grid. This fallback
+never changes the original meeting times or claims estimated period numbers
+in the detail sheet. The chart marks out-of-hours meetings with their actual
+start time. Widget entries update at meeting boundaries and campus midnight.
