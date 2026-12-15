@@ -133,6 +133,29 @@ final class USTCHomeworkImportTests: XCTestCase {
     }
 
     @MainActor
+    func testHTTPFailureWithEmptyCalendarBodyCannotEraseStoredAssignments() async throws {
+        MockURLProtocol.reset()
+        defer { MockURLProtocol.reset() }
+        let (container, context) = try makeStore()
+        context.insert(Homework(title: "Stored", courseName: "Math", dueDate: .distantFuture))
+        try context.save()
+        let refresh = BlackboardHomeworkRefresh()
+        let service = USTCBlackboardService(session: MockURLProtocol.mockSession())
+        MockURLProtocol.stubData(Data("[]".utf8), statusCode: 503)
+
+        do {
+            try await refresh.run(in: context, isCurrent: { true }, authenticate: { true }, fetch: service.fetchCalendarEvents)
+            XCTFail("A failed HTTP request must not be interpreted as a valid empty calendar")
+        } catch {
+            XCTAssertFalse(error is CancellationError)
+        }
+
+        let reader = ModelContext(container)
+        XCTAssertEqual(try reader.fetch(FetchDescriptor<Homework>()).map(\.title), ["Stored"])
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 1)
+    }
+
+    @MainActor
     func testRejectsAnErrorObjectButAnEmptyArrayClearsTheCache() async throws {
         MockURLProtocol.reset()
         defer { MockURLProtocol.reset() }
