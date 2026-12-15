@@ -68,6 +68,7 @@ final class E2ETests: XCTestCase {
     }
 
     /// Complete the onboarding flow after login.
+    @MainActor
     private func completeOnboarding() {
         let addButton = app.buttons["onboarding_add_button"]
         XCTAssertTrue(addButton.waitForExistence(timeout: 10), "Onboarding should appear after login")
@@ -90,10 +91,10 @@ final class E2ETests: XCTestCase {
         // Check both identifiers in a single accessibility query within the original deadline.
         let remaining = app.buttons.matching(NSPredicate(
             format: "identifier IN %@", ["onboarding_done_button", "onboarding_close_button"]
-        )).firstMatch
-        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: remaining)
-        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed,
-                       "Onboarding should dismiss before tab navigation")
+        ))
+        requireJourneyCondition("Onboarding should dismiss before tab navigation", timeout: 5, condition: {
+            remaining.count == 0
+        })
     }
 
     /// Navigate to a tab, handling both iPhone tab bar and iPad sidebar.
@@ -136,6 +137,7 @@ final class E2ETests: XCTestCase {
     }
 
     /// Launch app, log in with demo credentials, and complete onboarding.
+    @MainActor
     private func launchAndLogin() {
         app.launch()
         performDemoLogin()
