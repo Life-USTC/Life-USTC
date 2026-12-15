@@ -71,6 +71,14 @@ PATCH/DELETE `/api/workspace/subscriptions`, and PATCH
 with POST `/api/workspace/subscriptions/batch`. Catalog identities and permissions
 follow the pinned OpenAPI contract.
 
+When signed out of the Life@USTC server, the app can read a timetable through
+the university login. The import stays on this device. A change of server
+account or a switch to demo mode interrupts the import so courses cannot be
+added to another account. Each course and its lectures are saved together.
+If a save fails, the last saved version remains available and courses already
+refreshed in the same import keep their updates. Adding server subscriptions
+requires the separate preview and confirmation flow.
+
 ## Learning workspace
 
 Workspace shows the current focus, urgent and upcoming items, and deadlines

@@ -23,6 +23,7 @@ struct CurriculumDetailView: View {
         return UIDevice.current.orientation.isLandscape
     }()
     @State var showCurriculumDetails = false
+    @State private var refresh = CurriculumRefresh()
 
     @State private var today = Date.now
     @State private var selectedWeek: Date?
@@ -103,9 +104,7 @@ struct CurriculumDetailView: View {
             }
         }
         .task {
-            Task {
-                try await Curriculum.update()
-            }
+            _ = await refresh.run()
         }
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
@@ -124,13 +123,7 @@ struct CurriculumDetailView: View {
 
                 CalendarExportButton(export: .curriculum)
 
-                Button {
-                    Task {
-                        try await Curriculum.update()
-                    }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
+                CurriculumRefreshButton(refresh: refresh)
 
                 Button {
                     showCurriculumDetails = true
@@ -165,6 +158,7 @@ struct CurriculumDetailView: View {
         .sheet(isPresented: $showCurriculumDetails) {
             NavigationStack {
                 CurriculumListView(
+                    refresh: refresh,
                     dismissAction: {
                         showCurriculumDetails = false
                     }
