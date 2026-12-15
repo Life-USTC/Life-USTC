@@ -1,11 +1,13 @@
 //
-//  USTCExamDelegate.swift
+//  USTCExamHelper.swift
 //  Life@USTC
 //
 //  Created by Tiankai Ma on 2023/2/24.
 //
 
 import Foundation
+import LifeClientCore
+import SwiftData
 
 struct USTCExamSchedule {
     let day: Date
@@ -41,59 +43,103 @@ extension USTCSchool {
             return
         }
 
-        // Fall back to legacy USTC scraping
-        AppLogger.logger(for: "USTCExam").info("Using USTC scraping for exam update")
-        try await updateExamFromUSTC()
-    }
-
-    @MainActor
-    static func updateExamFromUSTC() async throws {
+        AppLogger.logger(for: "USTCExam").info("Importing local university exams")
         @LoginClient(.ustcAAS) var ustcAASClient: USTCAASClient
+        let container = SwiftDataStack.modelContainer
+        let revision = ServerClient.shared.sessionRevision
+        let session = ustcAASClient.state.session
+        try await USTCExamRefresh.shared.run(
+            in: container,
+            isCurrent: {
+                !SwiftDataStack.isPresentingDemo && SwiftDataStack.modelContainer === container
+                    && !ServerClient.shared.isAuthenticated && ServerClient.shared.sessionRevision == revision
+                    && ustcAASClient.state.session == session
+            },
+            authenticate: { try await _ustcAASClient.requireLogin() },
+            fetch: { try await USTCAASService().fetchExams() }
+        )
+    }
+}
 
-        if try await !_ustcAASClient.requireLogin() {
-            throw BaseError.runtimeError("UstcUgAAS Not logined")
+@MainActor
+final class USTCExamRefresh {
+    static let shared = USTCExamRefresh()
+    private var latest = UUID()
+
+    func run(
+        in container: ModelContainer,
+        isCurrent: () -> Bool,
+        authenticate: () async throws -> Bool,
+        fetch: () async throws -> [USTCExamEntry],
+        save: (ModelContext) throws -> Void = { try $0.save() }
+    ) async throws {
+        guard !Task.isCancelled, isCurrent() else { throw CancellationError() }
+        let request = UUID()
+        latest = request
+        func validate() throws {
+            guard !Task.isCancelled, latest == request, isCurrent() else { throw CancellationError() }
         }
 
-        let exams = try await USTCAASService().fetchExams()
-        for examData in exams {
-            guard let schedule = USTCExamSchedule(examData.dateTime) else { continue }
+        let rows: [USTCExamEntry]
+        do {
+            let authenticated = try await authenticate()
+            try validate()
+            guard authenticated else { throw USTCServiceError.notAuthenticated }
+            rows = try await fetch()
+        } catch {
+            try validate()
+            throw error
+        }
+        try validate()
+        guard !rows.isEmpty else { return }
+
+        let writer = ModelContext(container)
+        writer.autosaveEnabled = false
+        do {
+            try apply(rows, to: writer)
+            try validate()
+            if writer.hasChanges { try save(writer) }
+        } catch {
+            writer.rollback()
+            throw error
+        }
+    }
+
+    // The university table may omit prior exams. Change only the rows it returned.
+    private func apply(_ rows: [USTCExamEntry], to writer: ModelContext) throws {
+        struct Key: Hashable {
+            let code, name, type: String
+        }
+        var exams: [Key: Exam] = [:]
+        for exam in try writer.fetch(FetchDescriptor<Exam>()) {
+            let key = Key(code: exam.lessonCode, name: exam.courseName, type: exam.typeName)
+            if exams[key] == nil { exams[key] = exam }
+        }
+        for row in rows {
+            guard let schedule = USTCExamSchedule(row.dateTime) else { continue }
             let start = schedule.clock.startDate(on: schedule.day)
             let completion = schedule.clock.completion(on: schedule.day)
-
-            let lessonCode = examData.lessonCode
-            let courseName = examData.courseName
-            let typeName = examData.examType
-
-            try SwiftDataStack.modelContext.upsert(
-                predicate: #Predicate<Exam> {
-                    $0.lessonCode == lessonCode && $0.courseName == courseName && $0.typeName == typeName
-                },
-                update: { exam in
-                    exam.startDate = start ?? schedule.day
-                    exam.endDate = completion
-                    exam.hasStartTime = start != nil
-                    exam.hasEndTime = schedule.clock.end != nil
-                    exam.classRoomName = examData.roomName
-                    exam.classRoomBuildingName = examData.buildingName
-                    exam.classRoomDistrict = examData.district
-                    exam.detailText = examData.detail
-                },
-                create: {
-                    Exam(
-                        lessonCode: lessonCode,
-                        courseName: courseName,
-                        typeName: typeName,
-                        startDate: start ?? schedule.day,
-                        endDate: completion,
-                        hasStartTime: start != nil,
-                        hasEndTime: schedule.clock.end != nil,
-                        classRoomName: examData.roomName,
-                        classRoomBuildingName: examData.buildingName,
-                        classRoomDistrict: examData.district,
-                        description: examData.detail
-                    )
-                }
-            )
+            let key = Key(code: row.lessonCode, name: row.courseName, type: row.examType)
+            if let exam = exams[key] {
+                exam.startDate = start ?? schedule.day
+                exam.endDate = completion
+                exam.hasStartTime = start != nil
+                exam.hasEndTime = schedule.clock.end != nil
+                exam.classRoomName = row.roomName
+                exam.classRoomBuildingName = row.buildingName
+                exam.classRoomDistrict = row.district
+                exam.detailText = row.detail
+            } else {
+                let exam = Exam(
+                    lessonCode: row.lessonCode, courseName: row.courseName, typeName: row.examType,
+                    startDate: start ?? schedule.day, endDate: completion,
+                    hasStartTime: start != nil, hasEndTime: schedule.clock.end != nil,
+                    classRoomName: row.roomName, classRoomBuildingName: row.buildingName,
+                    classRoomDistrict: row.district, description: row.detail
+                )
+                writer.insert(exam)
+                exams[key] = exam
+            }
         }
     }
 }
