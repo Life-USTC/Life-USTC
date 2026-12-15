@@ -23,7 +23,7 @@ struct CurriculumDetailView: View {
         return UIDevice.current.orientation.isLandscape
     }()
     @State var showCurriculumDetails = false
-    @State private var refresh = CurriculumRefresh()
+    @State private var refresh = LocalLearningRefresh()
 
     @State private var today = Date.now
     @State private var selectedWeek: Date?
@@ -104,7 +104,7 @@ struct CurriculumDetailView: View {
             }
         }
         .task {
-            _ = await refresh.run()
+            _ = await refresh.run(Curriculum.update)
         }
         .toolbar(.hidden, for: .tabBar)
         .toolbar {

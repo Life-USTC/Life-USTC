@@ -54,7 +54,7 @@ private struct HomeworkView: View {
 struct HomeworkDetailView: View {
     @Query(sort: \Homework.dueDate) private var assignments: [Homework]
     @State private var refreshID = UUID()
-    @State private var isRefreshing = false
+    @State private var refresh = LocalLearningRefresh()
     @State private var refreshFailed = false
 
     var body: some View {
@@ -63,13 +63,13 @@ struct HomeworkDetailView: View {
             if refreshFailed {
                 ListLoadErrorRow(
                     message: "Couldn’t refresh Blackboard assignments.".localized,
-                    isLoading: isRefreshing
+                    isLoading: refresh.isRefreshing
                 ) {
                     refreshID = UUID()
                 }
             }
             Section {
-                if homeworks.isEmpty && !refreshFailed && !isRefreshing {
+                if homeworks.isEmpty && !refreshFailed && !refresh.isRefreshing {
                     ContentUnavailableView(
                         "No Homework",
                         systemImage: "checkmark.seal.fill"
@@ -89,38 +89,30 @@ struct HomeworkDetailView: View {
         }
         .navigationTitle("Homework (BB)")
         .accountToolbar()
-        .task(id: refreshID) { await refresh() }
-        .refreshable { await refresh() }
+        .task(id: refreshID) { await load() }
+        .refreshable { await load() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     refreshID = UUID()
                 } label: {
-                    if isRefreshing {
+                    if refresh.isRefreshing {
                         ProgressView().controlSize(.small)
                     } else {
                         Label("Refresh", systemImage: "arrow.clockwise")
                     }
                 }
                 .accessibilityLabel("Refresh")
-                .disabled(isRefreshing)
+                .disabled(refresh.isRefreshing)
             }
         }
     }
 
-    private func refresh() async {
-        guard !isRefreshing, !Task.isCancelled else { return }
-        isRefreshing = true
-        defer { isRefreshing = false }
-        do {
-            try await Homework.update()
-            refreshFailed = false
-        } catch is CancellationError {
-            return
-        } catch let error as URLError where error.code == .cancelled {
-            return
-        } catch {
-            if !Task.isCancelled { refreshFailed = true }
+    private func load() async {
+        switch await refresh.run(Homework.update) {
+        case .refreshed: refreshFailed = false
+        case .failed: refreshFailed = true
+        case .skipped: break
         }
     }
 }

@@ -13,7 +13,7 @@ import SwiftUI
 struct CurriculumListView: View {
     @Query(sort: \Semester.startDate, order: .reverse) var semesters: [Semester]
 
-    let refresh: CurriculumRefresh
+    let refresh: LocalLearningRefresh
     let dismissAction: () -> Void
 
     @ViewBuilder

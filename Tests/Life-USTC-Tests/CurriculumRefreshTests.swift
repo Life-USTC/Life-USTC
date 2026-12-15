@@ -4,7 +4,7 @@ import XCTest
 final class CurriculumRefreshTests: XCTestCase {
     @MainActor
     func testListAndGridShareOneRefreshAndPermitRetryAfterFailure() async {
-        let refresh = CurriculumRefresh()
+        let refresh = LocalLearningRefresh()
         var attempts = 0
         let first = await refresh.run {
             attempts += 1
@@ -25,7 +25,7 @@ final class CurriculumRefreshTests: XCTestCase {
 
     @MainActor
     func testCancellationDoesNotOfferARefreshRetry() async {
-        let refresh = CurriculumRefresh()
+        let refresh = LocalLearningRefresh()
         let sessionChange = await refresh.run { throw CancellationError() }
         let cancelledRequest = await refresh.run { throw URLError(.cancelled) }
         let dismissed = await Task { @MainActor in
