@@ -283,6 +283,17 @@ enum ServerCatalogDisplay {
         return String(first).uppercased(with: locale) + english.dropFirst()
     }
 
+    static func campusName(_ campus: NamedEntity, locale: Locale = .current) -> String {
+        let chinese = campus.nameCn.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard locale.language.languageCode?.identifier == "en" else { return chinese }
+        // A Chinese response carries the localized English name in its secondary field.
+        for case let label? in [campus.namePrimary, campus.nameSecondary, campus.nameEn] {
+            let text = label.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty, text != chinese { return text }
+        }
+        return chinese
+    }
+
     static func name(_ chinese: String, _ english: String?) -> String {
         if Locale.current.language.languageCode?.identifier == "en", let english, !english.isEmpty {
             return english

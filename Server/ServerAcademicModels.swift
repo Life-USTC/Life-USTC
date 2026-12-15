@@ -14,6 +14,8 @@ struct NamedEntity: Codable, Identifiable, Hashable {
     let id: Int
     let nameCn: String
     let nameEn: String?
+    let namePrimary: String?
+    let nameSecondary: String?
 }
 
 // MARK: - Course

@@ -152,7 +152,7 @@ struct ServerSectionDetailView: View {
                             .accessibilityIdentifier("section_historical")
                     }
                     if let campus = section.campus {
-                        LabeledContent("Campus", value: ServerCatalogDisplay.name(campus.nameCn, campus.nameEn))
+                        LabeledContent("Campus", value: ServerCatalogDisplay.campusName(campus))
                     }
                     if let credits = section.credits { LabeledContent("Credits", value: credits.formatted()) }
                 }
@@ -533,7 +533,7 @@ struct ServerScheduleFields: View {
                 Label(name, systemImage: "building.2").font(.caption)
             }
             if let campus = building.campus {
-                Text(ServerCatalogDisplay.name(campus.nameCn, campus.nameEn)).font(.caption)
+                Text(ServerCatalogDisplay.campusName(campus)).font(.caption)
             }
         }
     }
