@@ -587,6 +587,7 @@
 "Add a section subscription or sign in again to enable calendar access." = "请订阅教学班或重新登录，以启用日历访问权限。";
 "Todo Unavailable" = "待办不可用";
 "This todo may have been deleted." = "此待办可能已被删除。";
+"Couldn’t load this todo. Try again." = "未能加载此待办，请重试。";
 
 "Homework Status" = "作业状态";
 "Sign in to view your subscribed homework." = "登录以查看订阅教学班的作业。";

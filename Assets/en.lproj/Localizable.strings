@@ -225,6 +225,7 @@
 "Add a section subscription or sign in again to enable calendar access." = "Add a section subscription or sign in again to enable calendar access.";
 "Todo Unavailable" = "Todo Unavailable";
 "This todo may have been deleted." = "This todo may have been deleted.";
+"Couldn’t load this todo. Try again." = "Couldn’t load this todo. Try again.";
 
 "Homework Status" = "Homework Status";
 "Sign in to view your subscribed homework." = "Sign in to view your subscribed homework.";

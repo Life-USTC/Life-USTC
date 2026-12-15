@@ -57,9 +57,11 @@ final class WorkspaceJourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Calculus problem set"].waitForExistence(timeout: 10))
         PrimaryNavigation.back(through: ["Homework", "Due in the next three days"], in: app, timeout: 10)
         open("home_deadlines_allPending")
+        let beforeTodo = fixture.requests.count
         open("workspace_event_todo_due:\(todoID)")
         XCTAssertTrue(app.staticTexts["todo.detail.title"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["todo.detail.title"].label, "Review Calculus notes")
+        assertTodoRead(todoID, since: beforeTodo)
     }
 
     @MainActor
@@ -145,10 +147,12 @@ final class WorkspaceJourneyTests: XCTestCase {
         guard requireJourneyCondition("Expected one actionable title inside the created todo", timeout: 10, condition: {
             event.isEnabled && event.isHittable && titleIsVisible()
         }) else { return }
+        let beforeDetail = fixture.requests.count
         titles.element.press(forDuration: 0.2)
         XCTAssertTrue(app.staticTexts["todo.detail.title"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["todo.detail.title"].label, title)
         XCTAssertFalse(app.menus.firstMatch.exists)
+        assertTodoRead(id, since: beforeDetail)
         capture("TodoDetail")
         let requestsBeforeCalendarReturn = fixture.requests.count
         selectTab("Calendar", index: 1)
@@ -170,9 +174,11 @@ final class WorkspaceJourneyTests: XCTestCase {
             }
         }
         XCTAssertEqual(range.label, tomorrowRange)
+        let beforeCalendarDetail = fixture.requests.count
         open("workspace_event_todo_due:\(id)")
         XCTAssertGreaterThan(requestCount("GET", "/api/workspace/calendar/events"), originalCalendarReads)
         open("todo.detail.delete")
+        assertTodoRead(id, since: beforeCalendarDetail)
         let confirmation = app.buttons.matching(NSPredicate(
             format: "label == %@ AND identifier != %@", "Delete", "todo.detail.delete"
         )).firstMatch
@@ -327,6 +333,15 @@ final class WorkspaceJourneyTests: XCTestCase {
         screenshot.name = "after-workspace-\(page)" + (app.frame.width > 700 ? "-iPad" : "-iPhone")
         screenshot.lifetime = .keepAlways
         add(screenshot)
+    }
+
+    @MainActor
+    private func assertTodoRead(_ id: String, since start: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let reads = fixture.requests.dropFirst(start).filter {
+            $0.method == "GET" && $0.path.hasPrefix("/api/workspace/todos")
+        }
+        XCTAssertEqual(reads.map(\.path), ["/api/workspace/todos/\(id)"], file: file, line: line)
+        XCTAssertTrue(reads.allSatisfy { $0.query.isEmpty }, file: file, line: line)
     }
 
     @MainActor

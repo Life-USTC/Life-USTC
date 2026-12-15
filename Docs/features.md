@@ -1,6 +1,6 @@
 # Life@USTC iOS capabilities
 
-The [server specifications](https://github.com/Life-USTC/server/tree/8ad95c96289a535ac5fa119dc58af978beedbcb9/docs/features)
+The [server specifications](https://github.com/Life-USTC/server/tree/5bfae602cf1bdf0ee4e719d530a827ee9c5bbe50/docs/features)
 define business behavior and permissions. [The client inventory](server-capabilities.json)
 maps each capability at that revision to its native, website or service entry
 point. It records where to find the code. Verification is tracked separately.
@@ -124,13 +124,20 @@ without any readable deadlines. Choose Retry to try again. If some deadlines
 are readable, the list uses the last valid one for each assignment and course.
 An empty calendar clears the list.
 
-The todo list exhausts filtered pages and retains global completion counts.
-Editors send only changed fields and can explicitly clear notes or due dates;
-mutation failures retain the draft or confirmed state. Shared homework includes
-complete subscription coverage, server completion timestamps and the
-teaching-assistant rule that a passed deadline archives work without manual
-completion. Compact homework rows show major assignment and group work flags
-when set.
+Opening a todo from Workspace or Calendar reads only that item with
+`GET /api/workspace/todos/{id}`. A temporary failure keeps the last
+confirmed item visible with a Retry button. A missing item or a change of
+account clears the detail. On older servers that return HTTP 405 for this
+request, the app reads pages until it finds the item or reaches the end.
+
+The todo list loads all filtered pages and keeps the overall completion
+counts. Editors send only changed fields and can clear notes or due dates.
+A failed change keeps the draft or the last confirmed state.
+
+Shared homework includes complete subscription coverage and server completion
+timestamps. For teaching assistants, a passed deadline archives work without
+manual completion. Compact homework rows identify major assignments and group
+work when those flags are set.
 
 The exam list and detail share one account-scoped snapshot. Upcoming, undated
 and past exams stay separate. “Show these exams last” changes the order within
