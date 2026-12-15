@@ -145,7 +145,158 @@ final class ServerCampusTests: XCTestCase {
     }
 
     @MainActor
-    func testBusPreferenceReadFailureNeverWritesDefaultsAndRetryKeepsAnExplicitSelection() async {
+    func testBusTimetableRetryRestoresSavedRouteWithoutWritingPreferences() async throws {
+        let suite = "bus-retry-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let recent = try JSONEncoder().encode(ServerRecentBusRoute(origin: 1, destination: 2))
+        defaults.set(recent, forKey: ServerBusPlannerModel.recentRouteKey)
+        var unavailable = true
+        MockURLProtocol.requestHandler = { request in
+            if request.url?.path == "/api/catalog/bus" {
+                if unavailable { return try self.response(request, ["error": "Unavailable"], status: 503) }
+                return try self.response(request, self.timetable())
+            }
+            return try self.response(request, ["preference": self.preference(origin: 2, showDeparted: true)])
+        }
+        let model = ServerBusPlannerModel(client: client, defaults: defaults)
+
+        await model.load()
+        XCTAssertNotNil(model.error)
+        XCTAssertNil(model.timetable)
+        XCTAssertFalse(model.canSavePreference)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map { $0.url?.path }, ["/api/catalog/bus"])
+
+        unavailable = false
+        await model.load()
+        XCTAssertNil(model.error)
+        XCTAssertNil(model.preferenceFailure)
+        XCTAssertEqual(model.origin, 2)
+        XCTAssertEqual(model.destination, 3)
+        XCTAssertTrue(model.showDeparted)
+        XCTAssertFalse(model.canSavePreference)
+        XCTAssertEqual(defaults.data(forKey: ServerBusPlannerModel.recentRouteKey), recent)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map { $0.url?.path }, [
+            "/api/catalog/bus", "/api/catalog/bus", "/api/workspace/bus-preferences",
+        ])
+        XCTAssertTrue(MockURLProtocol.capturedRequests.allSatisfy { $0.httpMethod == "GET" })
+    }
+
+    @MainActor
+    func testBusPreferenceRetryStopsOnCancellationOrAccountChange() async throws {
+        MockURLProtocol.requestHandler = { request in
+            if request.url?.path == "/api/catalog/bus" { return try self.response(request, self.timetable()) }
+            return try self.response(request, ["error": "Unavailable"], status: 503)
+        }
+        let model = ServerBusPlannerModel(client: client)
+        await model.load()
+        let failure = try XCTUnwrap(model.preferenceFailure)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 2)
+
+        let retry = Task { @MainActor in await model.retryPreference(failure) }
+        retry.cancel()
+        await retry.value
+        XCTAssertEqual(model.preferenceFailure?.message, failure.message)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 2)
+
+        let previous = client.sessionRevision
+        client.clearTokens()
+        client.accessToken = "replacement-owner"
+        await model.retryPreference(failure)
+        do {
+            _ = try await client.fetchBusPreference(expectedRevision: previous)
+            XCTFail("A stale preference read must never reach the replacement account")
+        } catch is CancellationError {}
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 2)
+        XCTAssertFalse(model.canSavePreference)
+    }
+
+    @MainActor
+    func testBusSaveRetryOnlyRepeatsTheUnchangedFailedRequest() async throws {
+        var unavailable = true
+        MockURLProtocol.requestHandler = { request in
+            if request.url?.path == "/api/catalog/bus" { return try self.response(request, self.timetable()) }
+            if request.httpMethod == "POST", unavailable {
+                return try self.response(request, ["error": "Unavailable"], status: 503)
+            }
+            return try self.response(request, ["preference": self.preference(origin: 2)])
+        }
+        let model = ServerBusPlannerModel(client: client)
+        await model.load()
+        model.setShowDeparted(true)
+        await model.savePreference()
+        let old = try XCTUnwrap(model.preferenceFailure)
+
+        model.selectOrigin(1)
+        XCTAssertNil(model.preferenceFailure)
+        await model.retryPreference(old)
+        XCTAssertTrue(model.canSavePreference)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 3)
+
+        await model.savePreference()
+        let current = try XCTUnwrap(model.preferenceFailure)
+        unavailable = false
+        await model.retryPreference(old)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.count, 4)
+        await model.retryPreference(current)
+        await model.retryPreference(current)
+        XCTAssertNil(model.preferenceFailure)
+        XCTAssertFalse(model.canSavePreference)
+        let requests = MockURLProtocol.capturedRequests
+        XCTAssertEqual(requests.map(\.httpMethod), ["GET", "GET", "POST", "POST", "POST"])
+        let writes = try requests.filter { $0.httpMethod == "POST" }.map { try RequestBody.json($0) as NSDictionary }
+        XCTAssertEqual(writes.first?["preferredOriginCampusId"] as? Int, 2)
+        XCTAssertEqual(writes.last?["preferredOriginCampusId"] as? Int, 1)
+        XCTAssertEqual(writes.dropFirst().first, writes.last)
+    }
+
+    @MainActor
+    func testLateBusSaveLeavesNewEditsAndReplacementAccountsAlone() async throws {
+        try await withDeferredBusClient { client in
+            client.accessToken = "bus-owner"
+            let model = ServerBusPlannerModel(client: client)
+            var beforeReply: () -> Void = {}
+            var offline = false
+            DeferredBusURLProtocol.onRequest = {
+                guard let pending = DeferredBusURLProtocol.requests.last else { return }
+                if pending.request.httpMethod == "POST" {
+                    XCTAssertTrue(model.isSavingPreference)
+                    beforeReply()
+                }
+                do {
+                    if offline { throw URLError(.notConnectedToInternet) }
+                    let route = pending.request.url?.path == "/api/catalog/bus"
+                    try pending.complete(route ? self.timetable() : ["preference": self.preference(origin: 2)])
+                } catch {
+                    pending.client?.urlProtocol(pending, didFailWithError: error)
+                }
+            }
+            await model.load()
+            model.setShowDeparted(true)
+            beforeReply = { model.selectOrigin(1) }
+            await model.savePreference()
+            XCTAssertTrue(model.canSavePreference)
+            XCTAssertNil(model.preferenceFailure)
+
+            offline = true
+            beforeReply = { model.setShowDeparted(false) }
+            await model.savePreference()
+            XCTAssertTrue(model.canSavePreference)
+            XCTAssertNil(model.preferenceFailure)
+
+            beforeReply = {
+                client.clearTokens()
+                client.accessToken = "next-bus-owner"
+            }
+            await model.savePreference()
+            XCTAssertNil(model.preferenceFailure)
+            XCTAssertFalse(model.canSavePreference)
+            XCTAssertEqual(DeferredBusURLProtocol.requests.map(\.request.httpMethod), ["GET", "GET", "POST", "POST", "POST"])
+        }
+    }
+
+    @MainActor
+    func testBusPreferenceReadFailureNeverWritesDefaultsAndRetryKeepsAnExplicitSelection() async throws {
         var fail = true
         MockURLProtocol.requestHandler = { request in
             if request.url?.path == "/api/catalog/bus" { return try self.response(request, self.timetable()) }
@@ -158,7 +309,11 @@ final class ServerCampusTests: XCTestCase {
         await model.savePreference()
         XCTAssertFalse(MockURLProtocol.capturedRequests.contains { $0.httpMethod == "POST" })
         fail = false
-        await model.loadPreference()
+        let failure = try XCTUnwrap(model.preferenceFailure)
+        await model.retryPreference(failure)
+        await model.retryPreference(failure)
+        XCTAssertNil(model.preferenceFailure)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map(\.httpMethod), ["GET", "GET", "GET"])
         XCTAssertEqual(model.origin, 1, "Resolving saved preferences must not overwrite the in-progress explicit route choice")
         XCTAssertTrue(model.canSavePreference)
     }

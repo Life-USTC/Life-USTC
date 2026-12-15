@@ -170,7 +170,7 @@ final class CampusJourneyTests: XCTestCase {
         let path = "/api/workspace/bus-preferences"
         XCTAssertEqual(requestCount("POST", path), 1)
         let failed = try XCTUnwrap(fixture.requests.last { $0.method == "POST" && $0.path == path })
-        open("Retry")
+        open("bus_preferences_retry")
         waitUntil { self.requestCount("POST", path) == 2 }
         let saved = try XCTUnwrap(fixture.requests.last { $0.method == "POST" && $0.path == path })
         XCTAssertEqual(saved.jsonBody as NSDictionary, failed.jsonBody as NSDictionary)

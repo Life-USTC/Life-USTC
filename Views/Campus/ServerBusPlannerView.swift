@@ -47,10 +47,9 @@ struct ServerBusPlannerView: View {
                             .disabled(!model.canSavePreference)
                             .accessibilityIdentifier("bus_save_preferences")
                         if model.isSavingPreference { ProgressView() }
-                        if let error = model.preferenceError {
-                            ListLoadErrorRow(message: error) {
-                                if model.canSavePreference { await model.savePreference() }
-                                else { await model.loadPreference() }
+                        if let failure = model.preferenceFailure {
+                            ListLoadErrorRow(message: failure.message, retryIdentifier: "bus_preferences_retry") {
+                                await model.retryPreference(failure)
                             }
                         }
                     }
