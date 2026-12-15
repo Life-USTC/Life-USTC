@@ -69,22 +69,41 @@ extension Lecture: Comparable {
 }
 
 extension Lecture {
-    var isInthisWeek: Bool {
-        ProductCalendar.weekRange(containing: Date()).contains(startDate)
+    static func scheduled(startingIn interval: Range<Date>) -> FetchDescriptor<Lecture> {
+        let start = interval.lowerBound
+        let end = interval.upperBound
+        return FetchDescriptor<Lecture>(
+            predicate: #Predicate { start <= $0.startDate && $0.startDate < end },
+            sortBy: [SortDescriptor(\Lecture.startDate)]
+        )
     }
 
-    var isFinished: Bool {
-        endDate < Date()
+    var gridPeriods: ClosedRange<Int> {
+        USTCTeachingPeriods.placement(start: startDate, end: endDate, first: startIndex, last: endIndex)
     }
 
-    var length: Int {
-        (endIndex ?? 0) - (startIndex ?? 0) + 1
+    func timeRangeLabel(locale: Locale, separator: String = " – ") -> String {
+        let start = ProductCalendar.clockLabel(for: startDate)
+        let end = ProductCalendar.clockLabel(for: endDate)
+        if ProductCalendar.dayRange(containing: startDate).contains(endDate) {
+            return "\(start)\(separator)\(end)"
+        }
+        let day = ProductCalendar.shortDayLabel(for: endDate, locale: locale)
+        return "\(start)\(separator)\(day) \(end)"
+    }
+
+    func spokenSummary(locale: Locale) -> String {
+        let day = ProductCalendar.shortDayLabel(for: startDate, locale: locale, includingWeekday: true)
+        return [name, day, timeRangeLabel(locale: locale), location, teacherName]
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
     }
 }
 
 extension [Lecture] {
-    func staged() -> [Lecture] {
-        self.filter { !$0.isFinished }.sorted()
-            + self.filter { $0.isFinished }.sorted().reversed()
+    func staged(at now: Date = .now) -> [Lecture] {
+        let ordered = sorted()
+        return ordered.filter { $0.endDate > now }
+            + ordered.reversed().filter { $0.endDate <= now }
     }
 }

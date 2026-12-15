@@ -3,14 +3,15 @@ import SwiftData
 
 /// Seeds in-memory SwiftData container with rich demo content in one place.
 enum DemoData {
-    static func seed(_ context: ModelContext) {
-        let today = ProductCalendar.dayStart(.now)
+    static func seed(_ context: ModelContext, at instant: Date = .now) {
+        let today = ProductCalendar.dayStart(instant)
+        let weekStart = ProductCalendar.weekRange(containing: instant).lowerBound
         let curriculum = Curriculum()
         context.insert(curriculum)
 
         let primarySemester = Semester(
             jw_id: "251",
-            name: "2025 秋季学期",
+            name: NSLocalizedString("Current semester", comment: "Rolling demo timetable"),
             startDate: ProductCalendar.addingDays(-30, to: today),
             endDate: ProductCalendar.addingDays(120, to: today)
         )
@@ -20,7 +21,7 @@ enum DemoData {
 
         let secondarySemester = Semester(
             jw_id: "241",
-            name: "2024 春季学期",
+            name: NSLocalizedString("Previous semester", comment: "Rolling demo timetable"),
             startDate: ProductCalendar.addingDays(-210, to: today),
             endDate: ProductCalendar.addingDays(-20, to: today)
         )
@@ -34,13 +35,14 @@ enum DemoData {
             courseCode: "MATH1006",
             lessonCode: "MATH1006.02",
             teacherName: "程艺",
-            description: variedText("极限、连续与高阶求导"),
+            description: "极限、连续与高阶求导",
             credit: 6,
             dateTimePlacePersonText: "周一三五·东区五教"
         )
         attach(course: course1, to: primarySemester, in: context)
         addLectures(
             to: course1,
+            weekStart: weekStart,
             schedule: [
                 (1, 9, 45, 95, "5104"),
                 (3, 9, 45, 95, "5104"),
@@ -56,7 +58,7 @@ enum DemoData {
             courseCode: "PHYS1001A",
             lessonCode: "PHYS1001A.01",
             teacherName: "李阳",
-            description: variedText("经典力学与实验小结", maxExtra: 140),
+            description: "经典力学与实验小结",
             credit: 4,
             additionalInfo: ["实验": "附带 2 次加分测验"],
             dateTimePlacePersonText: "周二四·第五教学楼"
@@ -64,6 +66,7 @@ enum DemoData {
         attach(course: course2, to: primarySemester, in: context)
         addLectures(
             to: course2,
+            weekStart: weekStart,
             schedule: [
                 (2, 9, 45, 95, "5102"),
                 (4, 7, 50, 95, "5102"),
@@ -78,13 +81,14 @@ enum DemoData {
             courseCode: "CS1001A",
             lessonCode: "CS1001A.H1",
             teacherName: "孙广中",
-            description: variedText("算法、链表与 UI 组件实践", minExtra: 20, maxExtra: 160),
+            description: "用链表管理待办事项，练习插入、删除和排序，并在界面上展示结果。",
             credit: 4,
             dateTimePlacePersonText: "周一二五·西活机房"
         )
         attach(course: course3, to: primarySemester, in: context)
         addLectures(
             to: course3,
+            weekStart: weekStart,
             schedule: [
                 (1, 19, 30, 145, "西活二楼机房"),
                 (2, 15, 55, 95, "5306"),
@@ -101,7 +105,7 @@ enum DemoData {
             lessonCode: "PHYS1009B.02",
             teacherName:
                 "代如成, 刘应玲, 吴玉椿, 孙晓宇, 宋国锋, 岳盈, 张乔枫, 张华洋, 张增明, 张权, 张杨, 曲广媛, 曾华凌, 李恒一, 梁燕, 沈镇, 浦其荣, 王中平, 王晓方, 王鹤, 祝巍, 胡晓敏, 蔡俊, 赵伟, 赵霞, 郭玉刚, 陶小平, 韦先涛",
-            description: variedText("综合实验·光学与电磁", minExtra: 50, maxExtra: 120),
+            description: "综合实验分为光学和电磁学两部分。课前请阅读实验讲义，画出光路图或电路图。实验时记录仪器量程和原始数据，课后在报告中分析误差来源，并说明如何改进测量方法。",
             credit: 1,
             additionalInfo: ["着装": "请穿实验室外套"],
             dateTimePlacePersonText: "晚间·东区教一楼物理实验室"
@@ -109,6 +113,7 @@ enum DemoData {
         attach(course: course4, to: primarySemester, in: context)
         addLectures(
             to: course4,
+            weekStart: weekStart,
             schedule: [
                 (0, 19, 30, 145, "东区教1楼物理实验室"),
                 (6, 19, 30, 145, "东区教1楼物理实验室"),
@@ -124,13 +129,14 @@ enum DemoData {
             courseCode: "MATH1002",
             lessonCode: "MATH1002-02",
             teacherName: "朱光",
-            description: variedText("矩阵、行列式与几何应用", minExtra: 40, maxExtra: 90),
+            description: "矩阵、行列式与几何应用",
             credit: 4,
             dateTimePlacePersonText: "周二周五·东区四教"
         )
         attach(course: course5, to: secondarySemester, in: context)
         addLectures(
             to: course5,
+            weekStart: weekStart,
             schedule: [
                 (-180, 14, 0, 95, "4101"),
                 (-177, 8, 0, 95, "4101"),
@@ -145,7 +151,7 @@ enum DemoData {
             courseCode: "ENGL1001",
             lessonCode: "ENGL1001-05",
             teacherName: "Julia",
-            description: variedText("Essay drafts, peer review, and presentations", minExtra: 10, maxExtra: 60),
+            description: "Essay drafts, peer review, and presentations",
             credit: 2,
             additionalInfo: ["提交": "Markdown / PDF 均可"],
             dateTimePlacePersonText: "周三·线上"
@@ -153,6 +159,7 @@ enum DemoData {
         attach(course: course6, to: secondarySemester, in: context)
         addLectures(
             to: course6,
+            weekStart: weekStart,
             schedule: [
                 (-175, 18, 30, 110, "线上课堂")
             ],
@@ -162,16 +169,17 @@ enum DemoData {
 
         exams(relativeTo: today).forEach { context.insert($0) }
 
+        let evening = ProductCalendar.calendar.date(bySettingHour: 20, minute: 0, second: 0, of: today)!
         let homeworkList: [Homework] = [
             Homework(
                 title: "第一次作业",
                 courseName: "数学分析 B1",
-                dueDate: Date().add(day: 2)
+                dueDate: ProductCalendar.addingDays(2, to: evening)
             ),
             Homework(
                 title: "Project draft",
                 courseName: "计算机程序设计 A",
-                dueDate: Date().add(day: 5) + DateComponents(hour: 20)
+                dueDate: ProductCalendar.addingDays(5, to: evening)
             ),
         ]
         homeworkList.forEach { context.insert($0) }
@@ -181,7 +189,7 @@ enum DemoData {
             majorRank: 15,
             majorStdCount: 180,
             majorName: "计算机科学与技术",
-            additionalMessage: variedText("成绩仅供参考，最终以教务处为准", minExtra: 10, maxExtra: 80)
+            additionalMessage: "成绩仅供参考，最终以教务处为准。"
         )
         context.insert(scoreSheet)
 
@@ -266,7 +274,7 @@ enum DemoData {
         let feedSource = FeedSource(
             url: URL(string: "https://www.teach.ustc.edu.cn/category/notice/feed")!,
             name: "教务处",
-            detailText: variedText("官方通知流，长度会有起伏", minExtra: 5, maxExtra: 120),
+            detailText: "本科教学通知与教务动态",
             image: "person.crop.square.fill.and.at.rectangle",
             colorHex: "7676D0"
         )
@@ -276,8 +284,8 @@ enum DemoData {
             Feed(
                 title: "我校成功举办2025年度教师教学能力提升营",
                 keywords: Set(["信息"]),
-                detailText: variedText("全天培训与小组演示"),
-                datePosted: Date().add(day: -2),
+                detailText: "教师通过小组演示交流课堂设计经验。",
+                datePosted: ProductCalendar.addingDays(-2, to: instant),
                 url: URL(string: "https://www.teach.ustc.edu.cn/2025/1103/c196a61489/page.htm")!,
                 imageURL: URL(string: "https://www.teach.ustc.edu.cn/wp-content/uploads/2025/10/202510302.jpg"),
                 colorHex: "ff0000"
@@ -285,8 +293,8 @@ enum DemoData {
             Feed(
                 title: "本科生成绩录入维护通知",
                 keywords: Set(["教务", "系统维护"]),
-                detailText: variedText("录入窗口将于周末暂停，请提前保存草稿。", minExtra: 30, maxExtra: 90),
-                datePosted: Date().add(day: -6),
+                detailText: "录入窗口将于周末暂停，请提前保存草稿。",
+                datePosted: ProductCalendar.addingDays(-6, to: instant),
                 url: URL(string: "https://www.teach.ustc.edu.cn/2025/1101/c196a61455/page.htm")!,
                 imageURL: nil,
                 colorHex: "7676D0"
@@ -309,28 +317,29 @@ enum DemoData {
 
     private static func addLectures(
         to course: Course,
+        weekStart: Date,
         schedule: [(Int, Int, Int, Int, String)],
         teacher: String,
         in context: ModelContext
     ) {
         for (dayOffset, startHour, startMinute, durationMinutes, location) in schedule {
             let window = campusWindow(
-                on: ProductCalendar.addingDays(dayOffset, to: Date().startOfWeek()),
+                on: ProductCalendar.addingDays(dayOffset, to: weekStart),
                 startHour: startHour,
                 startMinute: startMinute,
                 durationMinutes: durationMinutes
             )
 
+            let units = USTCTeachingPeriods.placement(start: window.start, end: window.end)
             let lecture = Lecture(
                 startDate: window.start,
                 endDate: window.end,
                 name: course.name,
                 location: location,
                 teacherName: teacher,
-                periods: Double(durationMinutes) / 50.0,
-                startIndex: startHour == 0 ? nil : max(1, (startHour - 7)),
-                endIndex: startHour == 0
-                    ? nil : max(1, (startHour - 7)) + Int(round(Double(durationMinutes) / 50.0)) - 1
+                periods: Double(units.count),
+                startIndex: units.lowerBound,
+                endIndex: units.upperBound
             )
             lecture.course = course
             course.lectures.append(lecture)
@@ -351,7 +360,7 @@ enum DemoData {
                 classRoomName: "5401",
                 classRoomBuildingName: "第五教学楼",
                 classRoomDistrict: "东区",
-                description: variedText("覆盖期中后所有章节")
+                description: "覆盖期中后所有章节"
             ),
             Exam(
                 lessonCode: "PHYS1000.02",
@@ -362,7 +371,7 @@ enum DemoData {
                 classRoomName: "3203",
                 classRoomBuildingName: "第三教学楼",
                 classRoomDistrict: "西区",
-                description: variedText("注意携带计算器与实验报告", minExtra: 5, maxExtra: 90)
+                description: "请携带计算器与实验报告。"
             ),
         ]
     }
@@ -372,12 +381,6 @@ enum DemoData {
     ) -> DateInterval {
         let start = ProductCalendar.calendar.date(bySettingHour: startHour, minute: startMinute, second: 0, of: day)!
         return DateInterval(start: start, duration: TimeInterval(durationMinutes * 60))
-    }
-
-    private static func variedText(_ base: String, minExtra: Int = 8, maxExtra: Int = 60) -> String {
-        let extraLength = Int.random(in: minExtra ... max(minExtra, maxExtra))
-        let filler = String(repeating: " -", count: extraLength / 2)
-        return base + filler
     }
 
     static var geoLocations: [GeoLocation] {

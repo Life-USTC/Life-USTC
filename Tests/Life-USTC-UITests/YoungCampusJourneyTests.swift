@@ -329,8 +329,17 @@ final class YoungCampusJourneyTests: XCTestCase {
         assertText("Calendar conflict")
         XCTAssertTrue(app.descendants(matching: .any)["young.conflict.\(YoungCampusHTTPState.eventID)"].exists)
         capture("YoungCalendar")
-        open("Registration window")
-        assertText("Switch to activity times to check calendar conflicts.")
+        let registration = app.segmentedControls.buttons["Registration window"]
+        guard requireJourneyCondition("Registration window should be actionable", timeout: 10, condition: {
+            registration.exists && registration.isEnabled && registration.isHittable
+        }) else { return }
+        // Keep one stationary touch long enough for the native segmented control to register it.
+        registration.press(forDuration: 0.2)
+        let hint = app.staticTexts["Switch to activity times to check calendar conflicts."]
+        guard requireJourneyCondition("Registration window should be selected and show its conflict hint",
+                                      timeout: 10, condition: {
+            registration.isSelected && hint.exists
+        }) else { return }
         XCTAssertFalse(app.descendants(matching: .any)["young.conflict.\(YoungCampusHTTPState.eventID)"].exists)
         let activityReads = fixture.requests.filter { $0.path == "/api/catalog/young-events" }
         XCTAssertTrue(activityReads.contains { $0.query["timeBasis"] == "activity" })

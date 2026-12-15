@@ -130,6 +130,24 @@ final class YoungPresentationTests: XCTestCase {
         XCTAssertTrue(overnight.contains("Jan 1") && overnight.contains("Jan 2"), overnight)
     }
 
+    func testActivityDatesKeepTheShanghaiYearForCompleteAndPartialRanges() {
+        let beforeNewYear = instant(-8 * 60 - 15)
+        let afterNewYear = instant(-8 * 60 + 15)
+        for (language, first, last) in [("en_US", "Dec 31", "Jan 1"), ("zh_CN", "12月31日", "1月1日")] {
+            let locale = Locale(identifier: language)
+            let overnight = YoungFormatting.dateRange(beforeNewYear, afterNewYear, locale: locale)
+            XCTAssertTrue(overnight.contains(first) && overnight.contains("1969"), overnight)
+            XCTAssertTrue(overnight.contains(last) && overnight.contains("1970"), overnight)
+            let sameDay = YoungFormatting.dateRange(afterNewYear, instant(0), locale: locale)
+            XCTAssertEqual(sameDay.components(separatedBy: "1970").count, 2, sameDay)
+            let startOnly = YoungFormatting.dateRange(beforeNewYear, nil, locale: locale)
+            XCTAssertTrue(startOnly.contains("1969") && !startOnly.contains("1970"), startOnly)
+            let endOnly = YoungFormatting.dateRange(nil, afterNewYear, locale: locale)
+            XCTAssertTrue(endOnly.contains("1970") && !endOnly.contains("1969"), endOnly)
+            XCTAssertEqual(YoungFormatting.dateRange(nil, nil, locale: locale), "Time unavailable".localized)
+        }
+    }
+
     private func instant(_ minutes: Int) -> Date {
         Date(timeIntervalSince1970: Double(minutes * 60))
     }

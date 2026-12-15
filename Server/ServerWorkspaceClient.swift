@@ -8,6 +8,23 @@ extension ServerError {
     static var incompleteExamSnapshot: ServerError {
         .serverError(NSLocalizedString("Couldn’t load all exams. Try again.", comment: "Incomplete exam snapshot"))
     }
+
+    static var incompleteCalendarSnapshot: ServerError {
+        .serverError(NSLocalizedString("Couldn’t load all calendar events. Try again.", comment: "Incomplete calendar"))
+    }
+}
+
+private extension ServerTodoPageResponse {
+    // A truncated legacy list cannot establish that the requested item was deleted.
+    func isCompletePage(of first: PaginationInfo) -> Bool {
+        let total = pagination.total
+        let size = pagination.pageSize
+        guard total == first.total, total >= 0, size == first.pageSize, (1...100).contains(size) else { return false }
+        if total == 0 { return data.isEmpty && pagination.page == 1 && (0...1).contains(pagination.totalPages) }
+        let pages = 1 + (total - 1) / size
+        guard pagination.totalPages == pages, (1...pages).contains(pagination.page) else { return false }
+        return data.count == min(size, total - (pagination.page - 1) * size)
+    }
 }
 
 extension ServerClient {
@@ -24,10 +41,10 @@ extension ServerClient {
     }
 
     private func collectWorkspacePages<Value: Codable>(
-        pageSize: Int,
+        pageSize: Int, expectedRevision: UUID? = nil,
         load: (Int, Int) async throws -> PaginatedResponse<Value>
     ) async throws -> [Value] {
-        let revision = sessionRevision
+        let revision = expectedRevision ?? sessionRevision
         var page = 1
         var values: [Value] = []
         while true {
@@ -44,28 +61,65 @@ extension ServerClient {
     }
 
     func fetchTodosPage(
-        page: Int = 1, pageSize: Int = 100, filters: ServerTodoFilters = .init()
+        page: Int = 1, pageSize: Int = 100, filters: ServerTodoFilters = .init(),
+        expectedRevision: UUID? = nil
     ) async throws -> ServerTodoPageResponse {
-        try await request(.listTodosPage(page: page, pageSize: pageSize, filters: filters))
+        try await request(.listTodosPage(page: page, pageSize: pageSize, filters: filters),
+                          expectedRevision: expectedRevision ?? sessionRevision)
     }
 
-    func fetchAllTodos(filters: ServerTodoFilters = .init()) async throws -> ServerTodoCollection {
-        let revision = sessionRevision
+    func fetchTodo(id: String, expectedRevision: UUID) async throws -> ServerTodo? {
+        try checkWorkspaceRead(revision: expectedRevision)
+        do {
+            let todo: ServerTodo = try await request(.getTodo(id: id), expectedRevision: expectedRevision)
+            try checkWorkspaceRead(revision: expectedRevision)
+            guard todo.id == id else {
+                throw ServerError.serverError(String(localized: "Couldn’t load this todo. Try again."))
+            }
+            return todo
+        } catch ServerError.notFound {
+            try checkWorkspaceRead(revision: expectedRevision)
+            return nil
+        } catch ServerError.methodNotAllowed {
+            // Prior servers allowed only PATCH and DELETE on the item route.
+            let result = try await readTodoPages(filters: .init(), matching: id, revision: expectedRevision)
+            return result.todos.first
+        }
+    }
+
+    func fetchAllTodos(
+        filters: ServerTodoFilters = .init(), expectedRevision: UUID? = nil
+    ) async throws -> ServerTodoCollection {
+        try await readTodoPages(filters: filters, matching: nil, revision: expectedRevision ?? sessionRevision)
+    }
+
+    private func readTodoPages(
+        filters: ServerTodoFilters, matching id: String?, revision: UUID
+    ) async throws -> ServerTodoCollection {
         try checkWorkspaceRead(revision: revision)
-        let first = try await fetchTodosPage(filters: filters)
-        try checkWorkspaceRead(revision: revision)
-        guard first.pagination.page == 1 else { throw ServerError.serverError("Invalid pagination response") }
-        var todos = first.data
+        let first = try await fetchTodosPage(filters: filters, expectedRevision: revision)
         var page = 1
-        var totalPages = first.pagination.totalPages
-        while page < totalPages {
-            page += 1
-            try checkWorkspaceRead(revision: revision)
-            let response = try await fetchTodosPage(page: page, filters: filters)
+        var response = first
+        var todos: [ServerTodo] = []
+        var seenIDs = Set<String>()
+        while true {
             try checkWorkspaceRead(revision: revision)
             guard response.pagination.page == page else { throw ServerError.serverError("Invalid pagination response") }
-            todos.append(contentsOf: response.data)
-            totalPages = response.pagination.totalPages
+            if let id {
+                guard response.isCompletePage(of: first.pagination),
+                      response.data.allSatisfy({ seenIDs.insert($0.id).inserted }) else {
+                    throw ServerError.serverError(String(localized: "Couldn’t load this todo. Try again."))
+                }
+                if let match = response.data.first(where: { $0.id == id }) {
+                    todos = [match]
+                    break
+                }
+            } else {
+                todos.append(contentsOf: response.data)
+            }
+            guard page < response.pagination.totalPages else { break }
+            page += 1
+            response = try await fetchTodosPage(page: page, filters: filters, expectedRevision: revision)
         }
         return ServerTodoCollection(counts: first.meta.counts, todos: todos)
     }
@@ -130,22 +184,46 @@ extension ServerClient {
         filters: ServerExamFilters = .init(), expectedRevision: UUID? = nil
     ) async throws -> [ServerWorkspaceExam] {
         let revision = expectedRevision ?? sessionRevision
-        var expectedTotal: Int?
-        var seen: Set<Int> = []
-        return try await collectWorkspacePages(pageSize: 100) { page, pageSize in
-            let response = try await fetchSubscribedExamsPage(
+        return try await collectSnapshot(revision: revision, incomplete: .incompleteExamSnapshot) { page, pageSize in
+            try await fetchSubscribedExamsPage(
                 page: page, pageSize: pageSize, filters: filters, expectedRevision: revision
             )
+        }
+    }
+
+    func fetchPersonalCalendarEvents(
+        dateFrom: String, dateTo: String, expectedRevision: UUID
+    ) async throws -> [ServerPersonalCalendarEvent] {
+        try await collectSnapshot(revision: expectedRevision, incomplete: .incompleteCalendarSnapshot) { page, pageSize in
+            let response: PaginatedResponse<ServerPersonalCalendarEvent> = try await request(
+                .listCalendarEvents(dateFrom: dateFrom, dateTo: dateTo, page: page, pageSize: pageSize),
+                expectedRevision: expectedRevision
+            )
+            guard response.data.allSatisfy({ !$0.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+                throw ServerError.incompleteCalendarSnapshot
+            }
+            return response
+        }
+    }
+
+    /// Reject shifted pages within one query. An event spanning adjacent
+    /// calendar windows can legitimately occur once in each window.
+    private func collectSnapshot<Value: Codable & Identifiable>(
+        revision: UUID, incomplete: ServerError,
+        load: (Int, Int) async throws -> PaginatedResponse<Value>
+    ) async throws -> [Value] {
+        var expectedTotal: Int?
+        var seen: Set<Value.ID> = []
+        return try await collectWorkspacePages(pageSize: 100, expectedRevision: revision) { page, pageSize in
+            let response = try await load(page, pageSize)
             let info = response.pagination
-            // A page can be individually valid while a subscription changes between pages.
-            // Never let a partial or overlapping result replace the app and widget caches.
             let pages = info.total > 0 ? 1 + (info.total - 1) / pageSize : 1
-            guard info.pageSize == pageSize, info.total >= seen.count,
+            guard info.page == page, info.pageSize == pageSize, pages <= 100_000, info.total >= seen.count,
                   info.totalPages == pages || (info.total == 0 && info.totalPages == 0),
                   expectedTotal == nil || expectedTotal == info.total,
                   response.data.count == min(pageSize, info.total - seen.count),
                   response.data.allSatisfy({ seen.insert($0.id).inserted }) else {
-                throw ServerError.incompleteExamSnapshot
+                throw incomplete
             }
             expectedTotal = info.total
             return response

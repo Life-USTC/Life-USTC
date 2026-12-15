@@ -37,8 +37,38 @@ struct USTCAASService {
         guard let semester = Int(semesterID) else {
             throw USTCServiceError.parseError("Invalid semester ID")
         }
-        let data = try await connection.fetchCourseTable(semesterID: semester, studentID: studentID)
-        return try USTCCourseTable.parse(data)
+        return try await fetchEnrollment(semesterID: semester, studentID: studentID).ids
+    }
+
+    func fetchEnrollment(semesterID: Int, studentID: String) async throws -> USTCCurriculumEnrollment {
+        let data = try await connection.fetchCourseTable(semesterID: semesterID, studentID: studentID)
+        let ids = try USTCCourseTable.parse(data)
+        // The compatibility parser also returns [] for unknown envelopes.
+        // Only an explicit list can confirm a course was dropped.
+        return USTCCurriculumEnrollment(ids: ids, isComplete: Self.confirms(ids, in: data))
+    }
+
+    static func confirms(_ ids: [Int], in data: Data) -> Bool {
+        struct Table: Decodable {
+            enum Key: String, CodingKey { case lessonIds, studentTableVm, error }
+            let confirmed: Set<Int>
+
+            init(from decoder: Decoder) throws {
+                let object = try decoder.container(keyedBy: Key.self)
+                let root = object.contains(.lessonIds) ? try object.decode([Int32].self, forKey: .lessonIds) : nil
+                let table = object.contains(.studentTableVm)
+                    ? try object.nestedContainer(keyedBy: Key.self, forKey: .studentTableVm)
+                    : nil
+                let nested = try table?.decode([Int32].self, forKey: .lessonIds)
+                guard !object.contains(.error), table?.contains(.error) != true,
+                      let rows = nested?.isEmpty == false ? nested : (root ?? nested),
+                      (root ?? []).allSatisfy({ $0 > 0 }), (nested ?? []).allSatisfy({ $0 > 0 }) else {
+                    throw URLError(.cannotParseResponse)
+                }
+                confirmed = Set(rows.map(Int.init))
+            }
+        }
+        return (try? JSONDecoder().decode(Table.self, from: data).confirmed) == Set(ids)
     }
 
     // MARK: - Exams
@@ -51,9 +81,9 @@ struct USTCAASService {
 
     // MARK: - Scores
 
-    func fetchScores(trainTypeId: Int = 1) async throws -> USTCScoreReport {
+    func fetchScores(trainTypeId: Int = 1) async throws -> USTCScoreSnapshot {
         let data = try await connection.fetchScoreList(trainTypeID: trainTypeId)
-        return try USTCAcademic.parseScores(data)
+        return try USTCScoreSnapshot(data)
     }
 
     // MARK: - Schedule Table (POST)

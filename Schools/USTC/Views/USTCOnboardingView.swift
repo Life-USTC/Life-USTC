@@ -10,7 +10,6 @@ import SwiftUI
 struct USTCOnboardingView: View {
     var dismissAction: () -> Void
     @State var currentStep: OnboardingStep = .casLogin
-    @State var casLoginCompleted = false
 
     enum OnboardingStep: CaseIterable {
         case casLogin
@@ -29,24 +28,16 @@ struct USTCOnboardingView: View {
                                 title: nil,
                                 onSuccess: {
                                     withAnimation {
-                                        casLoginCompleted = true
                                         currentStep = .additionalCourses
                                     }
                                 }
                             )
                         case .additionalCourses:
-                            USTCAdditionalCoursesWelcomeView(
-                                onNext: {
-                                    withAnimation {
-                                        currentStep = .widgets
-                                    }
-                                },
-                                onSkip: {
-                                    withAnimation {
-                                        dismissAction()
-                                    }
+                            USTCAdditionalCoursesWelcomeView {
+                                withAnimation {
+                                    currentStep = .widgets
                                 }
-                            )
+                            }
                         case .widgets:
                             USTCWidgetsWelcomeView(
                                 onDone: {
@@ -69,7 +60,8 @@ struct USTCOnboardingView: View {
                             dismissAction()
                         }
                     } label: {
-                        Image(systemName: "xmark")
+                        Label("Close", systemImage: "xmark")
+                            .labelStyle(.iconOnly)
                     }
                     .accessibilityIdentifier("onboarding_close_button")
                 }
@@ -80,7 +72,6 @@ struct USTCOnboardingView: View {
 
 struct USTCAdditionalCoursesWelcomeView: View {
     var onNext: () -> Void
-    var onSkip: () -> Void
     @State var showingAddCourseSheet = false
 
     var body: some View {

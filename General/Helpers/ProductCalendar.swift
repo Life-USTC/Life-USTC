@@ -40,6 +40,24 @@ enum ProductCalendar {
         "\(date.formatted(campusDay)) \(date.formatted(campusClock))"
     }
 
+    static func clockLabel(for date: Date) -> String {
+        date.formatted(campusClock)
+    }
+
+    static func minuteOfDay(_ date: Date) -> Int {
+        let calendar = Self.calendar
+        return calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
+    }
+
+    static func weekdayLabel(for date: Date, locale: Locale) -> String {
+        date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone).weekday(.abbreviated))
+    }
+
+    static func shortDayLabel(for date: Date, locale: Locale, includingWeekday: Bool = false) -> String {
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone).month().day()
+        return date.formatted(includingWeekday ? style.weekday(.abbreviated) : style)
+    }
+
     static func addingDays(_ days: Int, to date: Date) -> Date {
         calendar.date(byAdding: .day, value: days, to: date)!
     }
@@ -59,10 +77,26 @@ enum ProductCalendar {
         return destination.dateInterval(of: .day, for: noon)
     }
 
+    /// A widget can be rendered before its entry date. Campus midnight also
+    /// changes the displayed day and week when no meeting starts or ends then.
+    static func widgetDates(at now: Date, changes: [Date]) -> [Date] {
+        let midnight = dayRange(containing: now).upperBound
+        let horizon = addingDays(1, to: now)
+        var dates: Set<Date> = [now, midnight]
+        dates.formUnion(changes.filter { now < $0 && $0 <= horizon })
+        return dates.sorted()
+    }
+
     static func weekRange(containing date: Date) -> Range<Date> {
         let day = dayStart(date)
         let start = addingDays(1 - calendar.component(.weekday, from: day), to: day)
         return start ..< addingDays(7, to: start)
+    }
+
+    static func weekDays(containing date: Date, hideWeekend: Bool) -> [Date] {
+        let sunday = weekRange(containing: date).lowerBound
+        let offsets = hideWeekend ? 1..<6 : 0..<7
+        return offsets.map { addingDays($0, to: sunday) }
     }
 
     /// Labels the selected calendar week, not a meeting's stored teaching week.

@@ -17,47 +17,6 @@ func + (lhs: Date, rhs: DateComponents) -> Date {
 }
 
 extension Date {
-    /// Base time at Unix epoch (1970-01-01 00:00:00 UTC)
-    static var zero: Date {
-        Date(timeIntervalSince1970: 0)
-    }
-
-    /// Returns time string in HH:mm format (24-hour)
-    /// - Returns: Formatted time string like "14:30"
-    func stripHMwithTimezone() -> String {
-        let components = Calendar.current.dateComponents(
-            [.hour, .minute],
-            from: self
-        )
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "HH:mm"
-        dateFormatter.locale = Locale(identifier: "en_GB")
-        let formattedDate = dateFormatter.string(from: Calendar.current.date(from: components)!)
-
-        return formattedDate
-    }
-
-    /// Removes time components, keeping only year, month, and day
-    /// Useful for date-only comparisons
-    /// - Returns: Date with time set to 00:00:00
-    func stripTime() -> Date {
-        let components = Calendar.current.dateComponents(
-            [.year, .month, .day],
-            from: self
-        )
-        return Calendar.current.date(from: components)!
-    }
-
-    /// Removes date components, keeping only time (hour, minute, second, nanosecond)
-    /// - Returns: Time portion of the date from midnight
-    func stripDate() -> Date {
-        let components = Calendar.current.dateComponents(
-            [.hour, .minute, .second, .nanosecond],
-            from: self
-        )
-        return Calendar.current.date(from: components)!
-    }
-
     /// Calculate total minutes since midnight
     /// - Returns: Number of minutes (hour * 60 + minute)
     var minutesSinceMidnight: Int {
@@ -84,16 +43,6 @@ extension Date {
     }
 }
 
-extension DateComponents {
-    @available(*, deprecated, message: "Use String/Text to format instead")
-    var clockTime: String {
-        let dateFormatter = DateFormatter()
-        dateFormatter.timeStyle = .short
-        dateFormatter.dateStyle = .none
-        return dateFormatter.string(from: .zero + self)
-    }
-}
-
 /// Enable @AppStorage to store Date values
 /// Stores dates as time intervals since reference date
 extension Date: @retroactive RawRepresentable {
@@ -101,13 +50,5 @@ extension Date: @retroactive RawRepresentable {
 
     public init?(rawValue: String) {
         self = Date(timeIntervalSinceReferenceDate: Double(rawValue) ?? 0.0)
-    }
-
-    /// Returns formatted time string (short style)
-    var clockTime: String {
-        let dateFormatter = DateFormatter()
-        dateFormatter.timeStyle = .short
-        dateFormatter.dateStyle = .none
-        return dateFormatter.string(from: self)
     }
 }

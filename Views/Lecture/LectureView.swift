@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LectureView: View {
     var lecture: Lecture
+    var now: Date = .now
 
     var body: some View {
         HStack {
@@ -13,8 +14,9 @@ struct LectureView: View {
                 HStack {
                     Text("\(lecture.teacherName)")
                         .lineLimit(1)
-                    Text("@ **\(lecture.location)**")
-                        .lineLimit(1)
+                    if !lecture.location.isEmpty {
+                        Text(lecture.location).bold().lineLimit(1)
+                    }
                 }
                 .font(.footnote)
                 .foregroundColor(.gray.opacity(0.8))
@@ -23,12 +25,11 @@ struct LectureView: View {
             Spacer()
 
             VStack(alignment: .trailing) {
-                // Times:
-                Text(lecture.startDate.stripHMwithTimezone())
+                Text(ProductCalendar.clockLabel(for: lecture.startDate))
                     .font(.subheadline)
                     .fontWeight(.heavy)
                     .foregroundColor(.mint)
-                Text(lecture.endDate.stripHMwithTimezone())
+                Text(ProductCalendar.clockLabel(for: lecture.endDate))
                     .font(.caption)
                     .foregroundColor(.gray.opacity(0.8))
             }
@@ -45,7 +46,7 @@ struct LectureView: View {
                     .fill(lecture.color.opacity(0.05))
             }
         }
-        .if(lecture.isFinished) {
+        .if(lecture.endDate <= now) {
             $0.grayscale(1.0)
         }
     }

@@ -8,67 +8,98 @@
 import SwiftData
 import SwiftUI
 
-private struct HomeworkView: View {
+struct BlackboardAssignmentRow: View {
+    @Environment(\.locale) private var locale
     let homework: Homework
+    let date: Date
 
     var body: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading) {
-                Text(homework.title)
-                    .font(.system(.title2, weight: .bold))
-                    .foregroundColor(homework.isFinished ? .gray : .primary)
+        let passed = homework.deadlinePassed(at: date)
+        let status = passed ? Text("Deadline passed") : Text(homework.dueDate, style: .relative)
+        let deadline = homework.deadlineLabel(locale: locale)
+        let calendar = Label(deadline, systemImage: "calendar.badge.clock")
+        VStack(alignment: .leading, spacing: 6) {
+            Text(homework.title)
+                .font(.headline)
+                .foregroundStyle(.primary)
+            Text(homework.courseName)
+                .font(.subheadline)
+                .foregroundStyle(Color.primary.opacity(0.8))
 
-                Text(homework.courseName)
-                    .font(.subheadline)
-                    .foregroundColor(.gray)
-
-                Spacer(minLength: 25)
-
-                HStack {
-                    Image(systemName: "calendar.badge.clock")
-                    Text(homework.dueDate, style: .date)
-                    Text(homework.dueDate, style: .time)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    calendar
+                    Spacer(minLength: 0)
+                    countdown(status, passed: passed)
                 }
-                .font(.callout)
+                VStack(alignment: .leading, spacing: 4) {
+                    calendar
+                    countdown(status, passed: passed)
+                }
             }
-
-            Spacer()
-
-            if homework.isFinished {
-                Text("Finished")
-                    .fontWeight(.bold)
-                    .foregroundColor(.gray)
-
-            } else {
-                Text(homework.dueDate, style: .relative)
-                    .fontWeight(.bold)
-                    .foregroundColor(
-                        homework.daysLeft <= 1 ? .red : homework.color
-                    )
-            }
+            .font(.callout)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: [homework.title, homework.courseName, deadline].joined(separator: ", ")))
+        .accessibilityValue(status)
+        .accessibilityIdentifier("blackboard.assignment")
+    }
+
+    private func countdown(_ status: Text, passed: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if !passed && homework.daysLeft(at: date) <= 1 {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .foregroundStyle(.red)
+            }
+            status
+                .fontWeight(passed ? .regular : .semibold)
+                .foregroundStyle(.primary)
+        }
     }
 }
 
 struct HomeworkDetailView: View {
-    @Query(sort: \Homework.dueDate, order: .forward) var _homeworks: [Homework]
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.modelContext) private var context
+    @AppStorage("appShouldPresentDemo", store: .appGroup) private var isDemo = false
+    @State private var date = Date.now
+    @Query(sort: \Homework.dueDate) private var cached: [Homework]
+    @State private var refreshID = UUID()
+    @State private var refresh = LocalLearningRefresh()
+    @State private var refreshFailed = false
+    private let homework = BlackboardHomeworkRefresh.shared
 
-    var homeworks: [Homework] {
-        _homeworks.staged()
+    private var assignments: [Homework] {
+        guard SwiftDataStack.container(forDemo: isDemo) === context.container else { return [] }
+        if isDemo { return cached }
+        return homework.visibleAssignments(in: context.container, cached: cached)
     }
 
     var body: some View {
+        let schedule = HomeworkSchedule(sortedByDeadline: assignments, at: date)
+        let awaitingRefresh = !isDemo && homework.awaitingRefresh
         List {
+            if !isDemo && (refreshFailed || (awaitingRefresh && !refresh.isRefreshing)) {
+                ListLoadErrorRow(
+                    message: refreshFailed
+                        ? "Couldn’t refresh Blackboard assignments.".localized
+                        : "Refresh to load Blackboard assignments for this sign-in.".localized,
+                    isLoading: refresh.isRefreshing
+                ) {
+                    refreshID = UUID()
+                }
+            }
             Section {
-                if homeworks.isEmpty {
+                if schedule.rows.isEmpty && !awaitingRefresh && !refreshFailed && !refresh.isRefreshing {
                     ContentUnavailableView(
                         "No Homework",
                         systemImage: "checkmark.seal.fill"
                     )
                 } else {
-                    ForEach(homeworks) { homework in
-                        HomeworkView(homework: homework)
+                    ForEach(schedule.rows) { homework in
+                        BlackboardAssignmentRow(homework: homework, date: date)
                     }
                 }
             } header: {
@@ -80,27 +111,41 @@ struct HomeworkDetailView: View {
             }
         }
         .navigationTitle("Homework (BB)")
+        .task(id: scenePhase == .active ? schedule.nextUpdate : nil) { [next = schedule.nextUpdate] in
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                let now = Date.now
+                date = now
+                guard let next, next > now else { return }
+                do { try await Task.sleep(for: .seconds(next.timeIntervalSince(now))) }
+                catch { return }
+            }
+        }
         .accountToolbar()
-        .task {
-            Task {
-                try await Homework.update()
-            }
-        }
-        .refreshable {
-            Task {
-                try await Homework.update()
-            }
-        }
+        .task(id: refreshID) { await load() }
+        .refreshable { await load() }
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 Button {
-                    Task {
-                        try await Homework.update()
-                    }
+                    refreshID = UUID()
                 } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
+                    if refresh.isRefreshing {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
                 }
+                .accessibilityLabel("Refresh")
+                .disabled(refresh.isRefreshing)
             }
+        }
+    }
+
+    private func load() async {
+        switch await refresh.run(Homework.update) {
+        case .refreshed: refreshFailed = false
+        case .failed: refreshFailed = true
+        case .skipped: break
         }
     }
 }

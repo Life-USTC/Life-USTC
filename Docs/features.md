@@ -1,6 +1,6 @@
 # Life@USTC iOS capabilities
 
-The [server specifications](https://github.com/Life-USTC/server/tree/a014bb4f299629a90f4974ede2f7dd70691b6751/docs/features)
+The [server specifications](https://github.com/Life-USTC/server/tree/5bfae602cf1bdf0ee4e719d530a827ee9c5bbe50/docs/features)
 define business behavior and permissions. [The client inventory](server-capabilities.json)
 maps each capability at that revision to its native, website or service entry
 point. It records where to find the code. Verification is tracked separately.
@@ -25,6 +25,20 @@ remain independent university/local data sources.
 Production registration and a real native grant are tracked separately in
 [#100](https://github.com/Life-USTC/Life-USTC/issues/100). Fixture tests do not
 establish production authentication.
+
+## University grades
+
+The app reads all terms directly from the university and saves one local
+report. While signed in, a failed refresh keeps the previous report visible
+with a retry action. Starting a new university sign-in or opening the
+interactive login browser hides the old report until a fresh request succeeds.
+
+The importer rejects errors, marked partial results, malformed rows, duplicate
+lesson codes and omissions of previously saved terms in the same session.
+An empty list of semesters can clear the report. An explicitly empty semester
+can clear that term. The university response has no guaranteed course count
+for a term. If an otherwise valid response silently omits just one course from
+a listed term, the app treats that change as a correction.
 
 ## Catalog and subscriptions
 
@@ -71,6 +85,39 @@ PATCH/DELETE `/api/workspace/subscriptions`, and PATCH
 with POST `/api/workspace/subscriptions/batch`. Catalog identities and permissions
 follow the pinned OpenAPI contract.
 
+### Local university timetable
+
+When signed out of Life@USTC, students can import a timetable through their
+university login. The app checks the public semester list before sign-in.
+Undergraduate timetables use the school's section IDs. Graduate timetables
+cover the current semester in Shanghai. The app matches graduate course codes
+on the device using the complete public list for that semester.
+
+The catalog client reads the public terms, the section index at
+`GET /api/catalog/semesters/{jwId}/section-index` and individual section
+details by school ID. It sends no cookies, authorization headers or private
+enrollment lists. Adding Life@USTC subscriptions requires the separate preview
+and confirmation flow.
+
+Choose **Add** during setup or **Extra Courses** in Settings. Search by title,
+teacher or code, then refresh the local timetable to apply selections. Retry
+keeps saved choices. After a successful refresh with confirmed enrollment,
+the app can remove an unchanged extra course that the same university sign-in
+added and the student deselected. It keeps older copies, edited courses and
+entries whose ownership is uncertain.
+
+The app saves the timetable once all selected courses and lectures finish
+loading. A failed or incomplete read, a failed save, a change of account or
+entering demo mode keeps the last saved timetable available. Retry starts the
+full import again.
+
+After a restart, a signed-out student can still see the imported timetable
+and exams offline when the stored session matches the university sign-in.
+The first import into an empty learning cache records a random session ID
+alongside that data. Older caches with no record of their origin, mixed
+sessions and interrupted account resets require a fresh import. This check
+leaves grades, assignments and feed articles alone.
+
 ## Learning workspace
 
 Workspace shows the current focus, urgent and upcoming items, and deadlines
@@ -79,13 +126,25 @@ Calendar rows open the matching section, exam, homework, todo or activity.
 Each cached snapshot belongs to one account and period. A failed refresh
 keeps the last complete result for that selection and offers a retry.
 
-The todo list exhausts filtered pages and retains global completion counts.
-Editors send only changed fields and can explicitly clear notes or due dates;
-mutation failures retain the draft or confirmed state. Shared homework includes
-complete subscription coverage, server completion timestamps and the
-teaching-assistant rule that a passed deadline archives work without manual
-completion. Compact homework rows show major assignment and group work flags
-when set.
+Blackboard keeps your saved assignments if a refresh fails or returns events
+without any readable deadlines. Choose Retry to try again. If some deadlines
+are readable, the list uses the last valid one for each assignment and course.
+An empty calendar clears the list.
+
+Opening a todo from Workspace or Calendar reads only that item with
+`GET /api/workspace/todos/{id}`. A temporary failure keeps the last
+confirmed item visible with a Retry button. A missing item or a change of
+account clears the detail. On older servers that return HTTP 405 for this
+request, the app reads pages until it finds the item or reaches the end.
+
+The todo list loads all filtered pages and keeps the overall completion
+counts. Editors send only changed fields and can clear notes or due dates.
+A failed change keeps the draft or the last confirmed state.
+
+Shared homework includes complete subscription coverage and server completion
+timestamps. For teaching assistants, a passed deadline archives work without
+manual completion. Compact homework rows identify major assignments and group
+work when those flags are set.
 
 The exam list and detail share one account-scoped snapshot. Upcoming, undated
 and past exams stay separate. “Show these exams last” changes the order within
@@ -274,3 +333,11 @@ are not changed to fill a row. Explicit meeting dates win over stored week
 positions; undated meetings retain the API's stored weekIndex and Mon1…Sun7
 weekday encoding, clipped to the stored semester dates. A selected calendar
 week label does not rewrite a rescheduled meeting's teaching week.
+
+Lecture cards, details, the landscape chart and widgets show Shanghai clock
+times and localized weekdays. The grid uses published period numbers 1–13
+when available. If numbers are missing or invalid, it estimates the occupied
+rows from the meeting times and keeps the card within the grid. This fallback
+never changes the original meeting times or claims estimated period numbers
+in the detail sheet. The chart marks out-of-hours meetings with their actual
+start time. Widget entries update at meeting boundaries and campus midnight.

@@ -8,21 +8,21 @@
 import Foundation
 import SwiftUI
 
+@MainActor
 class UstcCasViewModel: ObservableObject {
     static let shared = UstcCasViewModel()
 
     @LoginClient(.ustcCAS) var casClient: USTCCASClient
 
-    @AppSecureStorage("passportUsername") var username: String
-    @AppSecureStorage("passportPassword") var password: String
     @AppStorage("appShouldPresentDemo", store: .appGroup) var appShouldPresentDemo: Bool = false
 
     @Published public var inputUsername: String = ""
     @Published public var inputPassword: String = ""
 
     init() {
-        inputUsername = username
-        inputPassword = password
+        let login = AppSecureStorage.shared.universityLogin()
+        inputUsername = login.username
+        inputPassword = login.password
     }
 
     func checkAndLogin() async throws -> Bool {
@@ -30,20 +30,23 @@ class UstcCasViewModel: ObservableObject {
             return false
         }
 
-        if inputUsername == Constants.demoUserName && inputPassword == Constants.demoPassword {
-            appShouldPresentDemo = true
-            return true
+        try Task.checkCancellation()
+        let isDemo = inputUsername == Constants.demoUserName && inputPassword == Constants.demoPassword
+        if !isDemo {
+            try AppSecureStorage.shared.saveUniversityLogin(username: inputUsername, password: inputPassword)
         }
-        appShouldPresentDemo = false
-
-        username = inputUsername
-        password = inputPassword
-
+        casClient.cancelLogin()
+        // In-flight reads and cached service logins belong to the previous account.
+        BlackboardHomeworkRefresh.shared.invalidate()
+        USTCCurriculumRefresh.shared.invalidate()
+        USTCScoreRefresh.shared.invalidate()
+        USTCLearningSession.invalidate(in: .standard)
         _casClient.clearLoginStatus()
-        return try await casClient.login(
-            shouldAutoLogin: true,
-            username: inputUsername,
-            password: inputPassword
-        )
+        LoginClient(USTCAASClient.ustcAAS).clearLoginStatus()
+        LoginClient(USTCBlackboardClient.ustcBlackboard).clearLoginStatus()
+        appShouldPresentDemo = isDemo
+        if isDemo { return true }
+
+        return try await casClient.startLogin()
     }
 }

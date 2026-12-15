@@ -25,7 +25,7 @@ enum ServerDataProvider {
               refresh == curriculumRefresh, refresh == examRefresh else {
             throw CancellationError()
         }
-        try writeSnapshot(context: context) { context in
+        try writeSnapshot(context: context) { context, _ in
             try replaceCurriculum(sections, in: context)
             try replaceExams(sections, in: context)
         }
@@ -45,7 +45,10 @@ enum ServerDataProvider {
             throw CancellationError()
         }
 
-        try writeSnapshot(context: context) { try replaceCurriculum(sections, in: $0) }
+        try writeSnapshot(context: context) { context, replacingLocal in
+            if replacingLocal { try deleteExams(context) }
+            try replaceCurriculum(sections, in: context)
+        }
     }
 
     static func updateExams(
@@ -85,7 +88,21 @@ enum ServerDataProvider {
         guard revision == client.sessionRevision, refresh == examRefresh else {
             throw CancellationError()
         }
-        try writeSnapshot(context: context) { try replaceExams(historical, active: exams, in: $0) }
+        try writeSnapshot(context: context) { context, replacingLocal in
+            if replacingLocal { try deleteCurriculum(context) }
+            try replaceExams(historical, active: exams, in: context)
+        }
+    }
+
+    /// Validate only the production store, even if a demo is on screen.
+    static func canReuseOnLaunch(
+        signedIn: Bool, localSession: UUID?, context: ModelContext?
+    ) throws -> Bool {
+        let reader = context ?? ModelContext(SwiftDataStack.container(forDemo: false))
+        let receipts = try reader.fetch(FetchDescriptor<LocalLearningReceipt>())
+        if signedIn { return receipts.isEmpty }
+        guard let localSession else { return false }
+        return receipts.count == 1 && receipts.first?.session == localSession
     }
 
     /// Clears the learning cache when its owner or backend changes. Grades,
@@ -93,9 +110,9 @@ enum ServerDataProvider {
     static func clearCachedLearningData(context: ModelContext? = nil) throws {
         curriculumRefresh = UUID()
         examRefresh = UUID()
-        try writeSnapshot(context: context) { context in
+        try writeSnapshot(context: context) { context, _ in
             try deleteCurriculum(context)
-            for exam in try context.fetch(FetchDescriptor<Exam>()) { context.delete(exam) }
+            try deleteExams(context)
         }
     }
 
@@ -167,7 +184,7 @@ enum ServerDataProvider {
             ))
         }
 
-        for exam in try context.fetch(FetchDescriptor<Exam>()) { context.delete(exam) }
+        try deleteExams(context)
         for exam in active {
             insert(code: exam.section.code, name: exam.section.course.nameCn, on: exam.examDate,
                    clock: exam.clock, batch: exam.examBatch, rooms: exam.examRooms, mode: exam.examMode)
@@ -211,7 +228,7 @@ enum ServerDataProvider {
 
     private static func writeSnapshot(
         context: ModelContext?,
-        _ update: (ModelContext) throws -> Void
+        _ update: (ModelContext, Bool) throws -> Void
     ) throws {
         // Use a dedicated context so rollback never discards an unrelated edit
         // waiting to autosave in the app's main context. Tests inject their own.
@@ -219,11 +236,20 @@ enum ServerDataProvider {
         // flight. Server snapshots and ownership cleanup always target live data.
         let writer = context ?? ModelContext(SwiftDataStack.container(forDemo: false))
         do {
-            try writer.transaction { try update(writer) }
+            try writer.transaction {
+                // A standalone refresh must never adopt the other half of a local snapshot.
+                let receipts = try writer.fetch(FetchDescriptor<LocalLearningReceipt>())
+                for receipt in receipts { writer.delete(receipt) }
+                try update(writer, !receipts.isEmpty)
+            }
         } catch {
             writer.rollback()
             throw error
         }
+    }
+
+    private static func deleteExams(_ context: ModelContext) throws {
+        for exam in try context.fetch(FetchDescriptor<Exam>()) { context.delete(exam) }
     }
 
     private static func deleteCurriculum(_ context: ModelContext) throws {
@@ -233,7 +259,7 @@ enum ServerDataProvider {
         for curriculum in try context.fetch(FetchDescriptor<Curriculum>()) { context.delete(curriculum) }
     }
 
-    private static func meetingDate(_ schedule: ServerScheduleEntry, semester: ServerSemester?) -> Date? {
+    nonisolated static func meetingDate(_ schedule: ServerScheduleEntry, semester: ServerSemester?) -> Date? {
         if let date = schedule.date { return ProductCalendar.date(from: date) }
         guard let start = semester?.startDate,
               let weekIndex = schedule.weekIndex, weekIndex >= 1,
