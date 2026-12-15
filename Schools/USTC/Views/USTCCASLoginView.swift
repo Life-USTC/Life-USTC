@@ -15,6 +15,29 @@ extension View {
     }
 }
 
+/// A tap and the one-second timer can acknowledge the same login.
+struct LoginConfirmation {
+    private(set) var id: UUID?
+
+    mutating func begin() -> UUID? {
+        guard id == nil else { return nil }
+        let id = UUID()
+        self.id = id
+        return id
+    }
+
+    mutating func finish(_ id: UUID) -> Bool {
+        guard self.id == id else { return false }
+        self.id = nil
+        return true
+    }
+
+    mutating func leave(presentingLoginBrowser: Bool) {
+        // The university's full-screen browser can temporarily cover the form.
+        if !presentingLoginBrowser { id = nil }
+    }
+}
+
 struct USTCCASLoginView: View {
     @AppStorage("ustcStudentType", store: .appGroup) var ustcStudentType: USTCStudentType = .graduate
     @LoginClient(.ustcCAS) var ustcCasClient: USTCCASClient
@@ -23,6 +46,7 @@ struct USTCCASLoginView: View {
     @StateObject var ustcCASViewModel = UstcCasViewModel.shared
     @State var showFailedAlert = false
     @State var showSuccessAlert = false
+    @State private var confirmation = LoginConfirmation()
     @State var failedMessage: LocalizedStringKey = "Double check your username and password"
     enum Field: Int, Hashable {
         case username
@@ -118,7 +142,7 @@ struct USTCCASLoginView: View {
                         Text("Graduate")
                             .tag(USTCStudentType.graduate)
                     }
-                    .focused($focusField, equals: .password)
+                    .focused($focusField, equals: .studentType)
                     .submitLabel(.done)
                     .pickerStyle(.segmented)
                     .frame(width: 200)
@@ -141,6 +165,7 @@ struct USTCCASLoginView: View {
             }
             .accessibilityIdentifier("login_submit_button")
             .keyboardShortcut(.defaultAction)
+            .disabled(confirmation.id != nil)
         }
         .padding(.horizontal, 30)
         .alert(
@@ -154,44 +179,56 @@ struct USTCCASLoginView: View {
         .alert(
             "Login Success",
             isPresented: $showSuccessAlert,
-            actions: {
+            presenting: confirmation.id,
+            actions: { id in
                 Button("OK") {
-                    showSuccessAlert = false
-                    onSuccess?()
+                    finishLogin(id)
                 }
             },
-            message: {
+            message: { _ in
                 Text("You're good to go")
             }
         )
+        .onDisappear {
+            confirmation.leave(presentingLoginBrowser: ustcCasClient.loginWebViewController != nil)
+            guard confirmation.id == nil else { return }
+            showSuccessAlert = false
+            showFailedAlert = false
+        }
         .if(title != nil) { view in
             view.navigationTitle(title!)
         }
         .toolbar(.hidden, for: .tabBar)
     }
 
+    private func finishLogin(_ id: UUID) {
+        guard confirmation.finish(id) else { return }
+        showSuccessAlert = false
+        onSuccess?()
+    }
+
     func checkAndLogin() {
+        guard let id = confirmation.begin() else { return }
         focusField = nil
 
         Task {
             do {
                 let result = try await ustcCASViewModel.checkAndLogin()
                 if result {
+                    guard confirmation.id == id else { return }
                     showSuccessAlert = true
 
-                    // close after 1 second
-                    DispatchQueue.main.asyncAfter(
-                        deadline: .now() + .seconds(1)
-                    ) {
-                        showSuccessAlert = false
-                        onSuccess?()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(1)) {
+                        finishLogin(id)
                     }
                     return
                 }
 
+                guard confirmation.finish(id) else { return }
                 failedMessage = "Double check your username and password"
                 showFailedAlert = true
             } catch {
+                guard confirmation.finish(id) else { return }
                 failedMessage = LocalizedStringKey(error.localizedDescription)
                 showFailedAlert = true
             }

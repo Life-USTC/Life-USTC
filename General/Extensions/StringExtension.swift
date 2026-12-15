@@ -6,7 +6,7 @@
 //
 
 import CryptoKit
-import SwiftUI
+import Foundation
 
 extension String {
     /// Returns the localized version of this string
@@ -55,12 +55,5 @@ extension String {
                 otherVersionComponents.joined(separator: versionDelimiter),
                 options: .numeric
             )
-    }
-}
-
-/// Enables LocalizedStringKey to be used as Dictionary key and in Sets
-extension LocalizedStringKey: @retroactive Hashable {
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(String(describing: self))
     }
 }

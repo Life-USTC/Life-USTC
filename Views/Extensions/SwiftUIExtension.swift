@@ -18,41 +18,11 @@ prefix func ! <T>(lhs: Binding<T?>) -> Binding<T> {
     Binding(get: { lhs.wrappedValue! }, set: { lhs.wrappedValue = $0 })
 }
 
-struct FlipableCard<Main: View, Settings: View>: View {
-    @Binding var flipped: Bool
-    var flippedDegrees: Double { flipped ? 180 : 0 }
-
-    var mainView: () -> Main
-    var settingsView: () -> Settings
-
-    var body: some View {
-        ZStack {
-            mainView()
-                .card()
-                .flipRotate(flippedDegrees)
-                .opacity(flipped ? 0 : 1)
-
-            settingsView()
-                .card()
-                .flipRotate(-180 + flippedDegrees)
-                .opacity(flipped ? 1 : 0)
-        }
-    }
-}
-
 extension View {
     func hStackTrailing() -> some View {
         HStack {
             Spacer()
             self
-        }
-    }
-
-    func hStackCenter() -> some View {
-        HStack {
-            Spacer()
-            self
-            Spacer()
         }
     }
 
@@ -86,13 +56,6 @@ extension View {
                 RoundedRectangle(cornerRadius: 15)
                     .fill(Color("BackgroundWhite"))
             }
-    }
-
-    func flipRotate(_ degrees: Double) -> some View {
-        rotation3DEffect(
-            Angle(degrees: degrees),
-            axis: (x: 0.0, y: 1.0, z: 0.0)
-        )
     }
 
     @ViewBuilder
@@ -146,95 +109,6 @@ extension Color {
             blue: Double(b) / 255,
             opacity: Double(a) / 255
         )
-    }
-}
-
-struct RandomNumberGeneratorWithSeed: RandomNumberGenerator {
-    init(seed: Int) { srand48(seed) }
-    func next() -> UInt64 { UInt64(drand48() * Double(UInt64.max)) }
-}
-
-@available(*, deprecated, message: "NOT recommended to use.")
-let exampleGradientList: [[Color]] = [
-    [.init(hex: "#6A95A9"), .init(hex: "#4577C7")],
-    [.init(hex: "#9AE0E9"), .init(hex: "#89AFE8")],
-    [.init(hex: "#C298E5"), .init(hex: "#759BDC")],
-    [.init(hex: "#9999E5"), .init(hex: "#A7E6E2")],
-    [.init(hex: "#F3C981"), .init(hex: "#89CD7D")],
-    [.init(hex: "#3D6585"), .init(hex: "#99D587")],
-    [.init(hex: "#D5AF8D"), .init(hex: "#6FA3A3")],
-]
-
-struct EqualWidthHStack: Layout {
-    func sizeThatFits(
-        proposal: ProposedViewSize,
-        subviews: Subviews,
-        cache: inout ()
-    ) -> CGSize {
-
-        let maxSize = maxSize(subviews: subviews)
-        let spacing = spacing(subviews: subviews)
-        let totalSpacing = spacing.reduce(0.0, +)
-
-        return CGSize(
-            width: maxSize.width * CGFloat(subviews.count) + totalSpacing,
-            height: maxSize.height
-        )
-    }
-
-    func placeSubviews(
-        in bounds: CGRect,
-        proposal: ProposedViewSize,
-        subviews: Subviews,
-        cache: inout ()
-    ) {
-
-        let maxSize = maxSize(subviews: subviews)
-        let spacing = spacing(subviews: subviews)
-
-        let sizeProposal = ProposedViewSize(
-            width: maxSize.width,
-            height: maxSize.height
-        )
-
-        var x = bounds.minX + maxSize.width / 2
-
-        for index in subviews.indices {
-            subviews[index]
-                .place(
-                    at: CGPoint(x: x, y: bounds.midY),
-                    anchor: .center,
-                    proposal: sizeProposal
-                )
-            x += maxSize.width + spacing[index]
-        }
-    }
-
-    private func spacing(subviews: Subviews) -> [CGFloat] {
-        subviews.indices.map { index in
-            guard index < subviews.count - 1 else { return 0.0 }
-
-            return subviews[index].spacing
-                .distance(
-                    to: subviews[index + 1].spacing,
-                    along: .horizontal
-                )
-        }
-    }
-
-    private func maxSize(subviews: Subviews) -> CGSize {
-        let subviewSizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        let maxSize: CGSize = subviewSizes.reduce(
-            .zero,
-            { result, size in
-                CGSize(
-                    width: max(result.width, size.width),
-                    height: max(result.height, size.height)
-                )
-            }
-        )
-
-        return maxSize
     }
 }
 

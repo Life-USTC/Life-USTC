@@ -107,9 +107,11 @@ struct AboutPage: View {
                 }
             }
         } message: {
-            Text(debugEnabled
-                 ? "Production debug mode is now enabled. Debug logs and advanced settings are accessible."
-                 : "Production debug mode has been disabled.")
+            if debugEnabled {
+                Text("Debug logs and advanced settings are available.")
+            } else {
+                Text("Debug mode is off.")
+            }
         }
     }
 

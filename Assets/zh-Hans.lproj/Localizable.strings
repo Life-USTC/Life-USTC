@@ -12,7 +12,6 @@
 "No Articles" = "暂无通知";
 "Hidden sources stop refreshing. Turn a source back on to see its saved articles." = "隐藏的来源将停止刷新。重新开启后，可立即查看已缓存的通知。";
 "Home" = "主页";
-"Features" = "应用";
 "Settings" = "设置";
 "Today" = "今天";
 "Tomorrow" = "明天";
@@ -35,12 +34,11 @@
 
 "Input USTC CAS username & password" = "输入统一身份认证账户&密码";
 
-"casHint" = "此功能由 USTC 统一身份认证向您提供，并非我们.\n如需了解更多信息，打开 设置 > 法律信息 > 声明";
+"casHint" = "科大统一身份认证系统负责验证你的账号。Life@USTC 会将用户名和密码存入钥匙串，用于登录校内服务。";
 "additionalCoursesWelcomeTitle" = "添加额外课程";
 "additionalCoursesWelcomeDescription" = "把旁听或担任助教的课程添加到本地课表。之后可以在设置中更改。";
 "widgetsWelcomeTitle" = "将小组件添加到主屏幕";
 "widgetsWelcomeDescription" = "长按主屏幕，点击「+」，搜索「Life@USTC」即可添加课表和考试小组件，方便快速访问。";
-"Next" = "下一步";
 "Next Lecture" = "下一节课";
 "No upcoming lectures" = "暂无后续课程";
 "Show the next upcoming lecture" = "显示下一节课程";
@@ -73,11 +71,20 @@
 "Skip for now" = "暂时跳过";
 "One more step..." = "最后一步...";
 "Login Success" = "已登录";
-"You're good to go" = "已成功登录你的信息";
+"You're good to go" = "可以继续使用校园服务了。";
+"OK" = "确定";
+"Debug Mode" = "调试模式";
+"Disable" = "关闭";
+"Debug logs and advanced settings are available." = "现在可以查看调试日志并使用高级设置。";
+"Debug mode is off." = "调试模式已关闭。";
 "All" = "全部";
 "See More" = "查看更多";
 
 "Features" = "功能";
+"Show as List" = "切换为列表";
+"Show as Grid" = "切换为网格";
+"Manage your tasks" = "管理待办事项";
+"Activities, organizers, calendars, and reminders" = "活动、主办方、日历和提醒";
 "Classroom Status" = "教室情况";
 "Bus Timetable" = "校车时间表";
 "Bus Settings" = "校车设置";
@@ -109,7 +116,8 @@
 "West Room" = "西区未来学习中心";
 "Gaoxin Room" = "高新校区交流体验中心";
 "Library" = "图书馆";
-"Calendar" = "教学日历";
+"Academic Calendar" = "教学日历";
+"Second Classroom Website" = "第二课堂网站";
 "TA" = "助教管理系统";
 "Library Appointment" = "图书馆讨论室";
 "Teacher Homepage" = "教师主页";
@@ -117,9 +125,6 @@
 "Teaching Secretary" = "教秘联系方式";
 
 
-
-"Curriculum" = "课程表";
-"Feed" = "通知";
 "Web" = "网页";
 "Mon" = "周一";
 "Tue" = "周二";
@@ -155,13 +160,14 @@
 "Less" = "收起";
 
 "Score" = "成绩单";
+"No Score Data" = "暂无成绩";
+"Your scores will appear here once available" = "成绩公布后将在这里显示。";
 "Semester: %@" = "选择学期：%@";
 "Sort by: %@" = "按%@排序";
 "Course Code" = "课程号";
 "Ranking:" = "排名：";
 
 "Public" = "公开";
-"Classroom Status" = "教室情况";
 "Classroom List" = "全部教室";
 "General" = "概览";
 "Pick a date" = "选择日期";
@@ -176,7 +182,6 @@
 "Front page post numbers: " = "首页展示通知数量：";
 "Use new UI" = "使用新版 UI";
 "Use reader" = "使用阅读器";
-"General" = "概览";
 "Reader would generaly improve reading experience for web page that aren't optimized for mobile." = "阅读器会改善部分未针对手机优化的网页";
 
 "%@ days left" = "%@天后";
@@ -205,7 +210,7 @@
 "Temp" = "临时";
 "%@ have update" = "「%@」有更新";
 
-"disclaimer" = "请自行与学校网站上提供的信息校对。此处展示的信息可能是错误的或是过时的，我们不对此承担任何责任。";
+"disclaimer" = "请以学校官网公布的最新信息为准。此处信息可能有误或已过时，我们对此不承担任何责任。";
 
 "No lectures this week" = "本周无课";
 "Refresh" = "刷新";
@@ -228,18 +233,13 @@
 "Exams:" = "考试：";
 "+%@D" = "%@天后";
 "%@+%@D" = "%@%@天后";
-"Exams" = "考试";
-"Exam" = "考试";
 "Show upcoming exams" = "显示接下来的考试安排";
 "Curriculum" = "课表";
 "Show today's curriculum." = "显示今天的课程表";
 "Finished" = "已完成";
-"%@ days left" = "%@天后";
 "Today's Course" = "今日课程";
 "No more course today!" = "今日无其他课程";
 "Class" = "课堂";
-"Today" = "今天";
-"Tomorrow" = "明天";
 "Show this week's curriculum" = "显示本周课程表";
 "Show today & tomorrow's lectures" = "显示今天和明天的课程";
 "School" = "学校";
@@ -269,7 +269,6 @@
 "Show weekend" = "显示周末";
 "Close and reopen the app to take effect." = "关闭并重新打开应用来生效。";
 "Type:" = "类型：";
-"AAS" = "教务系统";
 
 "Tap on a route to expand" = "点击路线来展开";
 "Open source code usage:" = "开源代码使用情况：";
@@ -414,7 +413,6 @@
 "User" = "用户";
 "Write a comment…" = "写下评论…";
 "Visibility" = "可见范围";
-"Public" = "公开";
 "Logged-in Only" = "仅登录用户";
 "Post Anonymously" = "匿名发布";
 "New Comment" = "新评论";
@@ -447,6 +445,8 @@
 "Registered" = "已报名";
 "Online meeting information" = "线上会议信息";
 "Activity level" = "活动级别";
+"Hours" = "学时";
+"Capacity" = "名额";
 "Module" = "模块";
 "Participation format" = "参与形式";
 "Sponsor" = "主办单位";
