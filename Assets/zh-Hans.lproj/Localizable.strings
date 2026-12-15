@@ -947,7 +947,6 @@
 "Comment Guide" = "评论指南";
 "Search my workspace on the website" = "在网站中搜索我的工作区";
 "Workspace search uses the account signed in on the website." = "工作区搜索使用网站当前登录的账号。";
-"All education levels" = "全部培养层次";
 "Retry education levels" = "重试培养层次";
 "Historical section" = "历史教学班";
 "Export section calendar" = "导出教学班日历";
@@ -1016,6 +1015,7 @@
 "No schedules match these filters." = "没有符合筛选条件的课表。";
 "Loading schedules…" = "正在加载课表…";
 "Narrow the filters to see more schedules." = "请缩小筛选范围以查看更多课表。";
+"The server returned an unexpected catalog page." = "服务器返回了不正确的目录页码。";
 "The server returned an unexpected schedule page." = "服务器返回了不正确的课表页码。";
 "Enter a valid university room ID." = "请输入有效的教务教室编号。";
 "Teaching periods: %@" = "授课学时：%@";

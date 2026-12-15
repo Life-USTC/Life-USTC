@@ -17,23 +17,33 @@ enum ServerCatalogKind: String, CaseIterable, Identifiable {
 @Observable
 @MainActor
 final class ServerCatalogModel {
-    var kind = ServerCatalogKind.sections
-    var search = ""
-    var semesterID: Int?
+    var kind = ServerCatalogKind.sections {
+        didSet { if oldValue != kind { resetResults() } }
+    }
+    var search = "" {
+        didSet { if oldValue.trimmingCharacters(in: .whitespacesAndNewlines) != trimmedSearch { resetResults() } }
+    }
+    var semesterID: Int? {
+        didSet { if kind == .sections, oldValue != semesterID { resetResults() } }
+    }
+    var educationLevelID: Int? {
+        didSet { if kind == .courses, oldValue != educationLevelID { resetResults() } }
+    }
+
     var semesters: [ServerSemester] = []
-    var educationLevelID: Int?
     var educationLevels: [NamedEntity] = []
     var sections: [ServerSectionSummary] = []
     var courses: [ServerCourseSummary] = []
     var teachers: [ServerTeacherSummary] = []
     var isLoading = false
-    var error: String?
+    private(set) var requestID = 0
     var semesterError: String?
     var metadataError: String?
     var total = 0
     var hasMore = false
 
     private let client: ServerClient
+    private var failure: (message: String, append: Bool)?
     private var page = 0
     private var generation = 0
 
@@ -41,7 +51,24 @@ final class ServerCatalogModel {
         self.client = client
     }
 
-    var requestID: String { "\(kind.rawValue)|\(search)|\(semesterID.map(String.init) ?? "all")|\(educationLevelID.map(String.init) ?? "all")" }
+    var trimmedSearch: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var hasLoadedPage: Bool { page > 0 }
+    var error: String? { failure?.message }
+    var failedAppend: Bool { failure?.append == true }
+
+    // Invalidate before debounce. Even an edit immediately undone needs a new task.
+    private func resetResults() {
+        requestID += 1
+        generation += 1
+        sections = []
+        courses = []
+        teachers = []
+        total = 0
+        page = 0
+        hasMore = false
+        isLoading = false
+        failure = nil
+    }
 
     var isEmpty: Bool {
         switch kind {
@@ -75,59 +102,68 @@ final class ServerCatalogModel {
         }
     }
 
+    func loadIfNeeded() async {
+        // A suspended initial read can still be winding down after navigation.
+        guard !hasLoadedPage, error == nil else { return }
+        await load()
+    }
+
+    func retry() async {
+        guard let failure, !isLoading else { return }
+        await load(append: failure.append)
+    }
+
     func load(append: Bool = false) async {
+        guard !Task.isCancelled else { return }
         if append && (isLoading || !hasMore) { return }
         generation += 1
         let requestGeneration = generation
         let nextPage = append ? page + 1 : 1
-        let kind = kind
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        let semesterID = semesterID
+        let search = trimmedSearch
+        let query = search.isEmpty ? nil : search
         isLoading = true
-        error = nil
-        if !append {
-            sections = []
-            courses = []
-            teachers = []
-            total = 0
-            hasMore = false
-        }
         defer {
             if requestGeneration == generation { isLoading = false }
         }
-        do {
-            let pagination: PaginationInfo
-            switch kind {
-            case .sections:
-                let result = try await client.searchSections(
-                    query: query.isEmpty ? nil : query, semesterId: semesterID,
-                    page: nextPage, pageSize: 30
-                )
-                guard requestGeneration == generation, !Task.isCancelled else { return }
-                sections = append ? sections + result.data : result.data
-                pagination = result.pagination
-            case .courses:
-                let result = try await client.searchCourses(
-                    query: query.isEmpty ? nil : query, educationLevelId: educationLevelID,
-                    page: nextPage, pageSize: 30
-                )
-                guard requestGeneration == generation, !Task.isCancelled else { return }
-                courses = append ? courses + result.data : result.data
-                pagination = result.pagination
-            case .teachers:
-                let result = try await client.searchTeachers(
-                    query: query.isEmpty ? nil : query, page: nextPage, pageSize: 30
-                )
-                guard requestGeneration == generation, !Task.isCancelled else { return }
-                teachers = append ? teachers + result.data : result.data
-                pagination = result.pagination
+        func accept<Row>(_ result: PaginatedResponse<Row>, into rows: inout [Row]) throws {
+            guard requestGeneration == generation, !Task.isCancelled else { return }
+            let pagination = result.pagination
+            guard pagination.page == nextPage else {
+                throw ServerError.serverError("The server returned an unexpected catalog page.".localized)
+            }
+            if append {
+                rows.append(contentsOf: result.data)
+            } else {
+                rows = result.data
             }
             page = pagination.page
             total = pagination.total
             hasMore = page < pagination.totalPages
+            failure = nil
+        }
+        do {
+            switch kind {
+            case .sections:
+                let result = try await client.searchSections(
+                    query: query, semesterId: semesterID,
+                    page: nextPage, pageSize: 30
+                )
+                try accept(result, into: &sections)
+            case .courses:
+                let result = try await client.searchCourses(
+                    query: query, educationLevelId: educationLevelID,
+                    page: nextPage, pageSize: 30
+                )
+                try accept(result, into: &courses)
+            case .teachers:
+                let result = try await client.searchTeachers(
+                    query: query, page: nextPage, pageSize: 30
+                )
+                try accept(result, into: &teachers)
+            }
         } catch {
             guard requestGeneration == generation, !Task.isCancelled else { return }
-            self.error = error.localizedDescription
+            failure = (error.localizedDescription, append)
         }
     }
 }
@@ -157,7 +193,7 @@ struct ServerCatalogView: View {
                 }
                 if model.kind == .courses {
                     Picker("Education level", selection: $model.educationLevelID) {
-                        Text("All education levels").tag(nil as Int?)
+                        Text("All").tag(nil as Int?)
                         ForEach(model.educationLevels) { level in
                             Text(ServerCatalogDisplay.educationLevelName(level)).tag(Optional(level.id))
                         }
@@ -186,15 +222,9 @@ struct ServerCatalogView: View {
                 }
             }
 
-            if let error = model.error {
-                Section {
-                    Text(error).foregroundStyle(.secondary)
-                    Button("Retry") { Task { await model.load() } }
-                        .accessibilityIdentifier("catalog_retry")
-                }
-            }
+            if !model.failedAppend { loadError }
 
-            if model.isEmpty && !model.isLoading && model.error == nil {
+            if model.hasLoadedPage && model.isEmpty && !model.isLoading && model.error == nil {
                 ContentUnavailableView.search(text: model.search)
             }
 
@@ -241,9 +271,11 @@ struct ServerCatalogView: View {
                 if !model.isEmpty { Text("\(model.total) results").foregroundStyle(Color.primary) }
             }
 
-            if model.isLoading {
+            if model.isLoading || (!model.hasLoadedPage && model.error == nil) {
                 ProgressView().frame(maxWidth: .infinity)
-            } else if model.hasMore {
+            } else if model.failedAppend {
+                loadError
+            } else if model.hasMore && model.error == nil {
                 Button("Load more") { Task { await model.load(append: true) } }
                     .accessibilityIdentifier("catalog_load_more")
             }
@@ -258,12 +290,23 @@ struct ServerCatalogView: View {
         .task { await model.loadSemesters() }
         .task { await model.loadMetadata() }
         .task(id: model.requestID) {
-            if !model.search.isEmpty {
+            if !model.trimmedSearch.isEmpty {
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             }
-            await model.load()
+            await model.loadIfNeeded()
         }
         .refreshable { await model.load() }
+    }
+
+    @ViewBuilder
+    private var loadError: some View {
+        if let error = model.error, !model.isLoading {
+            Section {
+                Text(error).foregroundStyle(.secondary)
+                Button("Retry") { Task { await model.retry() } }
+                    .accessibilityIdentifier("catalog_retry")
+            }
+        }
     }
 }
 

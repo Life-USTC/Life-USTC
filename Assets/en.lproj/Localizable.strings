@@ -631,7 +631,6 @@
 "Comment Guide" = "Comment Guide";
 "Search my workspace on the website" = "Search my workspace on the website";
 "Workspace search uses the account signed in on the website." = "Workspace search uses the account signed in on the website.";
-"All education levels" = "All education levels";
 "Retry education levels" = "Retry education levels";
 "Historical section" = "Historical section";
 "Export section calendar" = "Export section calendar";
@@ -708,6 +707,7 @@
 "No schedules match these filters." = "No schedules match these filters.";
 "Loading schedules…" = "Loading schedules…";
 "Narrow the filters to see more schedules." = "Narrow the filters to see more schedules.";
+"The server returned an unexpected catalog page." = "The server returned an unexpected catalog page.";
 "The server returned an unexpected schedule page." = "The server returned an unexpected schedule page.";
 "Enter a valid university room ID." = "Enter a valid university room ID.";
 "Teaching periods: %@" = "Teaching periods: %@";
