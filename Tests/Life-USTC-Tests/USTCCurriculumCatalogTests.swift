@@ -286,7 +286,7 @@ extension USTCCurriculumCatalogTests {
 
     @MainActor
     private func importFixture() throws -> (USTCCurriculumRefresh, ModelContainer) {
-        let schema = Schema([Curriculum.self, Semester.self, Course.self, Lecture.self])
+        let schema = SwiftDataStack.schema
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         let store = try ModelContainer(for: schema, configurations: [configuration])
         let refresh = USTCCurriculumRefresh(
@@ -360,6 +360,7 @@ extension USTCCurriculumCatalogTests {
         }
         XCTAssertEqual(paths, ["/api/catalog/semesters"])
         XCTAssertEqual(try ModelContext(store).fetchCount(FetchDescriptor<Semester>()), 0)
+        XCTAssertEqual(try ModelContext(store).fetchCount(FetchDescriptor<LocalLearningReceipt>()), 0)
     }
 
     @MainActor
@@ -383,6 +384,8 @@ extension USTCCurriculumCatalogTests {
             "https://jw.ustc.edu.cn/for-std/course-table/get-data?bizTypeId=2&semesterId=\($0)&dataId=0012345"
         })
         let reader = ModelContext(store)
+        let session = try XCTUnwrap(USTCLearningSession.current(in: preferences))
+        XCTAssertTrue(try ServerDataProvider.canReuseOnLaunch(signedIn: false, localSession: session, context: reader))
         XCTAssertEqual(try reader.fetchCount(FetchDescriptor<Semester>()), 2)
         XCTAssertEqual(try reader.fetch(FetchDescriptor<Course>()).map(\.jw_id).sorted(), [49, 58])
         XCTAssertEqual(try reader.fetchCount(FetchDescriptor<Lecture>()), 2)
@@ -460,6 +463,26 @@ extension USTCCurriculumCatalogTests {
         }
         XCTAssertEqual(paths, ["/api/catalog/semesters"])
         XCTAssertEqual(try ModelContext(store).fetchCount(FetchDescriptor<Semester>()), 2)
+    }
+
+    @MainActor
+    func testGraduateTermsBeforeLoginAllowTheFirstPrivateImportToPersist() async throws {
+        let (refresh, store) = try importFixture()
+        stubImport()
+        try await refresh.run(in: store, studentType: .graduate, additional: [:],
+                              at: .distantPast, isCurrent: { true }) {
+            XCTFail("Only public semester dates should be read")
+            return false
+        }
+        XCTAssertEqual(try ModelContext(store).fetchCount(FetchDescriptor<Semester>()), 2)
+        XCTAssertNil(USTCLearningSession.current(in: preferences))
+        stubImport()
+        try await refresh.run(in: store, studentType: .graduate, additional: [:],
+                              at: importDate, isCurrent: { true }, authenticate: { true })
+        let reader = ModelContext(store)
+        let session = try XCTUnwrap(USTCLearningSession.current(in: preferences))
+        XCTAssertTrue(try ServerDataProvider.canReuseOnLaunch(signedIn: false, localSession: session, context: reader))
+        XCTAssertEqual(try reader.fetch(FetchDescriptor<Course>()).map(\.jw_id), [58])
     }
 
     @MainActor
@@ -611,12 +634,18 @@ extension USTCCurriculumCatalogTests {
                 let reader = ModelContext(store)
                 XCTAssertTrue(try reader.fetch(FetchDescriptor<Course>()).allSatisfy { $0.additionalInfo.isEmpty })
             } else {
-                USTCExtraCourseOwner.forgetSession(in: preferences)
+                USTCLearningSession.invalidate(in: preferences)
                 try await importChoices([49], into: store)
             }
             stubImport()
             try await importChoices([], into: store)
             XCTAssertEqual(try storedIDs(store), [49, 58])
+            let reader = ModelContext(store)
+            let session = try XCTUnwrap(USTCLearningSession.current(in: preferences))
+            XCTAssertEqual(try ServerDataProvider.canReuseOnLaunch(
+                signedIn: false, localSession: session, context: reader
+            ), enrolled)
+            XCTAssertFalse(try ServerDataProvider.canReuseOnLaunch(signedIn: true, localSession: nil, context: reader))
         }
     }
 
@@ -670,7 +699,7 @@ extension USTCCurriculumCatalogTests {
         let (_, store) = try importFixture()
         stubImport()
         try await importChoices([49], into: store)
-        let session = USTCExtraCourseOwner.session(in: preferences)
+        let session = USTCLearningSession.forImport(in: preferences)
         let owner = USTCExtraCourseOwner(session: session, studentType: .undergraduate, studentID: "0012345")
         let other = USTCExtraCourseOwner(session: session, studentType: .undergraduate, studentID: "0099999")
         let writer = ModelContext(store)

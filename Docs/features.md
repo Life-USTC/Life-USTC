@@ -111,6 +111,13 @@ loading. A failed or incomplete read, a failed save, a change of account or
 entering demo mode keeps the last saved timetable available. Retry starts the
 full import again.
 
+After a restart, a signed-out student can still see the imported timetable
+and exams offline when the stored session matches the university sign-in.
+The first import into an empty learning cache records a random session ID
+alongside that data. Older caches with no record of their origin, mixed
+sessions and interrupted account resets require a fresh import. This check
+leaves grades, assignments and feed articles alone.
+
 ## Learning workspace
 
 Workspace shows the current focus, urgent and upcoming items, and deadlines

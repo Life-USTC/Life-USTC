@@ -522,6 +522,194 @@ final class ServerDataProviderTests: XCTestCase {
     }
 
     @MainActor
+    func testRelaunchMigratesPreviousStoreAndKeepsConfirmedLocalLearningOffline() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let suite = "LearningLaunch.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let client = makeClient()
+        client.clearTokens()
+
+        func open(_ schema: Schema) throws -> ModelContext {
+            let config = ModelConfiguration(schema: schema, url: folder.appendingPathComponent("learning.store"),
+                                            cloudKitDatabase: .none)
+            return ModelContext(try ModelContainer(for: schema, configurations: [config]))
+        }
+        try autoreleasepool {
+            let previous = try open(Schema([
+                Curriculum.self, Semester.self, Course.self, Lecture.self, Exam.self,
+                Homework.self, ScoreSheet.self, ScoreEntry.self, FeedSource.self, Feed.self,
+            ]))
+            try seedLearningSnapshot(previous)
+            try seedIndependentData(previous)
+        }
+        try autoreleasepool {
+            let upgraded = try open(SwiftDataStack.schema)
+            XCTAssertEqual(try upgraded.fetchCount(FetchDescriptor<Course>()), 1)
+            XCTAssertEqual(try upgraded.fetchCount(FetchDescriptor<Exam>()), 1)
+            XCTAssertEqual(try upgraded.fetchCount(FetchDescriptor<LocalLearningReceipt>()), 0)
+            let first = ServerAccountStore(client: client, learningContext: upgraded,
+                                           isPresentingDemo: { false }, resetStore: defaults)
+            first.onSessionChanged()
+            XCTAssertNil(USTCLearningSession.current(in: defaults))
+            try assertNoLearningSnapshot(upgraded)
+            try assertIndependentDataRemains(upgraded)
+
+            let local = USTCLearningSession.forImport(in: defaults)
+            try LocalLearningReceipt.beginImport(session: local, in: upgraded)
+            try seedLearningSnapshot(upgraded)
+        }
+
+        let restored = try open(SwiftDataStack.schema)
+        let account = ServerAccountStore(client: client, learningContext: restored,
+                                         isPresentingDemo: { false }, resetStore: defaults)
+        XCTAssertNil(account.calendarExportSession)
+        await account.loadUser()
+        XCTAssertNotNil(account.calendarExportSession)
+        XCTAssertNil(account.error)
+        XCTAssertTrue(MockURLProtocol.capturedRequests.isEmpty)
+        let course = try XCTUnwrap(restored.fetch(FetchDescriptor<Course>()).first)
+        XCTAssertEqual(course.semester?.jw_id, "old-term")
+        XCTAssertEqual(course.lectures.map(\.name), ["Cached lecture"])
+        XCTAssertEqual(try restored.fetch(FetchDescriptor<Exam>()).map(\.courseName), ["Cached exam"])
+        try assertIndependentDataRemains(restored)
+    }
+
+    @MainActor
+    func testRelaunchNeverClaimsAnUnknownChangedOrAmbiguousUniversitySession() throws {
+        enum Change: CaseIterable { case missing, changed, duplicate, server }
+        for change in Change.allCases {
+            let context = try makeContext()
+            let suite = "LearningLaunch.\(UUID().uuidString)"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let local = USTCLearningSession.forImport(in: defaults)
+            try LocalLearningReceipt.beginImport(session: local, in: context)
+            try seedLearningSnapshot(context)
+            let client = makeClient()
+            if change != .server { client.clearTokens() }
+            switch change {
+            case .missing:
+                USTCLearningSession.invalidate(in: defaults)
+            case .changed:
+                USTCLearningSession.invalidate(in: defaults)
+                _ = USTCLearningSession.forImport(in: defaults)
+            case .duplicate:
+                context.insert(LocalLearningReceipt(session: local))
+                try context.save()
+            case .server:
+                break
+            }
+            let account = ServerAccountStore(client: client, learningContext: context,
+                                             isPresentingDemo: { false }, resetStore: defaults)
+            account.onSessionChanged()
+            if change == .missing { XCTAssertNil(USTCLearningSession.current(in: defaults)) }
+            try assertNoLearningSnapshot(context)
+        }
+    }
+
+    @MainActor
+    func testProductionReceiptWhileShowingDemoCannotOverrideSessionChangesOrPendingReset() throws {
+        let suite = "LearningLaunch.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let production = try makeContext()
+        let demo = try makeContext()
+        let local = USTCLearningSession.forImport(in: defaults)
+        try LocalLearningReceipt.beginImport(session: local, in: production)
+        try seedLearningSnapshot(production)
+        try seedIndependentData(production)
+        try seedLearningSnapshot(demo)
+        let client = makeClient()
+        client.clearTokens()
+        var presentingDemo = true
+        let account = ServerAccountStore(
+            client: client, learningContext: production, isPresentingDemo: { presentingDemo },
+            resetStore: defaults, clearLearningData: { _ in throw CocoaError(.fileWriteNoPermission) }
+        )
+        account.onSessionChanged()
+        XCTAssertNil(account.error)
+        XCTAssertEqual(try production.fetchCount(FetchDescriptor<Exam>()), 1)
+        account.logout()
+        XCTAssertNotNil(account.error)
+        XCTAssertNotNil(account.calendarExportSession)
+        presentingDemo = false
+        XCTAssertNil(account.calendarExportSession)
+
+        let relaunched = ServerAccountStore(client: client, learningContext: production,
+                                            isPresentingDemo: { false }, resetStore: defaults)
+        relaunched.onSessionChanged()
+        try assertNoLearningSnapshot(production)
+        try assertIndependentDataRemains(production)
+        XCTAssertNotNil(relaunched.calendarExportSession)
+        XCTAssertEqual(try demo.fetchCount(FetchDescriptor<Course>()), 1)
+        XCTAssertEqual(try demo.fetchCount(FetchDescriptor<Exam>()), 1)
+    }
+
+    @MainActor
+    func testTemporaryReceiptReadFailureBlocksExportWithoutLosingTheSnapshot() async throws {
+        let suite = "LearningLaunch.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let context = try makeContext()
+        let client = makeClient()
+        client.clearTokens()
+        let local = USTCLearningSession.forImport(in: defaults)
+        try LocalLearningReceipt.beginImport(session: local, in: context)
+        try seedLearningSnapshot(context)
+        var reads = 0
+        let account = ServerAccountStore(
+            client: client, learningContext: context, isPresentingDemo: { false }, resetStore: defaults,
+            canReuseLearningData: { signedIn, session, reader in
+                reads += 1
+                if reads == 1 { throw CocoaError(.fileReadNoPermission) }
+                return try ServerDataProvider.canReuseOnLaunch(signedIn: signedIn, localSession: session, context: reader)
+            }
+        )
+        await account.loadUser()
+        XCTAssertNil(account.calendarExportSession)
+        XCTAssertNotNil(account.error)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Exam>()), 1)
+        await account.loadUser()
+        XCTAssertNil(account.error)
+        XCTAssertNotNil(account.calendarExportSession)
+        XCTAssertEqual(reads, 2)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Exam>()), 1)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Course>()), 1)
+    }
+
+    @MainActor
+    func testStandaloneServerRefreshNeverAdoptsTheOtherHalfOfALocalSnapshot() async throws {
+        for updateExams in [false, true] {
+            let context = try makeContext()
+            let session = UUID()
+            try LocalLearningReceipt.beginImport(session: session, in: context)
+            try seedLearningSnapshot(context)
+            try seedIndependentData(context)
+            let client = makeClient()
+            stubSections([42: section(42, date: "2026-10-23", weekIndex: nil)], failingSection: 42)
+            do {
+                try await ServerDataProvider.refreshLearningData(client: client, context: context)
+                XCTFail("The failed server read cannot take over the existing local snapshot")
+            } catch {
+                XCTAssertTrue(try ServerDataProvider.canReuseOnLaunch(
+                    signedIn: false, localSession: session, context: context
+                ))
+            }
+            stubSections([:])
+            if updateExams {
+                try await ServerDataProvider.updateExams(client: client, context: context)
+            } else {
+                try await ServerDataProvider.updateCurriculum(client: client, context: context)
+            }
+            try assertNoLearningSnapshot(context)
+            try assertIndependentDataRemains(context)
+        }
+    }
+
+    @MainActor
     func testFailedCacheResetBlocksLocalExportsUntilRetryAndKeepsDemoSeparate() async throws {
         let context = try makeContext()
         try seedLearningSnapshot(context)
@@ -530,11 +718,12 @@ final class ServerDataProviderTests: XCTestCase {
         var showingDemo = false
         var canClear = false
         let account = ServerAccountStore(
-            client: client, learningContext: context, isPresentingDemo: { showingDemo }
-        ) { target in
-            guard canClear else { throw CocoaError(.fileWriteNoPermission) }
-            try ServerDataProvider.clearCachedLearningData(context: target)
-        }
+            client: client, learningContext: context, isPresentingDemo: { showingDemo },
+            clearLearningData: { target in
+                guard canClear else { throw CocoaError(.fileWriteNoPermission) }
+                try ServerDataProvider.clearCachedLearningData(context: target)
+            }
+        )
 
         await account.loadUser()
         XCTAssertNotNil(account.error)
@@ -805,6 +994,7 @@ final class ServerDataProviderTests: XCTestCase {
 
     @MainActor
     private func assertNoLearningSnapshot(_ context: ModelContext, file: StaticString = #filePath, line: UInt = #line) throws {
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<LocalLearningReceipt>()), 0, file: file, line: line)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Course>()), 0, file: file, line: line)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Lecture>()), 0, file: file, line: line)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Semester>()), 0, file: file, line: line)
@@ -824,8 +1014,7 @@ final class ServerDataProviderTests: XCTestCase {
 
     @MainActor
     private func makeContext() throws -> ModelContext {
-        let schema = Schema([Curriculum.self, Semester.self, Course.self, Lecture.self, Exam.self,
-                             Homework.self, ScoreSheet.self, ScoreEntry.self, FeedSource.self, Feed.self])
+        let schema = SwiftDataStack.schema
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         let context = ModelContext(try ModelContainer(for: schema, configurations: [configuration]))
         context.autosaveEnabled = false

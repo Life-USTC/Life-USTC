@@ -63,8 +63,13 @@ extension USTCSchool {
 
 @MainActor
 final class USTCExamRefresh {
-    static let shared = USTCExamRefresh()
+    static let shared = USTCExamRefresh(preferences: .standard)
+    private let preferences: UserDefaults
     private var latest = UUID()
+
+    init(preferences: UserDefaults) {
+        self.preferences = preferences
+    }
 
     func run(
         in container: ModelContainer,
@@ -76,8 +81,12 @@ final class USTCExamRefresh {
         guard !Task.isCancelled, isCurrent() else { throw CancellationError() }
         let request = UUID()
         latest = request
+        var universitySession: UUID?
         func validate() throws {
             guard !Task.isCancelled, latest == request, isCurrent() else { throw CancellationError() }
+            if let universitySession, universitySession != USTCLearningSession.current(in: preferences) {
+                throw CancellationError()
+            }
         }
 
         let rows: [USTCExamEntry]
@@ -85,18 +94,19 @@ final class USTCExamRefresh {
             let authenticated = try await authenticate()
             try validate()
             guard authenticated else { throw USTCServiceError.notAuthenticated }
+            universitySession = USTCLearningSession.forImport(in: preferences)
             rows = try await fetch()
         } catch {
             try validate()
             throw error
         }
         try validate()
-        guard !rows.isEmpty else { return }
+        guard let universitySession, !rows.isEmpty else { return }
 
         let writer = ModelContext(container)
         writer.autosaveEnabled = false
         do {
-            try apply(rows, to: writer)
+            try apply(rows, session: universitySession, to: writer)
             try validate()
             if writer.hasChanges { try save(writer) }
         } catch {
@@ -106,7 +116,7 @@ final class USTCExamRefresh {
     }
 
     // The university table may omit prior exams. Change only the rows it returned.
-    private func apply(_ rows: [USTCExamEntry], to writer: ModelContext) throws {
+    private func apply(_ rows: [USTCExamEntry], session: UUID, to writer: ModelContext) throws {
         struct Key: Hashable {
             let code, name, type: String
         }
@@ -115,8 +125,13 @@ final class USTCExamRefresh {
             let key = Key(code: exam.lessonCode, name: exam.courseName, type: exam.typeName)
             if exams[key] == nil { exams[key] = exam }
         }
+        var started = false
         for row in rows {
             guard let schedule = USTCExamSchedule(row.dateTime) else { continue }
+            if !started {
+                try LocalLearningReceipt.beginImport(session: session, in: writer)
+                started = true
+            }
             let start = schedule.clock.startDate(on: schedule.day)
             let completion = schedule.clock.completion(on: schedule.day)
             let key = Key(code: row.lessonCode, name: row.courseName, type: row.examType)

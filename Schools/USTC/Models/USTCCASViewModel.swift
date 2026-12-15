@@ -40,7 +40,7 @@ class UstcCasViewModel: ObservableObject {
         BlackboardHomeworkRefresh.shared.invalidate()
         USTCCurriculumRefresh.shared.invalidate()
         USTCScoreRefresh.shared.invalidate()
-        USTCExtraCourseOwner.forgetSession(in: .standard)
+        USTCLearningSession.invalidate(in: .standard)
         _casClient.clearLoginStatus()
         LoginClient(USTCAASClient.ustcAAS).clearLoginStatus()
         LoginClient(USTCBlackboardClient.ustcBlackboard).clearLoginStatus()
