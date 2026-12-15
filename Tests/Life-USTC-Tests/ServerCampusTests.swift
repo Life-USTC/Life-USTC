@@ -307,6 +307,9 @@ final class ServerCampusTests: XCTestCase {
             if request.httpMethod == "POST", unavailable {
                 return try self.response(request, ["error": "Unavailable"], status: 503)
             }
+            if request.httpMethod == "POST" {
+                return try self.response(request, ["preference": self.preference(origin: 1, showDeparted: true)])
+            }
             return try self.response(request, ["preference": self.preference(origin: 2)])
         }
         let model = ServerBusPlannerModel(client: client)
@@ -336,6 +339,154 @@ final class ServerCampusTests: XCTestCase {
         XCTAssertEqual(writes.first?["preferredOriginCampusId"] as? Int, 2)
         XCTAssertEqual(writes.last?["preferredOriginCampusId"] as? Int, 1)
         XCTAssertEqual(writes.dropFirst().first, writes.last)
+    }
+
+    @MainActor
+    func testBusSaveMismatchChecksStoredStopsBeforeAnotherWrite() async throws {
+        var reply = preference(origin: 2)
+        var unavailable = false
+        MockURLProtocol.requestHandler = { request in
+            if request.url?.path == "/api/catalog/bus" { return try self.response(request, self.timetable()) }
+            if unavailable { return try self.response(request, ["error": "Unavailable"], status: 503) }
+            return try self.response(request, ["preference": reply])
+        }
+        let model = ServerBusPlannerModel(client: client)
+        await model.load()
+        model.selectOrigin(1)
+        model.setShowDeparted(true)
+        await model.savePreference()
+        let check = try XCTUnwrap(model.preferenceFailure)
+        XCTAssertFalse(model.canSavePreference)
+        await model.savePreference()
+        unavailable = true
+        await model.retryPreference(check)
+        let read = try XCTUnwrap(model.preferenceFailure)
+        XCTAssertFalse(model.canSavePreference)
+
+        unavailable = false
+        await model.retryPreference(read)
+        XCTAssertNil(model.preferenceFailure)
+        XCTAssertTrue(model.canSavePreference)
+        XCTAssertEqual(model.origin, 1)
+        XCTAssertEqual(model.destination, 3)
+        XCTAssertTrue(model.showDeparted)
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map(\.httpMethod), ["GET", "GET", "POST", "GET", "GET"])
+
+        reply = preference(origin: 1, showDeparted: true)
+        await model.savePreference()
+        XCTAssertNil(model.preferenceFailure)
+        XCTAssertFalse(model.canSavePreference)
+        let writes = MockURLProtocol.capturedRequests.filter { $0.httpMethod == "POST" }
+        XCTAssertEqual(writes.count, 2)
+        for request in writes { XCTAssertEqual(try RequestBody.json(request) as NSDictionary, reply as NSDictionary) }
+    }
+
+    @MainActor
+    func testBusSaveMissingStopRequiresAReadEvenWhenClearingBothStops() async throws {
+        for key in ["preferredOriginCampusId", "preferredDestinationCampusId"] {
+            MockURLProtocol.reset()
+            var reply = preference(origin: 2)
+            MockURLProtocol.requestHandler = { request in
+                if request.url?.path == "/api/catalog/bus" { return try self.response(request, self.timetable()) }
+                return try self.response(request, ["preference": reply])
+            }
+            let model = ServerBusPlannerModel(client: client)
+            await model.load()
+            model.selectOrigin(nil)
+            model.selectDestination(nil)
+            reply = ["preferredOriginCampusId": NSNull(), "preferredDestinationCampusId": NSNull(),
+                     "showDepartedTrips": false]
+            reply.removeValue(forKey: key)
+            await model.savePreference()
+            let check = try XCTUnwrap(model.preferenceFailure)
+            XCTAssertFalse(model.canSavePreference)
+            reply[key] = NSNull()
+            await model.retryPreference(check)
+            await model.retryPreference(check)
+            XCTAssertNil(model.preferenceFailure)
+            XCTAssertNil(model.origin)
+            XCTAssertNil(model.destination)
+            XCTAssertFalse(model.canSavePreference)
+            let requests = MockURLProtocol.capturedRequests
+            XCTAssertEqual(requests.map(\.httpMethod), ["GET", "GET", "POST", "GET"])
+            let write = try XCTUnwrap(requests.first { $0.httpMethod == "POST" })
+            XCTAssertEqual(try RequestBody.json(write) as NSDictionary, reply as NSDictionary)
+        }
+    }
+
+    @MainActor
+    func testBusConfirmationCannotClearNewEditsWhenTheReadFinishes() async throws {
+        try await withPendingBusConfirmation { _, model, read in
+            model.selectOrigin(1)
+            let pending = try XCTUnwrap(DeferredBusURLProtocol.requests.last)
+            try pending.complete(["preference": self.preference(origin: 2, showDeparted: true)])
+            await read.value
+            XCTAssertEqual(model.origin, 1)
+            XCTAssertTrue(model.showDeparted)
+            XCTAssertTrue(model.canSavePreference)
+        }
+    }
+
+    @MainActor
+    func testCancelledBusConfirmationCanOnlyBeRetriedByTheSameAccount() async throws {
+        for switchAccount in [false, true] {
+            try await withPendingBusConfirmation { client, model, read in
+                if switchAccount {
+                    client.clearTokens()
+                    client.accessToken = "next-bus-owner"
+                }
+                read.cancel()
+                await read.value
+                XCTAssertFalse(model.canSavePreference)
+                if switchAccount {
+                    XCTAssertNil(model.preferenceFailure)
+                } else {
+                    let retry = try XCTUnwrap(model.preferenceFailure)
+                    self.serveStoredBusPreference(showDeparted: true)
+                    await model.retryPreference(retry)
+                    XCTAssertNil(model.preferenceFailure)
+                    XCTAssertFalse(model.canSavePreference)
+                    XCTAssertEqual(DeferredBusURLProtocol.requests.count, 5)
+                    XCTAssertEqual(DeferredBusURLProtocol.requests.last?.request.httpMethod, "GET")
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func serveStoredBusPreference(showDeparted: Bool) {
+        DeferredBusURLProtocol.onRequest = {
+            guard let pending = DeferredBusURLProtocol.requests.last else { return }
+            do {
+                let route = pending.request.url?.path == "/api/catalog/bus"
+                let preference = self.preference(origin: 2, showDeparted: showDeparted)
+                try pending.complete(route ? self.timetable() : ["preference": preference])
+            } catch {
+                pending.client?.urlProtocol(pending, didFailWithError: error)
+            }
+        }
+    }
+
+    @MainActor
+    private func withPendingBusConfirmation(
+        _ exercise: @MainActor (ServerClient, ServerBusPlannerModel, Task<Void, Never>) async throws -> Void
+    ) async throws {
+        try await withDeferredBusClient { client in
+            client.accessToken = "bus-owner"
+            let model = ServerBusPlannerModel(client: client)
+            self.serveStoredBusPreference(showDeparted: false)
+            await model.load()
+            model.setShowDeparted(true)
+            await model.savePreference()
+            let check = try XCTUnwrap(model.preferenceFailure)
+            let waiting = expectation(description: "Checking stored stops")
+            DeferredBusURLProtocol.onRequest = { waiting.fulfill() }
+            let read = Task { await model.retryPreference(check) }
+            defer { read.cancel() }
+            await fulfillment(of: [waiting], timeout: 2)
+            XCTAssertEqual(DeferredBusURLProtocol.requests.map(\.request.httpMethod), ["GET", "GET", "POST", "GET"])
+            try await exercise(client, model, read)
+        }
     }
 
     @MainActor

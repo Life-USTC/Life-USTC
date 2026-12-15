@@ -51,6 +51,16 @@ struct ServerBusPreference: Codable, Equatable {
     }
 }
 
+extension ServerBusPreference {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // Both keys are required. An explicit null means the user cleared the stop.
+        preferredOriginCampusId = try container.decode(Int?.self, forKey: .preferredOriginCampusId)
+        preferredDestinationCampusId = try container.decode(Int?.self, forKey: .preferredDestinationCampusId)
+        showDepartedTrips = try container.decode(Bool.self, forKey: .showDepartedTrips)
+    }
+}
+
 struct ServerBusPreferenceResponse: Decodable { let preference: ServerBusPreference }
 
 struct ServerCampusBusTimetable: Decodable {

@@ -421,6 +421,7 @@
 "Route" = "Route";
 "Saturday" = "Saturday";
 "Save Bus Preferences" = "Save Bus Preferences";
+"We couldn’t confirm the save. Retry checks your saved bus preferences." = "We couldn’t confirm the save. Retry checks your saved bus preferences.";
 "Search Campus" = "Search Campus";
 "Search names, pinyin, or websites" = "Search names, pinyin, or websites";
 "Search shows up to 25 matches per category. Refine your query for more specific results." = "Search shows up to 25 matches per category. Refine your query for more specific results.";
