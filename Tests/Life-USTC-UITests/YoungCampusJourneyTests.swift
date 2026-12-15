@@ -275,7 +275,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         back()
         back()
         PrimaryNavigation.select("Workspace", index: 0, in: app)
-        open("My Activities")
+        open("Favorite Activities")
         assertText("Science Communication Workshop")
         assertText("Deadline")
         capture("MyActivities")
@@ -309,7 +309,9 @@ final class YoungCampusJourneyTests: XCTestCase {
         toggle("young.follow.enabled")
         waitForRequest("PUT", followPath)
         XCTAssertEqual(fixture.requests.last { $0.method == "PUT" && $0.path == followPath }?.jsonBody["subscribed"] as? Bool, false)
-        assertText("Following this organizer does not subscribe you to its activities.")
+        guard requireJourneyCondition("Organizer follow switch should reflect the saved state", timeout: 10, condition: {
+            self.switchControl("young.follow.enabled").value as? String == "0"
+        }) else { return }
         XCTAssertEqual(fixture.requests.filter { $0.path == followPath }.map(\.method), ["GET", "PUT"])
         capture("YoungOrganizer")
         back()

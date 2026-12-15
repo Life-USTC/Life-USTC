@@ -9,7 +9,7 @@ struct ServerHomeworkListView: View {
             List {
                 if !account.isAuthenticated {
                     ContentUnavailableView("Sign In Required", systemImage: "person.crop.circle",
-                                           description: Text("Sign in to view your subscribed homework."))
+                                           description: Text("Sign in to view homework from your favorite classes."))
                     NavigationLink("Sign In") { ServerAccountView() }
                 } else {
                     Picker("Homework Status", selection: $model.status) {

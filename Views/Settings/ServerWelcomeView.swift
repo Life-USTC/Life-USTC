@@ -16,7 +16,7 @@ struct ServerWelcomeView: View {
                         Text("Your campus, together")
                             .font(.largeTitle.bold())
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Explore courses and campus life. Sign in to keep your subscriptions, calendar and tasks together.")
+                        Text("Explore courses and campus life. Sign in to keep your favorites, calendar and tasks together.")
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical)

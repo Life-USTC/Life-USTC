@@ -61,7 +61,7 @@ struct HomeView: View {
                 NavigationLink {
                     ServerSubscriptionsView()
                 } label: {
-                    Label("Section subscriptions", systemImage: "books.vertical")
+                    Label("Favorite Classes", systemImage: "books.vertical")
                     if let overview = model.overview {
                         Spacer()
                         Text(overview.subscriptions.totalCount, format: .number)
@@ -90,13 +90,13 @@ struct HomeView: View {
                 NavigationLink {
                     ServerWorkspaceExamsView()
                 } label: {
-                    Label("Subscribed exams", systemImage: "pencil.and.list.clipboard")
+                    Label("Exams for Favorite Classes", systemImage: "pencil.and.list.clipboard")
                 }
                 .accessibilityIdentifier("home_exams")
             }
             Section("Activity workspace") {
                 NavigationLink { YoungEventSubscriptionsView() } label: {
-                    Label("My Activities", systemImage: "figure.run.circle")
+                    Label("Favorite Activities", systemImage: "figure.run.circle")
                 }
                 .accessibilityIdentifier("home_young_subscriptions")
                 NavigationLink { YoungOrganizerSubscriptionsView() } label: {

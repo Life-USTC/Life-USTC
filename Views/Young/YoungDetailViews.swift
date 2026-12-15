@@ -113,7 +113,7 @@ struct YoungEventDetailView: View {
                         }
                     }
 
-                    Section("Reminder and calendar") {
+                    Section("Favorites and reminders") {
                         YoungEventSubscriptionPanel(youngId: event.youngId)
                     }
 

@@ -118,10 +118,6 @@ struct YoungLoginRequiredView: View {
             Text("Sign in to use workspace features")
                 .font(.headline)
                 .multilineTextAlignment(.center)
-            Text("Subscriptions, your personal calendar, and notifications are linked to your Life@USTC account.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
             Button {
                 Task {
                     isLoading = true
@@ -178,7 +174,7 @@ enum YoungFormatting {
         case "signup_deadline": key = "Registration closes within 24 hours. Check the deadline before signing up."
         case "event_start": key = "This activity starts within an hour. Check the time and venue."
         case "event_changed": key = "Activity details or source availability changed. Check the latest time, venue and registration status."
-        default: key = "Personal reminders from your subscribed activities and followed organizers."
+        default: key = "Reminders from favorite activities and followed organizers."
         }
         return key.localized
     }

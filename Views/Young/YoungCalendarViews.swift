@@ -219,7 +219,7 @@ struct YoungActivityCalendarView: View {
                 Button("Retry") { Task { await loadPersonalCalendar() } }
             }
         } else {
-            Text("Conflicts use known occupied times from synced classes, exams, and subscribed activities. Confirm unknown times and broad activity windows separately; no warning does not establish availability or signup eligibility.")
+            Text("Conflicts use known times from synced classes, exams, and favorite activities. Check uncertain activity times and official registration separately.")
         }
     }
 

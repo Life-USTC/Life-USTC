@@ -15,7 +15,7 @@ struct ServerCalendarFeedView: View {
                 YoungLoginRequiredView()
             } else {
                 Section {
-                    Text("Use your personal iCal link in a calendar app to keep subscribed events up to date.")
+                    Text("Use your personal iCal link in a calendar app to keep your events up to date.")
                     Text("This private link grants access to your calendar. Share it only with trusted apps.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -41,9 +41,9 @@ struct ServerCalendarFeedView: View {
                 } else if error == nil {
                     Section {
                         Text("Calendar link unavailable")
-                        Text("Add a section subscription or sign in again to enable calendar access.")
+                        Text("Add a class to Favorites or sign in again to enable calendar access.")
                             .foregroundStyle(.secondary)
-                        NavigationLink("Section subscriptions") { ServerSubscriptionsView() }
+                        NavigationLink("Favorite Classes") { ServerSubscriptionsView() }
                         NavigationLink("Server Account") { ServerAccountView() }
                     }
                 }

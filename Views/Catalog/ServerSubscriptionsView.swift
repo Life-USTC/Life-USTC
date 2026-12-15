@@ -153,7 +153,7 @@ struct ServerSubscriptionsView: View {
         List {
             if !account.isAuthenticated {
                 Section {
-                    Text("Sign in to manage your section subscriptions.")
+                    Text("Sign in to manage your favorite classes.")
                     NavigationLink("Server Account") { ServerAccountView() }
                         .accessibilityIdentifier("subscriptions_sign_in")
                 }
@@ -176,7 +176,7 @@ struct ServerSubscriptionsView: View {
                         .accessibilityIdentifier("subscriptions_calendar_export")
                     }
                 } footer: {
-                    Text("Subscriptions organize your workspace and do not change official course enrollment.")
+                    Text("Official enrollment is managed in the university system.")
                 }
 
                 if let error = model.error {
@@ -209,7 +209,7 @@ struct ServerSubscriptionsView: View {
                             }
                             .accessibilityIdentifier("subscription_\(section.jwId)")
                             .swipeActions {
-                                Button("Unsubscribe", role: .destructive) {
+                                Button("Remove from Favorites", role: .destructive) {
                                     Task { await model.remove(section) }
                                 }
                                 .disabled(!model.canEdit)
@@ -221,7 +221,7 @@ struct ServerSubscriptionsView: View {
                                         .accessibilityIdentifier("subscription_kind_\(kind.rawValue)")
                                 }
                             } label: {
-                                LabeledContent("Subscription role", value: section.kind.title)
+                                LabeledContent("Class role", value: section.kind.title)
                             }
                             .disabled(!model.canEdit)
                             .accessibilityIdentifier("subscription_kind_\(section.jwId)")
@@ -235,13 +235,13 @@ struct ServerSubscriptionsView: View {
                     ProgressView().frame(maxWidth: .infinity)
                 } else if model.filteredSections.isEmpty && model.error == nil {
                     ContentUnavailableView(
-                        "No section subscriptions", systemImage: "books.vertical",
+                        "No Favorite Classes", systemImage: "books.vertical",
                         description: Text("Find a teaching section to add its schedule and exams to your workspace.")
                     )
                 }
             }
         }
-        .navigationTitle("Section Subscriptions")
+        .navigationTitle("Favorite Classes")
         .accountToolbar()
         .task(id: account.sessionRevision) { await model.load() }
         .refreshable { await model.load() }

@@ -166,17 +166,17 @@ struct ServerSectionDetailView: View {
                                         .accessibilityIdentifier("subscription_kind_\(kind.rawValue)")
                                 }
                             } label: {
-                                LabeledContent("Subscription role", value: subscription.kind.title)
+                                LabeledContent("Class role", value: subscription.kind.title)
                             }
                             .disabled(model.isSaving || !model.subscriptionReadSucceeded)
                             .accessibilityIdentifier("section_kind")
-                            Button("Unsubscribe", role: .destructive) {
+                            Button("Remove from Favorites", role: .destructive) {
                                 Task { await model.toggleSubscription() }
                             }
                             .disabled(model.isSaving || !model.subscriptionReadSucceeded)
                             .accessibilityIdentifier("section_unsubscribe")
                         } else if section.retiredAt == nil {
-                            Button("Subscribe") { Task { await model.toggleSubscription() } }
+                            Button("Add to Favorites") { Task { await model.toggleSubscription() } }
                                 .disabled(model.isSaving || !model.subscriptionReadSucceeded)
                                 .accessibilityIdentifier("section_subscribe")
                         }
@@ -188,11 +188,11 @@ struct ServerSectionDetailView: View {
                             }
                         }
                     } else if section.retiredAt == nil {
-                        NavigationLink("Sign in to subscribe") { ServerAccountView() }
+                        NavigationLink("Sign in to add favorites") { ServerAccountView() }
                             .accessibilityIdentifier("section_sign_in")
                     }
                 } footer: {
-                    Text("Subscriptions organize your workspace and do not change official course enrollment.")
+                    Text("Official enrollment is managed in the university system.")
                 }
 
                 if let teachers = section.teachers, !teachers.isEmpty {

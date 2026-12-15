@@ -295,7 +295,7 @@ final class WorkspaceJourneyTests: XCTestCase {
         XCTAssertEqual(fixture.requests.first { $0.method == "PUT" && $0.path == path }?.jsonBody["completed"] as? Bool, true)
         back()
         open("homework.row.\(taID)")
-        assertText("No completion is required for your teaching-assistant subscription.")
+        assertText("This assignment is for reference in your teaching-assistant role.")
         XCTAssertFalse(app.buttons["homework.detail.complete"].exists)
         let request = try XCTUnwrap(fixture.requests.first { $0.path == "/api/workspace/homeworks" })
         XCTAssertTrue(request.headers["accept-language"]?.lowercased().hasPrefix("en") == true,

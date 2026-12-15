@@ -31,10 +31,7 @@ struct YoungCommunityView: View {
                 .accessibilityIdentifier("activities_organizers")
             } header: {
                 Text("Second Classroom")
-            } footer: {
-                Text("Browse activities from young.ustc.edu.cn. Registration is completed on the official site.")
             }
-
         }
         .navigationTitle("Activities")
         .accountToolbar()

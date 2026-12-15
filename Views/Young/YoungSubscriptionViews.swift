@@ -48,7 +48,7 @@ struct YoungEventSubscriptionPanel: View {
                     YoungReauthorizeButton()
                 }
                 if let state = currentState {
-                    Toggle("Add activity to my calendar", isOn: subscribedBinding).disabled(isSaving)
+                    Toggle("Favorite this activity", isOn: subscribedBinding).disabled(isSaving)
                         .accessibilityIdentifier("young.subscription.enabled")
                     if state.subscribed {
                         Toggle("Signup reminder", isOn: remindSignupBinding).disabled(isSaving)
@@ -57,8 +57,6 @@ struct YoungEventSubscriptionPanel: View {
                             .accessibilityIdentifier("young.subscription.deadline")
                         Toggle("Start reminder", isOn: remindStartBinding).disabled(isSaving)
                             .accessibilityIdentifier("young.subscription.start")
-                        Text("This is a personal reminder and calendar subscription. It does not register attendance.")
-                            .font(.caption).foregroundStyle(Color.primary)
                     }
                 } else if failure == nil {
                     ProgressView().frame(maxWidth: .infinity)
@@ -176,8 +174,6 @@ struct YoungOrganizerFollowPanel: View {
                 if currentState != nil {
                     Toggle("Follow organizer", isOn: followBinding).disabled(isSaving)
                         .accessibilityIdentifier("young.follow.enabled")
-                    Text("Following this organizer does not subscribe you to its activities.")
-                        .font(.caption).foregroundStyle(.secondary)
                 } else if failure == nil {
                     ProgressView().frame(maxWidth: .infinity)
                         .task(id: target) { await load(target) }
@@ -335,9 +331,9 @@ struct YoungEventSubscriptionsView: View {
                 YoungErrorView(error: error, retry: { Task { await model.retry() } }, reauthorize: true)
             } else if model.subscriptions.isEmpty && !model.isLoading {
                 ContentUnavailableView(
-                    "No Subscribed Activities",
+                    "No Favorite Activities",
                     systemImage: "figure.run.circle",
-                    description: Text("Activities you add to your calendar will appear here.")
+                    description: Text("Your favorite activities will appear here.")
                 )
             } else {
                 List {
@@ -374,7 +370,7 @@ struct YoungEventSubscriptionsView: View {
                             Button(role: .destructive) {
                                 Task { await model.remove(subscription) }
                             } label: {
-                                Label("Remove", systemImage: "trash")
+                                Label("Remove from Favorites", systemImage: "star.slash")
                             }
                         }
                     }
@@ -384,7 +380,7 @@ struct YoungEventSubscriptionsView: View {
                 }
             }
         }
-        .navigationTitle("My Activities")
+        .navigationTitle("Favorite Activities")
         .accountToolbar()
         .task(id: account.sessionRevision) { await model.load() }
         .refreshable { await model.load() }

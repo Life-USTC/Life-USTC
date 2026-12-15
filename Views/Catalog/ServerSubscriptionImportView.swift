@@ -17,7 +17,7 @@ struct ServerSubscriptionImportView: View {
         Form {
             if !account.isAuthenticated {
                 Section {
-                    Text("Sign in to manage your section subscriptions.")
+                    Text("Sign in to manage your favorite classes.")
                     NavigationLink("Server Account") { ServerAccountView() }
                 }
             } else {
@@ -85,7 +85,7 @@ struct ServerSubscriptionImportView: View {
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Copy course selection results from an academic system, then paste codes such as MATH1001.01 for the matching semester.")
-                Text("Subscriptions organize your workspace and do not change official course enrollment.")
+                Text("Official enrollment is managed in the university system.")
             }
         }
     }
@@ -108,7 +108,7 @@ struct ServerSubscriptionImportView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         ServerSectionRow(section: section)
                         if let kind = model.subscribedKinds[section.id] {
-                            Text("Already subscribed · \(kind.title)").font(.caption).foregroundStyle(.secondary)
+                            Text("In Favorites · \(kind.title)").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -125,7 +125,7 @@ struct ServerSubscriptionImportView: View {
                     Task { await model.importSelection(locale: apiLocale) }
                 } label: {
                     HStack {
-                        Text("Subscribe to selected sections")
+                        Text("Add selected classes to Favorites")
                         if model.isImporting { ProgressView() }
                     }
                 }
@@ -157,7 +157,7 @@ struct ServerSubscriptionImportView: View {
         Section("Import result") {
             Text("Added sections: \(result.addedCount)")
                 .accessibilityIdentifier("subscription_import_added")
-            Text("Already subscribed: \(result.unchangedCount)")
+            Text("Already in Favorites: \(result.unchangedCount)")
             if !result.unmatchedSectionIds.isEmpty {
                 Text("Unavailable sections: \(result.unmatchedSectionIds.count)")
                 Text("Some selected sections are no longer available. Preview again to check the current matches.")

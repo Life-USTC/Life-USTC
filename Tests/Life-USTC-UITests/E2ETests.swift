@@ -282,7 +282,7 @@ final class E2ETests: XCTestCase {
         XCTAssertTrue(app.buttons["activities_list"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["activities_calendar"].exists)
         XCTAssertTrue(app.buttons["activities_organizers"].exists)
-        XCTAssertFalse(app.buttons["My Activities"].exists)
+        XCTAssertFalse(app.buttons["Favorite Activities"].exists)
         XCTAssertFalse(app.buttons["Followed Organizers"].exists)
         XCTAssertFalse(app.buttons["Notifications"].exists)
 

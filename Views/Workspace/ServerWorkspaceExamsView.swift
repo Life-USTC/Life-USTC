@@ -10,7 +10,7 @@ struct ServerWorkspaceExamsView: View {
             List {
                 if !account.isAuthenticated {
                     ContentUnavailableView("Sign In Required", systemImage: "person.crop.circle",
-                                           description: Text("Sign in to view exams for your subscriptions."))
+                                           description: Text("Sign in to view exams for your favorite classes."))
                     NavigationLink("Sign In") { ServerAccountView() }
                 } else {
                     Picker("Semester", selection: $model.semesterID) {
@@ -31,7 +31,7 @@ struct ServerWorkspaceExamsView: View {
                     let groups = model.groups(at: context.date, showLast: showLast)
                     if groups.isEmpty && !model.isLoading && model.error == nil {
                         ContentUnavailableView("No Exams", systemImage: "graduationcap",
-                                               description: Text("No exams are published for these subscriptions."))
+                                               description: Text("No exams are published for these classes."))
                     }
                     examSection("Upcoming exams", exams: groups.upcoming)
                     examSection("Date unavailable", exams: groups.undated)
@@ -90,7 +90,7 @@ struct ServerWorkspaceExamDetailView: View {
         List {
             if !account.isAuthenticated {
                 ContentUnavailableView("Sign In Required", systemImage: "person.crop.circle",
-                                       description: Text("Sign in to view exams for your subscriptions."))
+                                       description: Text("Sign in to view exams for your favorite classes."))
                 NavigationLink("Sign In") { ServerAccountView() }
             } else {
                 if let error = model.error {
@@ -120,7 +120,7 @@ struct ServerWorkspaceExamDetailView: View {
                     }
                 } else if !model.isLoading && model.error == nil {
                     ContentUnavailableView("Exam unavailable", systemImage: "graduationcap",
-                                           description: Text("This exam is no longer in your subscriptions."))
+                                           description: Text("This exam is no longer in your favorite classes."))
                 }
             }
         }

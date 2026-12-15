@@ -75,7 +75,7 @@ struct ServerHomeworkDetailView: View {
                                 .accessibilityIdentifier("homework.detail.complete")
                                 if model.isSaving { ProgressView() }
                             } else {
-                                Text("No completion is required for your teaching-assistant subscription.")
+                                Text("This assignment is for reference in your teaching-assistant role.")
                                     .foregroundStyle(.secondary)
                             }
                             if let error = model.mutationError {

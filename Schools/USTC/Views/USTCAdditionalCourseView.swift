@@ -19,7 +19,7 @@ struct USTCAdditionalCourseView: View {
                 }
             } header: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Choose courses you audit or help teach. Refresh your local timetable to see them. Your enrollment and subscriptions stay the same.")
+                    Text("Choose courses you audit or help teach, then refresh your local timetable.")
                     if studentType == .graduate {
                         Text("Graduate timetables only include the current semester.")
                     }
