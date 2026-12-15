@@ -44,7 +44,8 @@ final class ServerBusPlannerModel {
     private var selectionChanged = false
     @ObservationIgnored private var latestRefresh = UUID()
     @ObservationIgnored private var displayedRequest: DepartureRequest?
-    private(set) var timetable: ServerCampusBusTimetable?
+    // The automatic choice is nil even when the server identifies the current edition.
+    private var loadedTimetable: (key: String?, value: ServerCampusBusTimetable)?
     private(set) var routeResult: ServerBusRouteSearchResponse?
     private(set) var next: ServerBusNextResponse?
     private(set) var isLoading = false
@@ -57,15 +58,31 @@ final class ServerBusPlannerModel {
     private(set) var destination: Int?
     private(set) var showDeparted = false
     var dayType = "auto"
-    var versionKey: String?
+    var versionKey: String? {
+        didSet {
+            guard versionKey != oldValue else { return }
+            latestRefresh = UUID()
+            isLoadingDepartures = false
+            departureError = nil
+            clearDepartures()
+        }
+    }
 
     init(client: ServerClient = .shared, defaults: UserDefaults = .standard) {
         self.client = client
         self.defaults = defaults
     }
 
+    var timetable: ServerCampusBusTimetable? {
+        loadedTimetable?.key == versionKey ? loadedTimetable?.value : nil
+    }
+
+    var availableVersions: [ServerCampusBusTimetable.Version]? {
+        loadedTimetable?.value.availableVersions
+    }
+
     var canSavePreference: Bool {
-        client.isAuthenticated && timetableLoad?.revision == client.sessionRevision
+        timetable != nil && client.isAuthenticated && timetableLoad?.revision == client.sessionRevision
             && preferencesLoaded && selectionChanged && !isSavingPreference
     }
 
@@ -75,7 +92,7 @@ final class ServerBusPlannerModel {
     }
 
     func departureRequest(locale: String) -> DepartureRequest? {
-        guard let origin, let destination, origin != destination else { return nil }
+        guard timetable != nil, let origin, let destination, origin != destination else { return nil }
         return DepartureRequest(revision: client.sessionRevision, query: .init(
             originCampusId: origin, destinationCampusId: destination, dayType: dayType,
             includeDeparted: showDeparted, versionKey: versionKey, locale: locale
@@ -139,7 +156,7 @@ final class ServerBusPlannerModel {
         do {
             let value = try await client.fetchCampusBusTimetable(versionKey: load.versionKey)
             guard isCurrent(load) else { return }
-            timetable = value
+            loadedTimetable = (load.versionKey, value)
             if !value.campuses.contains(where: { $0.id == origin }) { origin = value.routes.first?.stops.first?.campus.id }
             if !value.campuses.contains(where: { $0.id == destination }) { destination = value.routes.first?.stops.last?.campus.id }
             if !selectionChanged, !preferencesLoaded, let data = defaults.data(forKey: Self.recentRouteKey),
@@ -207,17 +224,19 @@ final class ServerBusPlannerModel {
         }
     }
 
+    private func clearDepartures() {
+        next = nil
+        routeResult = nil
+        displayedRequest = nil
+    }
+
     func refreshDepartures(locale: String) async {
         let refresh = UUID()
         latestRefresh = refresh
         departureError = nil
         let request = departureRequest(locale: locale)
         // Keep the current timetable in place during its one-minute refresh.
-        if request != displayedRequest {
-            next = nil
-            routeResult = nil
-            displayedRequest = nil
-        }
+        if request != displayedRequest { clearDepartures() }
         guard let request else {
             isLoadingDepartures = false
             return
