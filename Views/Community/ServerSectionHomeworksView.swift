@@ -144,6 +144,7 @@ struct ServerSectionHomeworksView: View {
                     if homework.requiresTeam { Label("Group work", systemImage: "person.2") }
                 }
                 .font(.caption).foregroundStyle(.secondary)
+                HomeworkContentPreview(content: homework.description?.content)
             }
         }
     }

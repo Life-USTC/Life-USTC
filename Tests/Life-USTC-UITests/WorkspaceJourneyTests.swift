@@ -82,6 +82,7 @@ final class WorkspaceJourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No pending deadlines"].waitForExistence(timeout: 10))
         back()
         open("home_deadlines_nextThreeDays")
+        assertText("Read the notes and complete the assigned exercises.")
         open("workspace_event_homework_due:\(homeworkID)")
         waitForRequest("GET", "/api/community/section-homeworks/\(homeworkID)")
         XCTAssertTrue(app.staticTexts["Calculus problem set"].waitForExistence(timeout: 10))
@@ -276,6 +277,8 @@ final class WorkspaceJourneyTests: XCTestCase {
         let taID = WorkspaceLearningHTTPState.taHomeworkID
         XCTAssertFalse(app.buttons["homework.complete.\(taID)"].exists)
         XCTAssertTrue(app.buttons["homework.row.\(homeworkID)"].waitForExistence(timeout: 10))
+        assertText("Read the notes and complete the assigned exercises.")
+        XCTAssertEqual(requestCount("GET", "/api/community/section-homeworks/\(homeworkID)"), 0)
         capture("Homeworks")
         open("homework.complete.\(homeworkID)")
         XCTAssertTrue(app.staticTexts["Workspace fixture unavailable"].waitForExistence(timeout: 10))

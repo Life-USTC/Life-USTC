@@ -153,6 +153,7 @@ final class CommunityJourneyTests: XCTestCase {
         open("homework.editor.save")
         waitForRequest("PATCH", "/api/community/section-homeworks/\(id)")
         assertText("Present two worked examples")
+        assertText("Prepare a short explanation.")
         capture("Homework")
         homeworkActions(id).tap()
         open("Delete")

@@ -114,6 +114,7 @@ final class WorkspaceLearningHTTPState {
             var event = Self.event(id: "homework_due:\(id)", type: "homework_due", title: homework["title"] as! String,
                                    at: homework["submissionDueAt"] as? String, target: "homework", targetID: id)
             event["completionRequired"] = homework["completionRequired"]
+            event["content"] = (homework["description"] as? [String: Any])?["content"]
             return event
         }
     }
@@ -175,7 +176,9 @@ final class WorkspaceLearningHTTPState {
          "createdAt": "2026-10-20T08:00:00+08:00", "updatedAt": "2026-10-22T08:00:00+08:00",
          "createdById": "fixture-student", "createdBy": ["id": "fixture-student", "name": "Fixture Student"],
          "updatedById": "fixture-editor", "updatedBy": ["id": "fixture-editor", "name": "Ada Teacher"],
-         "description": ["id": "description-\(id)", "content": "Read the notes and complete the assigned exercises."],
+         "description": id == pendingHomeworkID
+             ? ["id": "description-\(id)", "content": "Read the **notes** and complete the assigned exercises."]
+             : NSNull(),
          "section": section, "commentCount": 0,
          "completion": completed ? ["completedAt": completedAt] : NSNull()]
     }

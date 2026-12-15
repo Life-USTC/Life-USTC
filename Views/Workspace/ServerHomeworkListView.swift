@@ -86,6 +86,7 @@ struct ServerHomeworkListView: View {
                                         .foregroundStyle(homework.isPending(at: context.date) && homework.completionRequired && dueAt < context.date
                                                          ? Color.red : .secondary)
                                     }
+                                    HomeworkContentPreview(content: homework.description?.content)
                                 }
                             }
                             .accessibilityIdentifier("homework.row.\(homework.id)")
@@ -109,6 +110,28 @@ struct ServerHomeworkListView: View {
         }
         .overlay {
             if model.isLoading && model.homeworks.isEmpty { ProgressView() }
+        }
+    }
+}
+
+struct HomeworkContentPreview: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let content: String?
+
+    var body: some View {
+        if let content {
+            let markdown = try? AttributedString(
+                markdown: content, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+            )
+            let plain = markdown.map { String($0.characters) } ?? content
+            let preview = plain.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let excerpt = preview.prefix(180)
+            if !excerpt.isEmpty {
+                Text(verbatim: excerpt.endIndex == preview.endIndex ? String(excerpt) : "\(excerpt)…")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+            }
         }
     }
 }

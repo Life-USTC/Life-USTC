@@ -134,6 +134,9 @@ struct WorkspaceEventLabel: View {
                 Label(LocalizedStringKey(priority.displayName), systemImage: priority.iconName)
                     .font(.caption).foregroundStyle(.secondary)
             }
+            if event.type == "homework_due" {
+                HomeworkContentPreview(content: event.content)
+            }
         }
         .padding(.vertical, 4)
     }
