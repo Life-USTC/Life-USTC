@@ -25,11 +25,14 @@ class UstcCasViewModel: ObservableObject {
         inputPassword = password
     }
 
+    @MainActor
     func checkAndLogin() async throws -> Bool {
         if inputUsername.isEmpty || inputPassword.isEmpty {
             return false
         }
 
+        // A pending Blackboard response belongs to the previous university selection.
+        BlackboardHomeworkRefresh.shared.invalidate()
         if inputUsername == Constants.demoUserName && inputPassword == Constants.demoPassword {
             appShouldPresentDemo = true
             return true

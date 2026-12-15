@@ -87,6 +87,11 @@ Calendar rows open the matching section, exam, homework, todo or activity.
 Each cached snapshot belongs to one account and period. A failed refresh
 keeps the last complete result for that selection and offers a retry.
 
+Blackboard keeps your saved assignments if a refresh fails or returns events
+without any readable deadlines. Choose Retry to try again. If some deadlines
+are readable, the list uses the last valid one for each assignment and course.
+An empty calendar clears the list.
+
 The todo list exhausts filtered pages and retains global completion counts.
 Editors send only changed fields and can explicitly clear notes or due dates;
 mutation failures retain the draft or confirmed state. Shared homework includes

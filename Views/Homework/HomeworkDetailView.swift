@@ -52,16 +52,24 @@ private struct HomeworkView: View {
 }
 
 struct HomeworkDetailView: View {
-    @Query(sort: \Homework.dueDate, order: .forward) var _homeworks: [Homework]
-
-    var homeworks: [Homework] {
-        _homeworks.staged()
-    }
+    @Query(sort: \Homework.dueDate) private var assignments: [Homework]
+    @State private var refreshID = UUID()
+    @State private var isRefreshing = false
+    @State private var refreshFailed = false
 
     var body: some View {
+        let homeworks = assignments.staged()
         List {
+            if refreshFailed {
+                ListLoadErrorRow(
+                    message: "Couldn’t refresh Blackboard assignments.".localized,
+                    isLoading: isRefreshing
+                ) {
+                    refreshID = UUID()
+                }
+            }
             Section {
-                if homeworks.isEmpty {
+                if homeworks.isEmpty && !refreshFailed && !isRefreshing {
                     ContentUnavailableView(
                         "No Homework",
                         systemImage: "checkmark.seal.fill"
@@ -81,26 +89,38 @@ struct HomeworkDetailView: View {
         }
         .navigationTitle("Homework (BB)")
         .accountToolbar()
-        .task {
-            Task {
-                try await Homework.update()
-            }
-        }
-        .refreshable {
-            Task {
-                try await Homework.update()
-            }
-        }
+        .task(id: refreshID) { await refresh() }
+        .refreshable { await refresh() }
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 Button {
-                    Task {
-                        try await Homework.update()
-                    }
+                    refreshID = UUID()
                 } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
+                    if isRefreshing {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
                 }
+                .accessibilityLabel("Refresh")
+                .disabled(isRefreshing)
             }
+        }
+    }
+
+    private func refresh() async {
+        guard !isRefreshing, !Task.isCancelled else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        do {
+            try await Homework.update()
+            refreshFailed = false
+        } catch is CancellationError {
+            return
+        } catch let error as URLError where error.code == .cancelled {
+            return
+        } catch {
+            if !Task.isCancelled { refreshFailed = true }
         }
     }
 }
