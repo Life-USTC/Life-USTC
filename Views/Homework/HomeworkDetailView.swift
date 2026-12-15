@@ -9,56 +9,48 @@ import SwiftData
 import SwiftUI
 
 private struct HomeworkView: View {
+    @Environment(\.locale) private var locale
     let homework: Homework
+    let date: Date
 
     var body: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading) {
-                Text(homework.title)
-                    .font(.system(.title2, weight: .bold))
-                    .foregroundColor(homework.isFinished ? .gray : .primary)
+        let passed = homework.deadlinePassed(at: date)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(homework.title)
+                .font(.headline)
+                .foregroundStyle(passed ? Color.secondary : Color.primary)
+            Text(homework.courseName)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
 
-                Text(homework.courseName)
-                    .font(.subheadline)
-                    .foregroundColor(.gray)
-
-                Spacer(minLength: 25)
-
-                HStack {
-                    Image(systemName: "calendar.badge.clock")
-                    Text(homework.dueDate, style: .date)
-                    Text(homework.dueDate, style: .time)
+            LabeledContent {
+                if passed {
+                    Text("Deadline passed")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(homework.dueDate, style: .relative)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(homework.daysLeft(at: date) <= 1 ? .red : homework.color)
                 }
-                .font(.callout)
+            } label: {
+                Label(homework.deadlineLabel(locale: locale), systemImage: "calendar.badge.clock")
             }
-
-            Spacer()
-
-            if homework.isFinished {
-                Text("Finished")
-                    .fontWeight(.bold)
-                    .foregroundColor(.gray)
-
-            } else {
-                Text(homework.dueDate, style: .relative)
-                    .fontWeight(.bold)
-                    .foregroundColor(
-                        homework.daysLeft <= 1 ? .red : homework.color
-                    )
-            }
+            .font(.callout)
         }
         .padding(.vertical, 2)
     }
 }
 
 struct HomeworkDetailView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var date = Date.now
     @Query(sort: \Homework.dueDate) private var assignments: [Homework]
     @State private var refreshID = UUID()
     @State private var refresh = LocalLearningRefresh()
     @State private var refreshFailed = false
 
     var body: some View {
-        let homeworks = assignments.staged()
+        let schedule = HomeworkSchedule(sortedByDeadline: assignments, at: date)
         List {
             if refreshFailed {
                 ListLoadErrorRow(
@@ -69,14 +61,14 @@ struct HomeworkDetailView: View {
                 }
             }
             Section {
-                if homeworks.isEmpty && !refreshFailed && !refresh.isRefreshing {
+                if schedule.rows.isEmpty && !refreshFailed && !refresh.isRefreshing {
                     ContentUnavailableView(
                         "No Homework",
                         systemImage: "checkmark.seal.fill"
                     )
                 } else {
-                    ForEach(homeworks) { homework in
-                        HomeworkView(homework: homework)
+                    ForEach(schedule.rows) { homework in
+                        HomeworkView(homework: homework, date: date)
                     }
                 }
             } header: {
@@ -88,6 +80,16 @@ struct HomeworkDetailView: View {
             }
         }
         .navigationTitle("Homework (BB)")
+        .task(id: scenePhase == .active ? schedule.nextUpdate : nil) { [next = schedule.nextUpdate] in
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                let now = Date.now
+                date = now
+                guard let next, next > now else { return }
+                do { try await Task.sleep(for: .seconds(next.timeIntervalSince(now))) }
+                catch { return }
+            }
+        }
         .accountToolbar()
         .task(id: refreshID) { await load() }
         .refreshable { await load() }
