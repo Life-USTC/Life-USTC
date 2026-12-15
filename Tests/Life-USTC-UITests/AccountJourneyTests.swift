@@ -36,6 +36,12 @@ final class AccountJourneyTests: XCTestCase {
         launchAccount()
         capture("Settings")
         try open("settings_server_account")
+        // During the push the rows can appear before the Back button is ready.
+        let backButton = app.navigationBars["Server Account"].buttons
+            .matching(NSPredicate(format: "identifier == %@ AND enabled == true", "BackButton")).element
+        guard requireJourneyCondition("Expected Back on Server Account", timeout: 5, condition: {
+            backButton.exists && backButton.isHittable
+        }) else { return }
         capture("ServerAccount")
         try open("server_account_management")
         assertText("These settings open the Life@USTC website.")
@@ -171,8 +177,9 @@ final class AccountJourneyTests: XCTestCase {
 
     @MainActor
     private func capture(_ page: String) {
+        let suffix = app.frame.width > 700 ? "-iPad" : ""
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        screenshot.name = "after-m5-\(page)" + (app.frame.width > 700 ? "-iPad" : "")
+        screenshot.name = "after-m5-\(page)" + suffix
         screenshot.lifetime = .keepAlways
         add(screenshot)
     }
