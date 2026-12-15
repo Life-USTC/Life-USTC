@@ -64,6 +64,7 @@ final class CurriculumTimingTests: XCTestCase {
             name: "Studio", location: "GH-206", teacherName: "Li"
         )
         XCTAssertEqual(lecture.timeRangeLabel(locale: english), "19:30 – 21:55")
+        XCTAssertEqual(lecture.timeRangeLabel(locale: english, separator: " –\n"), "19:30 –\n21:55")
         for (locale, weekday) in [(english, "Thu"), (chinese, "周四")] {
             let label = lecture.spokenSummary(locale: locale)
             for field in ["Studio", weekday, "19:30 – 21:55", "GH-206", "Li"] {
@@ -74,6 +75,7 @@ final class CurriculumTimingTests: XCTestCase {
             startDate: date("2026-09-17T15:00:00Z"), endDate: date("2026-09-17T16:00:00Z"), name: "Lab"
         )
         XCTAssertEqual(late.timeRangeLabel(locale: chinese), "23:00 – 9月18日 00:00")
+        XCTAssertEqual(late.timeRangeLabel(locale: chinese, separator: " –\n"), "23:00 –\n9月18日 00:00")
         XCTAssertTrue(late.spokenSummary(locale: english).hasSuffix("23:00 – Sep 18 00:00"))
     }
 
