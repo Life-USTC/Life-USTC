@@ -325,6 +325,7 @@ final class CampusJourneyTests: XCTestCase {
             predicate: NSPredicate(format: "selected == true"), object: gaoxin)
         XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "Gaoxin Campus should be selected")
         waitForRequest("GET", "/api/catalog/weather", query: ["locationKey": "ustc-gaoxin"])
+        XCTAssertTrue(app.staticTexts["Sleet"].waitForExistence(timeout: 10))
         assertText("Hourly Forecast")
         assertText("Daily Forecast")
         assertText("No active weather alerts.")
