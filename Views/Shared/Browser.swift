@@ -64,9 +64,6 @@ final class Coordinator: NSObject, WKNavigationDelegate {
     private let parent: BrowserUIKitView
     init(_ parent: BrowserUIKitView) { self.parent = parent }
 
-    @AppSecureStorage("passportUsername") var username: String
-    @AppSecureStorage("passportPassword") var password: String
-
     func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
@@ -114,9 +111,9 @@ final class Coordinator: NSObject, WKNavigationDelegate {
         }
     }
 
+    @MainActor
     func injectCASCredentials(into webView: WKWebView) {
-        let username = self.username
-        let password = self.password
+        let (username, password) = AppSecureStorage.shared.universityLogin()
         guard !username.isEmpty, !password.isEmpty else { return }
 
         let statusScript = """

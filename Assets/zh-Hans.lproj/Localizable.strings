@@ -27,6 +27,7 @@
 "Feed Source Settings" = "通知设置";
 "CAS Settings" = "统一身份认证设置";
 "Couldn’t open university sign-in. Please try again." = "无法打开统一身份认证页面，请重试。";
+"Couldn’t save your sign-in details securely. Try again." = "无法安全保存登录信息，请重试。";
 "Change User Type" = "更改用户类型";
 "Notification Settings" = "应用消息设置";
 "Legal Info" = "法律信息";
