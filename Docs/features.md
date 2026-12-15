@@ -12,8 +12,9 @@ The complete delivery outcome and remaining work live in
 The app opens with a Life@USTC sign-in or anonymous browsing choice. University
 CAS setup remains optional for grades and Blackboard assignments. The four main
 destinations are Workspace, Calendar, Campus and Activities. The account menu
-appears in the iPhone toolbar and the iPad sidebar. Campus includes the
-university tools and news reader.
+appears in the iPhone toolbar and the iPad sidebar. Each primary toolbar opens
+Messages and returns to the same area on Back. Campus includes the university
+tools and news reader.
 
 Life@USTC uses Authorization Code with PKCE through ASWebAuthenticationSession.
 The fixed public client is `life-ustc-ios`; its redirect is
@@ -63,6 +64,8 @@ a listed term, the app treats that change as a correction.
 - Owners can inspect all subscribed semesters, append/remove one membership,
   and change its regular, auditor or teaching-assistant kind. These changes do
   not alter official university enrollment or replace other memberships.
+- The app calls saved teaching sections Favorite Classes. The import preview
+  applies the same labels to saved and newly selected classes.
 - Subscriptions accept pasted course or teaching-section codes for a selected
   semester. The preview shows matches, unmatched codes and suggestions; users
   confirm selected sections before appending them. Existing memberships and
@@ -144,7 +147,8 @@ A failed change keeps the draft or the last confirmed state.
 Shared homework includes complete subscription coverage and server completion
 timestamps. For teaching assistants, a passed deadline archives work without
 manual completion. Compact homework rows identify major assignments and group
-work when those flags are set.
+work when those flags are set. Workspace and teaching-section rows show a short
+preview when the server supplies an assignment description.
 
 The exam list and detail share one account-scoped snapshot. Upcoming, undated
 and past exams stay separate. “Show these exams last” changes the order within
@@ -223,18 +227,21 @@ loading retries the unfinished page. Changing filters or calendar periods starts
 a fresh read. Empty-calendar messages appear only after a successful complete
 read. Complete cache replacement and export still require complete results.
 
-Young subscriptions and organizer follows retain confirmed settings on failed
-writes. Notifications support unread filtering and refresh after marking a
-reminder read. Activity-time calendars compare only server-provided known occupied
-intervals, separately from registration windows; unknown times and broad activity
-windows do not establish availability. Private lists clear when the account changes.
+Favorite activities and organizers retain confirmed settings on failed writes.
+Canonical school organizers can be favorited when the server advertises support
+for that identity. Messages shows the available activity changes in the app’s
+language and names favorite organizers that publish new activities. The unread
+filter refreshes after a message is read. Activity-time calendars compare only
+server-provided known occupied intervals, separately from registration windows.
+Unknown times and broad activity windows do not establish availability. Private
+lists clear when the account changes.
 Public Young week/month views use Sunday-first start-day grouping; the day view
 also retains continuing events. Source signup-list membership is distinct from
 registration status, and official signup remains the primary action.
 Activity details prioritize the school organizing unit and show sponsors and
 delivery organizations separately. Each organization opens its own activity
 page. Series and individual sessions link to each other using public activity
-IDs. Existing organizer follows remain attached to their original records.
+IDs. Legacy organizer favorites retain their original records.
 
 The shuttle planner uses the server's next trip, including service after a gap
 in the timetable. It labels service dates and overnight arrivals in Shanghai
