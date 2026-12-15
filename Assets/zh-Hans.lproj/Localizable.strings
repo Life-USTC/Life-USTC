@@ -228,6 +228,11 @@
 "Semester" = "学期";
 "Chart" = "图表";
 "Credits" = "学分";
+"Credits %@" = "%@ 学分";
+"Course code %@" = "课程代码 %@";
+"Grade" = "成绩";
+"Grade point" = "绩点";
+"Grade unavailable" = "暂无成绩";
 "TBC" = "待定";
 
 "No More Exam..." = "无更多考试";

@@ -127,6 +127,11 @@
 "Section code" = "Section code";
 "Campus" = "Campus";
 "Credits" = "Credits";
+"Credits %@" = "Credits %@";
+"Course code %@" = "Course code %@";
+"Grade" = "Grade";
+"Grade point" = "Grade point";
+"Grade unavailable" = "Grade unavailable";
 "Subscribe" = "Subscribe";
 "Sign in to subscribe" = "Sign in to subscribe";
 "Schedule" = "Schedule";

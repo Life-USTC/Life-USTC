@@ -8,41 +8,55 @@
 import SwiftData
 import SwiftUI
 
-private struct HomeworkView: View {
+struct BlackboardAssignmentRow: View {
     @Environment(\.locale) private var locale
     let homework: Homework
     let date: Date
 
     var body: some View {
         let passed = homework.deadlinePassed(at: date)
-        let deadline = homework.deadlineLabel(locale: locale)
         let status = passed ? Text("Deadline passed") : Text(homework.dueDate, style: .relative)
+        let deadline = homework.deadlineLabel(locale: locale)
+        let calendar = Label(deadline, systemImage: "calendar.badge.clock")
         VStack(alignment: .leading, spacing: 6) {
             Text(homework.title)
                 .font(.headline)
-                .foregroundStyle(passed ? Color.secondary : Color.primary)
+                .foregroundStyle(.primary)
             Text(homework.courseName)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.primary.opacity(0.8))
 
-            LabeledContent {
-                if passed {
-                    status.foregroundStyle(.secondary)
-                } else {
-                    status
-                        .fontWeight(.semibold)
-                        .foregroundStyle(homework.daysLeft(at: date) <= 1 ? .red : homework.color)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    calendar
+                    Spacer(minLength: 0)
+                    countdown(status, passed: passed)
                 }
-            } label: {
-                Label(deadline, systemImage: "calendar.badge.clock")
+                VStack(alignment: .leading, spacing: 4) {
+                    calendar
+                    countdown(status, passed: passed)
+                }
             }
             .font(.callout)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [homework.title, homework.courseName, deadline].joined(separator: ", ")))
         .accessibilityValue(status)
         .accessibilityIdentifier("blackboard.assignment")
+    }
+
+    private func countdown(_ status: Text, passed: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if !passed && homework.daysLeft(at: date) <= 1 {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .foregroundStyle(.red)
+            }
+            status
+                .fontWeight(passed ? .regular : .semibold)
+                .foregroundStyle(.primary)
+        }
     }
 }
 
@@ -85,7 +99,7 @@ struct HomeworkDetailView: View {
                     )
                 } else {
                     ForEach(schedule.rows) { homework in
-                        HomeworkView(homework: homework, date: date)
+                        BlackboardAssignmentRow(homework: homework, date: date)
                     }
                 }
             } header: {
