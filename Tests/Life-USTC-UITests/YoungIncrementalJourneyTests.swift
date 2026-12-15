@@ -60,11 +60,12 @@ final class YoungIncrementalJourneyTests: XCTestCase {
         selectActivities()
         XCTAssertTrue(app.buttons["activities_list"].waitForExistence(timeout: 10))
         open(screen == "Activities" ? "activities_list" : screen)
+        let loadingMore = app.descendants(matching: .any)["young.loadingMore"]
         waitUntil { self.fixture.heldYoungPages.count == 1 }
         XCTAssertEqual(fixture.heldYoungPages.first?.query["page"], "2")
         XCTAssertEqual(fixture.heldYoungPages.first?.query["pageSize"], "100")
         XCTAssertEqual(fixture.requests.filter { $0.path == "/api/catalog/young-events" }.count, 2)
-        XCTAssertTrue(app.activityIndicators.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(loadingMore.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts[YoungIncrementalHTTPState.firstTitle].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["No activities"].exists)
         capture("after-incremental-\(evidence)-Pending")
@@ -74,7 +75,7 @@ final class YoungIncrementalJourneyTests: XCTestCase {
             let continueLoading = app.buttons["young.continueLoading"]
             XCTAssertTrue(continueLoading.waitForExistence(timeout: 10))
             XCTAssertTrue(app.staticTexts[YoungIncrementalHTTPState.firstTitle].exists)
-            XCTAssertFalse(app.activityIndicators.firstMatch.exists)
+            XCTAssertFalse(loadingMore.exists)
             XCTAssertFalse(app.staticTexts["No activities"].exists)
             capture("after-incremental-\(evidence)-Failure")
             continueLoading.tap()
@@ -82,7 +83,9 @@ final class YoungIncrementalJourneyTests: XCTestCase {
             waitUntil { !continueLoading.exists }
         }
         XCTAssertTrue(app.staticTexts[YoungIncrementalHTTPState.firstTitle].waitForExistence(timeout: 10))
-        waitUntil { !self.app.activityIndicators.firstMatch.exists }
+        guard requireJourneyCondition("Activity pagination did not finish", timeout: 10, condition: {
+            !loadingMore.exists
+        }) else { return }
         XCTAssertTrue(fixture.heldYoungPages.isEmpty)
         XCTAssertFalse(app.buttons["young.continueLoading"].exists)
         XCTAssertFalse(app.staticTexts["Some activities have not loaded yet."].exists)
