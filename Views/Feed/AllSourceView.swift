@@ -9,266 +9,191 @@ import SwiftData
 import SwiftUI
 
 struct AllSourceView: View {
-    @AppStorage("readFeedURLList", store: .appGroup) var readFeedURLList: [String] = []
-    @AppStorage("feedReadCutoffDate", store: .appGroup) var feedReadCutoffDate: Date?
+    @AppStorage(FeedSelection.key, store: .standard) private var selection = FeedSelection()
+    @AppStorage("readFeedURLList", store: .appGroup) private var readURLs: [String] = []
+    @AppStorage("feedReadCutoffDate", store: .appGroup) private var cutoff: Date?
+    @Query(sort: \FeedSource.name) private var sources: [FeedSource]
 
-    @Query(sort: \FeedSource.name, order: .forward) var sourceEntities: [FeedSource]
+    @State private var search = ""
+    @State private var showingSettings = false
+    @State private var selectedURL: URL?
+    @State private var refreshID = 0
+    @State private var refreshing = false
+    @State private var refreshError: String?
+    @State private var failures = FeedFailures()
 
-    @State var searchText = ""
-    @State var showingFeedSettings = false
-    @State var selectedSource: FeedSource?
-
-    private var defaultCutoffDate: Date {
-        Calendar.current.date(from: DateComponents(year: 2025, month: 11, day: 26)) ?? .distantPast
+    private struct RefreshScope: Equatable {
+        let account: UUID
+        let store: ObjectIdentifier
     }
 
-    private var cutoffDate: Date {
-        if let d = feedReadCutoffDate { return d }
-        feedReadCutoffDate = defaultCutoffDate
-        return defaultCutoffDate
+    private var refreshScope: RefreshScope {
+        RefreshScope(account: ServerAccountStore.shared.sessionRevision,
+                     store: ObjectIdentifier(SwiftDataStack.modelContext))
     }
 
-    private func isRead(_ feed: Feed) -> Bool {
-        if feed.datePosted < cutoffDate { return true }
-        return readFeedURLList.contains(feed.url.absoluteString)
-    }
-
-    private func hasUnread(_ source: FeedSource) -> Bool {
-        source.feeds.contains { !isRead($0) }
-    }
-
-    private func markAllRead(for source: FeedSource) {
-        let urls = source.feeds
-            .filter { $0.datePosted >= cutoffDate }
-            .map { $0.url.absoluteString }
-        let union = Set(readFeedURLList).union(urls)
-        readFeedURLList = Array(union)
-    }
-
-    var feedsSearched: [Feed] {
-        let feeds: [Feed]
-        if selectedSource == nil {
-            feeds = sourceEntities.flatMap { $0.feeds }
-        } else {
-            feeds = selectedSource?.feeds ?? []
-        }
-
-        guard !searchText.isEmpty else {
-            return feeds
-        }
-
-        let keywords =
-            searchText
-            .lowercased()
-            .split(separator: " ")
-            .map { substring in String(substring) }
-            .filter { keyword in !keyword.isEmpty }
-
-        guard !keywords.isEmpty else {
-            return feeds
-        }
-
-        return feeds.filter { feed in
-            keywords.allSatisfy { keyword in
-                feed.title.lowercased().contains(keyword) || (feed.source?.name.lowercased() ?? "").contains(keyword)
-            }
-        }
-    }
-
-    var feedsSorted: [Feed] {
-        feedsSearched.sorted(by: { feed1, feed2 in feed1.datePosted > feed2.datePosted })
-    }
+    private var readState: FeedReadState { FeedReadState(urls: readURLs, cutoff: cutoff) }
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 12) {
+        let reader = FeedReader(sources: sources, selection: selection, selectedURL: selectedURL, search: search)
+        let state = readState
+        let scope = refreshScope
+        let affected = failures.affected(in: reader)
+        let failureMessage = FeedFailures.message(for: affected)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 8) {
-                        ForEach(sourceEntities, id: \.id) { source in
-                            Button {
-                                if selectedSource == source {
-                                    selectedSource = nil
-                                } else {
-                                    selectedSource = source
-                                }
-                                markAllRead(for: source)
-                            } label: {
-                                Label {
-                                    Text(source.name)
-                                } icon: {
-                                    FeedSourceUnreadIcon(
-                                        imageName: source.image ?? "doc.richtext",
-                                        hasUnread: hasUnread(source)
-                                    )
-                                }
-                                .labelStyle(
-                                    FeedSourceLabelStyle(
-                                        dimmed: selectedSource != nil && selectedSource != source
-                                    )
-                                )
-                            }
-                            .buttonStyle(
-                                FeedSourceButtonStyle(
-                                    selected: selectedSource == source,
-                                    color: Color(hex: source.colorHex ?? "#767676")
-                                )
-                            )
-                        }
+        List {
+            if let refreshError {
+                ListLoadErrorRow(message: refreshError, isLoading: refreshing) { refreshID += 1 }
+            } else if let failureMessage {
+                let targets = Set(affected.map(\.url))
+                VStack(alignment: .leading, spacing: 8) {
+                    ListLoadErrorRow(message: failureMessage, isLoading: refreshing) {
+                        await refresh(retrying: targets, expected: scope)
                     }
-                    .padding(.vertical, 6)
-                }
-
-                MasonryTwoColumnView(
-                    items: feedsSorted,
-                    estimatedHeight: { feed in
-                        feed.imageURL == nil ? 92 : 260
+                    if targets.count > 1 {
+                        Button("Review Sources") { showingSettings = true }
                     }
-                ) { feed in
-                    FeedView(feed: feed)
                 }
+                .buttonStyle(.borderless)
+            }
+            if !reader.sources.isEmpty {
+                filters(reader, state: state)
+                    .listRowSeparator(.hidden)
+            }
 
-                if feedsSearched.isEmpty {
-                    ContentUnavailableView(
-                        "No Feeds",
-                        systemImage: "newspaper",
-                        description: Text(searchText.isEmpty ? "No feeds available" : "No feeds match your search")
-                    )
+            if reader.articles.isEmpty {
+                if reader.sources.isEmpty && !sources.isEmpty {
+                    ContentUnavailableView {
+                        Label("All Sources Hidden", systemImage: "eye.slash")
+                    } actions: {
+                        Button("Choose Sources") { showingSettings = true }
+                    }
+                } else if refreshing {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                } else if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ContentUnavailableView.search(text: search)
+                } else if refreshError == nil, failureMessage == nil {
+                    ContentUnavailableView {
+                        Label("No Articles", systemImage: "newspaper")
+                    } actions: {
+                        Button("Refresh") { refreshID += 1 }
+                    }
+                }
+            } else {
+                ForEach(reader.articles) { article in
+                    FeedView(feed: article, isRead: state.isRead(article)) {
+                        // Read the latest state when navigation completes, not when the row was built.
+                        if !readState.isRead(article) { readURLs = readState.markingRead([article]) }
+                    }
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
         }
-        .searchable(text: $searchText)
+        .listStyle(.plain)
+        .onChange(of: scope) {
+            failures = FeedFailures()
+            refreshError = nil
+        }
+        .onChange(of: reader.selected?.url) { _, url in selectedURL = url }
+        .searchable(text: $search)
         .navigationTitle("Feed")
         .accountToolbar()
-        .task {
-            Task {
-                try await Feed.update()
-            }
-        }
-        .refreshable {
-            Task {
-                try await Feed.update()
-            }
-        }
+        .task(id: refreshID) { await refresh() }
+        .refreshable { await refresh() }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
-                    Task {
-                        try await Feed.update()
-                    }
+                    refreshID += 1
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
+                .disabled(refreshing)
 
                 Button {
-                    showingFeedSettings = true
+                    showingSettings = true
                 } label: {
-                    Label("Feed Settings", systemImage: "gearshape")
+                    Label("Feed Source Settings", systemImage: "gearshape")
                 }
+                .accessibilityIdentifier("feed.settings")
             }
         }
-        .sheet(isPresented: $showingFeedSettings) {
+        .sheet(isPresented: $showingSettings) {
             NavigationStack {
-                FeedSetingsPage(dismissAction: {
-                    showingFeedSettings = false
-                })
+                FeedSettingsPage(failedURLs: failures.urls) { showingSettings = false }
             }
         }
     }
-}
 
-// no mapping needed; Feed is now the persisted model
-
-struct FeedSourceLabelStyle: LabelStyle {
-    var dimmed: Bool = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        VStack(spacing: 6) {
-            configuration.icon
-                .symbolRenderingMode(.hierarchical)
-                .font(.title2)
-                .frame(width: 50, height: 50)
-                .background(
-                    Circle()
-                        .fill(Color(.systemGray6))
-                )
-                .clipShape(Circle())
-
-            configuration.title
-                .font(.caption)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-
-            Spacer()
-        }
-        .frame(width: 64, height: 100)
-        .opacity(dimmed ? 0.35 : 1.0)
-    }
-}
-
-struct FeedSourceButtonStyle: ButtonStyle {
-    var selected: Bool
-    var color: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(color)
-    }
-}
-
-private struct FeedSourceUnreadIcon: View {
-    var imageName: String
-    var hasUnread: Bool
-
-    var body: some View {
-        Image(systemName: imageName)
-            .overlay(alignment: .topTrailing) {
-                if hasUnread {
-                    Circle()
-                        .fill(.blue)
-                        .frame(width: 8, height: 8)
+    private func filters(_ reader: FeedReader, state: FeedReadState) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    sourceButton(selected: reader.selected == nil, url: nil) {
+                        Text("All")
+                    }
+                    ForEach(reader.sources) { source in
+                        let unread = source.feeds.contains { !state.isRead($0) }
+                        sourceButton(selected: reader.selected == source, url: source.url) {
+                            Label(source.name, systemImage: source.image ?? "newspaper")
+                            if unread { Circle().frame(width: 6, height: 6) }
+                        }
+                        .accessibilityValue(unread ? Text("Unread") : Text(""))
+                    }
                 }
             }
-    }
-}
 
-private struct MasonryTwoColumnView<Data: Identifiable, Content: View>: View {
-    let items: [Data]
-    let estimatedHeight: (Data) -> CGFloat
-    @ViewBuilder let content: (Data) -> Content
-
-    private var splitted: (left: [Data], right: [Data]) {
-        var left: [Data] = []
-        var right: [Data] = []
-        var hl: CGFloat = 0
-        var hr: CGFloat = 0
-        for item in items {
-            let h = estimatedHeight(item)
-            if hl <= hr {
-                left.append(item)
-                hl += h
-            } else {
-                right.append(item)
-                hr += h
+            if reader.selected != nil, reader.articles.contains(where: { !state.isRead($0) }) {
+                Button {
+                    readURLs = readState.markingRead(reader.articles)
+                } label: {
+                    Label("Mark Displayed Articles as Read", systemImage: "checkmark.circle")
+                }
+                .font(.subheadline)
+                .buttonStyle(.borderless)
             }
         }
-        return (left, right)
     }
 
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            LazyVStack(spacing: 12) {
-                ForEach(splitted.left) { item in
-                    content(item)
-                }
-            }
-            LazyVStack(spacing: 12) {
-                ForEach(splitted.right) { item in
-                    content(item)
-                }
-            }
+    private func sourceButton<Content: View>(
+        selected: Bool, url: URL?, @ViewBuilder label: () -> Content
+    ) -> some View {
+        Button {
+            selectedURL = url
+        } label: {
+            HStack(spacing: 6, content: label)
+                .font(.subheadline.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color(.systemBackground) : .primary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(selected ? Color.primary : Color(.secondarySystemFill), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @MainActor
+    private func refresh(retrying targets: Set<URL>? = nil, expected: RefreshScope? = nil) async {
+        let scope = refreshScope
+        guard !refreshing, expected == nil || expected == scope else { return }
+        refreshing = true
+        refreshError = nil
+        defer { refreshing = false }
+        var failed = Set<URL>()
+        do {
+            try await Feed.update(only: targets) { scope == refreshScope }
+        } catch let error as FeedRefreshFailure {
+            failed = Set(error.failures.map(\.url))
+        } catch is CancellationError {
+            return
+        } catch {
+            // A catalog failure on Retry must not turn that button into a full refresh.
+            guard !Task.isCancelled, scope == refreshScope, targets == nil else { return }
+            refreshError = error.localizedDescription
+            return
+        }
+        guard !Task.isCancelled, scope == refreshScope else { return }
+        failures.record(failed, retrying: targets)
     }
 }

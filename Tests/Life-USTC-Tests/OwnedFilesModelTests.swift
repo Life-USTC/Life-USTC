@@ -82,7 +82,7 @@ final class OwnedFilesModelTests: XCTestCase {
         XCTAssertEqual(writes.count, 2)
         for request in writes {
             XCTAssertEqual(request.url?.path, "/api/workspace/uploads/file")
-            XCTAssertEqual(try body(request)["filename"] as? String, "Edited notes.pdf")
+            XCTAssertEqual(try RequestBody.json(request)["filename"] as? String, "Edited notes.pdf")
         }
     }
 
@@ -346,11 +346,11 @@ final class OwnedFilesModelTests: XCTestCase {
         await model?.load()
         MockURLProtocol.stubData(bytes)
         _ = await model?.download(id: "file")
-        weak var artifact = model?.preview
-        let file = try XCTUnwrap(artifact?.localURL)
+        let preview = { [weak artifact = model?.preview] in artifact }
+        let file = try XCTUnwrap(preview()?.localURL)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         model = nil
-        XCTAssertNil(artifact)
+        XCTAssertNil(preview())
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
@@ -401,21 +401,5 @@ final class OwnedFilesModelTests: XCTestCase {
     private func query(_ request: URLRequest) -> [String: String] {
         Dictionary(uniqueKeysWithValues: (URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? [])
             .map { ($0.name, $0.value ?? "") })
-    }
-
-    private func body(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                data.append(contentsOf: buffer.prefix(count))
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }

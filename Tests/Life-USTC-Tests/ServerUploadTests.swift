@@ -102,7 +102,7 @@ final class ServerUploadTests: XCTestCase {
             switch request.url?.path {
             case "/api/workspace/uploads":
                 XCTAssertEqual(request.httpMethod, "POST")
-                let body = try self.jsonBody(request)
+                let body = try RequestBody.json(request)
                 XCTAssertEqual(Set(body.keys), ["filename", "contentType", "size"])
                 XCTAssertEqual(body["filename"] as? String, "notes.bin")
                 XCTAssertEqual(body["contentType"] as? String, "application/octet-stream")
@@ -113,13 +113,13 @@ final class ServerUploadTests: XCTestCase {
                 XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Length"), "4")
                 XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/octet-stream")
                 XCTAssertEqual(self.query(request)["key"], self.key)
-                XCTAssertEqual(try self.bodyData(request), self.bytes)
+                XCTAssertEqual(try RequestBody.data(request), self.bytes)
                 XCTAssertFalse(request.httpShouldHandleCookies)
                 XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
                 return try self.response(request, ["success": true])
             case "/api/workspace/uploads/complete":
                 XCTAssertEqual(request.httpMethod, "POST")
-                let body = try self.jsonBody(request)
+                let body = try RequestBody.json(request)
                 XCTAssertEqual(Set(body.keys), ["key", "filename", "contentType"])
                 XCTAssertEqual(body["key"] as? String, self.key)
                 XCTAssertEqual(body["filename"] as? String, "notes.bin")
@@ -352,7 +352,7 @@ final class ServerUploadTests: XCTestCase {
         let rename = try XCTUnwrap(MockURLProtocol.capturedRequests.last)
         XCTAssertEqual(rename.httpMethod, "PATCH")
         XCTAssertEqual(rename.url?.path, "/api/workspace/uploads/server-file")
-        XCTAssertEqual(try jsonBody(rename)["filename"] as? String, "renamed.pdf")
+        XCTAssertEqual(try RequestBody.json(rename)["filename"] as? String, "renamed.pdf")
 
         MockURLProtocol.stubJSON(["error": "Failed to delete upload object"], statusCode: 502)
         do {
@@ -379,7 +379,7 @@ final class ServerUploadTests: XCTestCase {
         XCTAssertTrue(MockURLProtocol.capturedRequests.isEmpty)
         MockURLProtocol.stubJSON(["upload": upload(filename: "name.pdf")])
         _ = try await client.renameUpload(id: "server-file", filename: "\u{feff}name.pdf\u{feff}")
-        XCTAssertEqual(try jsonBody(XCTUnwrap(MockURLProtocol.capturedRequests.last))["filename"] as? String, "name.pdf")
+        XCTAssertEqual(try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last))["filename"] as? String, "name.pdf")
     }
 
     private var quota: [String: Int] { ["maxFileSizeBytes": 1024, "quotaBytes": 4096, "usedBytes": 400] }
@@ -416,24 +416,5 @@ final class ServerUploadTests: XCTestCase {
 
     private func query(_ request: URLRequest) -> [String: String] {
         Dictionary(uniqueKeysWithValues: (URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-    }
-
-    private func jsonBody(_ request: URLRequest) throws -> [String: Any] {
-        try XCTUnwrap(JSONSerialization.jsonObject(with: bodyData(request)) as? [String: Any])
-    }
-
-    private func bodyData(_ request: URLRequest) throws -> Data {
-        if let data = request.httpBody { return data }
-        let stream = try XCTUnwrap(request.httpBodyStream)
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 1024)
-        while stream.hasBytesAvailable {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            if count <= 0 { break }
-            data.append(contentsOf: buffer.prefix(count))
-        }
-        return data
     }
 }

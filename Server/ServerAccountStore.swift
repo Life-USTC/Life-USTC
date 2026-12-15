@@ -14,7 +14,8 @@ import WidgetKit
 
 @Observable
 final class ServerAccountStore {
-    static let shared = ServerAccountStore()
+    static let shared = ServerAccountStore(resetStore: .standard)
+    private static let pendingResetKey = "learningCache.pendingReset"
 
     private(set) var user: ServerUser?
     private(set) var isLoading = false
@@ -25,6 +26,18 @@ final class ServerAccountStore {
     private let learningContext: ModelContext?
     private let isPresentingDemo: () -> Bool
     private var observedClientRevision: UUID?
+    private let clearLearningData: @MainActor (ModelContext?) throws -> Void
+    private let resetStore: UserDefaults?
+    private var resetPending: Bool {
+        didSet {
+            guard oldValue != resetPending else { return }
+            if resetPending {
+                resetStore?.set(true, forKey: Self.pendingResetKey)
+            } else {
+                resetStore?.removeObject(forKey: Self.pendingResetKey)
+            }
+        }
+    }
 
     var isAuthenticated: Bool {
         client.isAuthenticated
@@ -34,14 +47,33 @@ final class ServerAccountStore {
         user?.name ?? user?.username ?? user?.email ?? "User"
     }
 
+    @MainActor
+    var calendarExportSession: CalendarExport.Session? {
+        let context = client.authorizationContext
+        let demo = isPresentingDemo()
+        // A pending notification or a failed cache reset can leave a previous owner's data on disk.
+        guard demo || (observedClientRevision == context.revision && !resetPending) else { return nil }
+        return CalendarExport.Session(
+            revision: context.revision, demo: demo,
+            server: !demo && isAuthenticated ? context.baseURL : nil, userID: user?.id
+        )
+    }
+
     init(
         client: ServerClient = .shared,
         learningContext: ModelContext? = nil,
-        isPresentingDemo: @escaping () -> Bool = { SwiftDataStack.isPresentingDemo }
+        isPresentingDemo: @escaping () -> Bool = { SwiftDataStack.isPresentingDemo },
+        resetStore: UserDefaults? = nil,
+        clearLearningData: @escaping @MainActor (ModelContext?) throws -> Void = {
+            try ServerDataProvider.clearCachedLearningData(context: $0)
+        }
     ) {
         self.client = client
         self.learningContext = learningContext
         self.isPresentingDemo = isPresentingDemo
+        self.resetStore = resetStore
+        self.resetPending = resetStore?.bool(forKey: Self.pendingResetKey) ?? false
+        self.clearLearningData = clearLearningData
         // A signed-out cold start must remove any former owner's disk cache.
         // An existing signed-in session keeps its snapshot available offline.
         observedClientRevision = client.isAuthenticated ? client.sessionRevision : nil
@@ -94,6 +126,7 @@ final class ServerAccountStore {
         do {
             try await ServerDataProvider.refreshLearningData(client: client, context: learningContext)
             guard revision == client.sessionRevision else { return }
+            resetPending = false
             WidgetCenter.shared.reloadAllTimelines()
         } catch is CancellationError {
             return
@@ -117,16 +150,24 @@ final class ServerAccountStore {
 
     @MainActor
     func onSessionChanged() {
-        guard observedClientRevision != client.sessionRevision else { return }
-        observedClientRevision = client.sessionRevision
-        sessionRevision = UUID()
-        user = nil
-        error = nil
-        isLoading = false
-        learningSyncError = nil
+        let revision = client.sessionRevision
+        if observedClientRevision != revision {
+            observedClientRevision = revision
+            sessionRevision = UUID()
+            user = nil
+            error = nil
+            isLoading = false
+            learningSyncError = nil
+        } else if !resetPending {
+            return
+        } else {
+            error = nil
+        }
         if learningContext != nil || client === ServerClient.shared {
+            resetPending = true
             do {
-                try ServerDataProvider.clearCachedLearningData(context: learningContext)
+                try clearLearningData(learningContext)
+                resetPending = false
                 WidgetCenter.shared.reloadAllTimelines()
             } catch {
                 self.error = error.localizedDescription

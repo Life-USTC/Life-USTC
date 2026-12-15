@@ -8,10 +8,11 @@
 import SwiftUI
 
 struct ExamSettingsPage: View {
-    @AppStorage("hiddenExamName", store: UserDefaults.appGroup)
-    var hiddenExamName: [String] = []
+    @AppStorage(ExamOrder.preferenceKey, store: UserDefaults.appGroup)
+    private var hiddenExamName: [String] = []
+    @State private var originalNames: [String] = []
 
-    func delete(at offsets: IndexSet) {
+    private func delete(at offsets: IndexSet) {
         hiddenExamName.remove(atOffsets: offsets)
     }
 
@@ -24,21 +25,21 @@ struct ExamSettingsPage: View {
                 .onDelete(perform: delete)
 
                 Button {
-                    if hiddenExamName.filter(\.isEmpty).isEmpty {
-                        // refuse to add new empty string if there's already an empty location
-                        hiddenExamName.append("")
-                    }
+                    hiddenExamName.append("")
                 } label: {
                     Label("Add new", systemImage: "plus")
                 }
+                .disabled(hiddenExamName.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
             } header: {
-                Text("Exam name to hide").textCase(.none)
+                Text("Show these exams last").textCase(.none)
             } footer: {
-                Text(
-                    "When exam contains these words, they will be shown at the bottom even they comes first in time"
-                )
+                Text("Matching courses appear last within each exam group. Widgets use the same order.")
             }
         }
         .navigationTitle("Exam Settings")
+        .onAppear { originalNames = hiddenExamName }
+        .onDisappear {
+            if originalNames != hiddenExamName { Exam.reloadWidgets() }
+        }
     }
 }

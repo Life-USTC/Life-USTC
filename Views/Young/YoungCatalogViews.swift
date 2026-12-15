@@ -117,7 +117,7 @@ struct YoungEventsListView: View {
         .navigationTitle(
             Text(
                 model.dateUnknown
-                    ? "Activities with unknown dates".localized
+                    ? "Undated activities".localized
                     : "Activities".localized
             )
         )

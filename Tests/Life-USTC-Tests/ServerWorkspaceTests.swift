@@ -56,7 +56,7 @@ final class ServerWorkspaceTests: XCTestCase {
         XCTAssertNil(updated.dueAt)
         var request = try XCTUnwrap(MockURLProtocol.capturedRequests.last)
         XCTAssertEqual(request.httpMethod, "PATCH")
-        var body = try requestBody(request)
+        var body = try RequestBody.json(request)
         XCTAssertTrue(body["content"] is NSNull)
         XCTAssertTrue(body["dueAt"] is NSNull)
         XCTAssertEqual(body["completed"] as? Bool, false)
@@ -64,14 +64,14 @@ final class ServerWorkspaceTests: XCTestCase {
 
         _ = try await client.updateTodo(id: "todo-1", request: UpdateTodoRequest(completed: true))
         request = try XCTUnwrap(MockURLProtocol.capturedRequests.last)
-        body = try requestBody(request)
+        body = try RequestBody.json(request)
         XCTAssertEqual(Set(body.keys), ["completed"])
         XCTAssertEqual(body["completed"] as? Bool, true)
 
         _ = try await client.updateTodo(id: "todo-1", request: UpdateTodoRequest(
             title: "Edited", content: .value("Chapter 2"), priority: "high", dueAt: .value(timestamp)
         ))
-        body = try requestBody(XCTUnwrap(MockURLProtocol.capturedRequests.last))
+        body = try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last))
         XCTAssertEqual(body["title"] as? String, "Edited")
         XCTAssertEqual(body["content"] as? String, "Chapter 2")
         XCTAssertEqual(body["dueAt"] as? String, timestamp)
@@ -86,7 +86,7 @@ final class ServerWorkspaceTests: XCTestCase {
         let create = try XCTUnwrap(MockURLProtocol.capturedRequests.last)
         XCTAssertEqual(create.httpMethod, "POST")
         XCTAssertEqual(create.url?.path, "/api/workspace/todos")
-        XCTAssertEqual(try requestBody(create)["dueAt"] as? String, timestamp)
+        XCTAssertEqual(try RequestBody.json(create)["dueAt"] as? String, timestamp)
         MockURLProtocol.stubJSON(["success": true])
         try await client.deleteTodo(id: id)
         XCTAssertEqual(MockURLProtocol.capturedRequests.last?.httpMethod, "DELETE")
@@ -173,7 +173,7 @@ final class ServerWorkspaceTests: XCTestCase {
         let request = try XCTUnwrap(MockURLProtocol.capturedRequests.first)
         XCTAssertEqual(request.httpMethod, "PUT")
         XCTAssertEqual(request.url?.path, "/api/workspace/homeworks/homework-1/completion")
-        XCTAssertEqual(try requestBody(request)["completed"] as? Bool, true)
+        XCTAssertEqual(try RequestBody.json(request)["completed"] as? Bool, true)
         MockURLProtocol.stubJSON(["completed": false, "completedAt": NSNull()])
         let reopened = try await client.setHomeworkCompletion(id: "homework-1", completed: false)
         XCTAssertFalse(reopened.completed)
@@ -379,21 +379,5 @@ final class ServerWorkspaceTests: XCTestCase {
 
     private func response(_ request: URLRequest, _ body: [String: Any], status: Int = 200) throws -> (HTTPURLResponse, Data) {
         (HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!, try JSONSerialization.data(withJSONObject: body))
-    }
-
-    private func requestBody(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                data.append(contentsOf: buffer.prefix(count))
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }

@@ -7,51 +7,65 @@
 
 import SwiftUI
 
+// Only the loading indicator starts a read. A task on the group also runs
+// when SwiftUI inserts a switch or Retry row and would erase the failed write.
+private struct YoungSubscriptionScope: Equatable {
+    let id: String
+    let accountRevision: UUID
+    let clientRevision: UUID
+}
+
 struct YoungEventSubscriptionPanel: View {
     let youngId: String
 
     @Bindable private var account = ServerAccountStore.shared
     @State private var state: ServerYoungEventSubscriptionState?
-    @State private var loadedRevision: UUID?
-    @State private var isLoading = true
+    @State private var loadedScope: YoungSubscriptionScope?
     @State private var isSaving = false
     @State private var error: String?
     @State private var failedRequest: YoungEventSubscriptionRequest?
 
+    private var scope: YoungSubscriptionScope {
+        YoungSubscriptionScope(id: youngId, accountRevision: account.sessionRevision,
+                               clientRevision: ServerClient.shared.sessionRevision)
+    }
+
     private var currentState: ServerYoungEventSubscriptionState? {
-        account.isAuthenticated && loadedRevision == ServerClient.shared.sessionRevision ? state : nil
+        account.isAuthenticated && loadedScope == scope ? state : nil
     }
 
     var body: some View {
+        let target = scope
+        let failure = loadedScope == target ? error : nil
         Group {
             if !account.isAuthenticated {
                 YoungLoginRequiredView()
             } else {
-                if let error, loadedRevision == ServerClient.shared.sessionRevision {
+                if let error = failure {
                     Text(error).font(.caption).foregroundStyle(.red)
-                    Button("Retry") { Task { await retry() } }.disabled(isLoading || isSaving)
+                    Button("Retry") { Task { await retry(target) } }.disabled(isSaving)
                         .accessibilityIdentifier("young.subscription.retry")
                     YoungReauthorizeButton()
                 }
                 if let state = currentState {
-                    Toggle("Add activity to my calendar", isOn: subscribedBinding).disabled(isSaving || isLoading)
+                    Toggle("Add activity to my calendar", isOn: subscribedBinding).disabled(isSaving)
                         .accessibilityIdentifier("young.subscription.enabled")
                     if state.subscribed {
-                        Toggle("Signup reminder", isOn: remindSignupBinding).disabled(isSaving || isLoading)
+                        Toggle("Signup reminder", isOn: remindSignupBinding).disabled(isSaving)
                             .accessibilityIdentifier("young.subscription.signup")
-                        Toggle("Deadline reminder", isOn: remindDeadlineBinding).disabled(isSaving || isLoading)
+                        Toggle("Deadline reminder", isOn: remindDeadlineBinding).disabled(isSaving)
                             .accessibilityIdentifier("young.subscription.deadline")
-                        Toggle("Start reminder", isOn: remindStartBinding).disabled(isSaving || isLoading)
+                        Toggle("Start reminder", isOn: remindStartBinding).disabled(isSaving)
                             .accessibilityIdentifier("young.subscription.start")
                         Text("This is a personal reminder and calendar subscription. It does not register attendance.")
                             .font(.caption).foregroundStyle(Color.primary)
                     }
-                } else if isLoading {
+                } else if failure == nil {
                     ProgressView().frame(maxWidth: .infinity)
+                        .task(id: target) { await load(target) }
                 }
             }
         }
-        .task(id: account.sessionRevision) { await load() }
     }
 
     private var subscribedBinding: Binding<Bool> {
@@ -67,23 +81,24 @@ struct YoungEventSubscriptionPanel: View {
         Binding(get: { currentState?.remindStart ?? false }, set: { value in Task { await update(remindStart: value) } })
     }
 
-    private func load() async {
-        let revision = ServerClient.shared.sessionRevision
-        if loadedRevision != revision { state = nil; isSaving = false }
-        loadedRevision = revision
+    private func load(_ target: YoungSubscriptionScope) async {
+        guard account.isAuthenticated, target == scope, !Task.isCancelled else { return }
+        guard loadedScope != target || (state == nil && error == nil) else { return }
+        loadedScope = target
+        state = nil
+        isSaving = false
         error = nil
         failedRequest = nil
-        guard account.isAuthenticated else { state = nil; return }
-        isLoading = true
-        defer { if revision == ServerClient.shared.sessionRevision { isLoading = false } }
         do {
-            let result = try await ServerClient.shared.fetchYoungEventSubscription(youngId: youngId)
-            guard revision == ServerClient.shared.sessionRevision, !Task.isCancelled else { return }
+            let result = try await ServerClient.shared.fetchYoungEventSubscription(
+                youngId: target.id, expectedRevision: target.clientRevision
+            )
+            guard loadedScope == target, target == scope, !Task.isCancelled else { return }
             state = result
         } catch is CancellationError {
             return
         } catch {
-            guard revision == ServerClient.shared.sessionRevision, !Task.isCancelled else { return }
+            guard loadedScope == target, target == scope, !Task.isCancelled else { return }
             self.error = error.localizedDescription
         }
     }
@@ -92,37 +107,37 @@ struct YoungEventSubscriptionPanel: View {
         subscribed: Bool? = nil, remindSignup: Bool? = nil,
         remindDeadline: Bool? = nil, remindStart: Bool? = nil
     ) async {
-        guard let current = currentState, !isLoading, !isSaving else { return }
-        let revision = ServerClient.shared.sessionRevision
+        guard let current = currentState, !isSaving, let target = loadedScope else { return }
         let request = YoungEventSubscriptionRequest(subscribed: subscribed ?? current.subscribed,
             remindSignup: remindSignup ?? current.remindSignup, remindDeadline: remindDeadline ?? current.remindDeadline,
             remindStart: remindStart ?? current.remindStart)
         isSaving = true
         error = nil
         failedRequest = nil
-        defer { if revision == ServerClient.shared.sessionRevision { isSaving = false } }
+        defer { if loadedScope == target { isSaving = false } }
         do {
             let result = try await ServerClient.shared.updateYoungEventSubscription(
-                youngId: youngId, subscribed: request.subscribed,
+                youngId: target.id, subscribed: request.subscribed,
                 remindSignup: request.remindSignup ?? current.remindSignup,
                 remindDeadline: request.remindDeadline ?? current.remindDeadline,
-                remindStart: request.remindStart ?? current.remindStart, expectedRevision: revision)
-            guard revision == ServerClient.shared.sessionRevision, !Task.isCancelled else { return }
+                remindStart: request.remindStart ?? current.remindStart, expectedRevision: target.clientRevision)
+            guard loadedScope == target, target == scope, !Task.isCancelled else { return }
             state = result
         } catch is CancellationError {
             return
         } catch {
-            guard revision == ServerClient.shared.sessionRevision, !Task.isCancelled else { return }
+            guard loadedScope == target, target == scope, !Task.isCancelled else { return }
             self.error = error.localizedDescription
             failedRequest = request
         }
     }
 
-    private func retry() async {
+    private func retry(_ target: YoungSubscriptionScope) async {
+        guard account.isAuthenticated, loadedScope == target, target == scope, !isSaving else { return }
         if let request = failedRequest {
             await update(subscribed: request.subscribed, remindSignup: request.remindSignup,
                          remindDeadline: request.remindDeadline, remindStart: request.remindStart)
-        } else { await load() }
+        } else { error = nil }
     }
 }
 
@@ -131,89 +146,96 @@ struct YoungOrganizerFollowPanel: View {
 
     @Bindable private var account = ServerAccountStore.shared
     @State private var state: ServerYoungOrganizerSubscriptionState?
-    @State private var loadedRevision: UUID?
-    @State private var isLoading = true
+    @State private var loadedScope: YoungSubscriptionScope?
     @State private var isSaving = false
     @State private var error: String?
     @State private var failedSubscription: Bool?
 
+    private var scope: YoungSubscriptionScope {
+        YoungSubscriptionScope(id: organizerId, accountRevision: account.sessionRevision,
+                               clientRevision: ServerClient.shared.sessionRevision)
+    }
+
     private var currentState: ServerYoungOrganizerSubscriptionState? {
-        account.isAuthenticated && loadedRevision == ServerClient.shared.sessionRevision ? state : nil
+        account.isAuthenticated && loadedScope == scope ? state : nil
     }
 
     var body: some View {
+        let target = scope
+        let failure = loadedScope == target ? error : nil
         Group {
             if !account.isAuthenticated {
                 YoungLoginRequiredView()
             } else {
-                if let error, loadedRevision == ServerClient.shared.sessionRevision {
+                if let error = failure {
                     Text(error).font(.caption).foregroundStyle(.red)
-                    Button("Retry") { Task { await retry() } }.disabled(isLoading || isSaving)
+                    Button("Retry") { Task { await retry(target) } }.disabled(isSaving)
                         .accessibilityIdentifier("young.follow.retry")
                     YoungReauthorizeButton()
                 }
                 if currentState != nil {
-                    Toggle("Follow organizer", isOn: followBinding).disabled(isSaving || isLoading)
+                    Toggle("Follow organizer", isOn: followBinding).disabled(isSaving)
                         .accessibilityIdentifier("young.follow.enabled")
                     Text("Following this organizer does not subscribe you to its activities.")
                         .font(.caption).foregroundStyle(.secondary)
-                } else if isLoading {
+                } else if failure == nil {
                     ProgressView().frame(maxWidth: .infinity)
+                        .task(id: target) { await load(target) }
                 }
             }
         }
-        .task(id: account.sessionRevision) { await load() }
     }
 
     private var followBinding: Binding<Bool> {
         Binding(get: { currentState?.subscribed ?? false }, set: { value in Task { await update(subscribed: value) } })
     }
 
-    private func load() async {
-        let revision = ServerClient.shared.sessionRevision
-        if loadedRevision != revision { state = nil; isSaving = false }
-        loadedRevision = revision
+    private func load(_ target: YoungSubscriptionScope) async {
+        guard account.isAuthenticated, target == scope, !Task.isCancelled else { return }
+        guard loadedScope != target || (state == nil && error == nil) else { return }
+        loadedScope = target
+        state = nil
+        isSaving = false
         error = nil
         failedSubscription = nil
-        guard account.isAuthenticated else { state = nil; return }
-        isLoading = true
-        defer { if revision == ServerClient.shared.sessionRevision { isLoading = false } }
         do {
-            let result = try await ServerClient.shared.fetchYoungOrganizerSubscription(organizerId: organizerId)
-            guard revision == ServerClient.shared.sessionRevision, !Task.isCancelled else { return }
+            let result = try await ServerClient.shared.fetchYoungOrganizerSubscription(
+                organizerId: target.id, expectedRevision: target.clientRevision
+            )
+            guard loadedScope == target, target == scope, !Task.isCancelled else { return }
             state = result
         } catch is CancellationError {
             return
         } catch {
-            guard revision == ServerClient.shared.sessionRevision, !Task.isCancelled else { return }
+            guard loadedScope == target, target == scope, !Task.isCancelled else { return }
             self.error = error.localizedDescription
         }
     }
 
     private func update(subscribed: Bool) async {
-        guard currentState != nil, !isLoading, !isSaving else { return }
-        let revision = ServerClient.shared.sessionRevision
+        guard currentState != nil, !isSaving, let target = loadedScope else { return }
         isSaving = true
         error = nil
         failedSubscription = nil
-        defer { if revision == ServerClient.shared.sessionRevision { isSaving = false } }
+        defer { if loadedScope == target { isSaving = false } }
         do {
             let result = try await ServerClient.shared.updateYoungOrganizerSubscription(
-                organizerId: organizerId, subscribed: subscribed, expectedRevision: revision)
-            guard revision == ServerClient.shared.sessionRevision, !Task.isCancelled else { return }
+                organizerId: target.id, subscribed: subscribed, expectedRevision: target.clientRevision)
+            guard loadedScope == target, target == scope, !Task.isCancelled else { return }
             state = result
         } catch is CancellationError {
             return
         } catch {
-            guard revision == ServerClient.shared.sessionRevision, !Task.isCancelled else { return }
+            guard loadedScope == target, target == scope, !Task.isCancelled else { return }
             self.error = error.localizedDescription
             failedSubscription = subscribed
         }
     }
 
-    private func retry() async {
+    private func retry(_ target: YoungSubscriptionScope) async {
+        guard account.isAuthenticated, loadedScope == target, target == scope, !isSaving else { return }
         if let failedSubscription { await update(subscribed: failedSubscription) }
-        else { await load() }
+        else { error = nil }
     }
 }
 

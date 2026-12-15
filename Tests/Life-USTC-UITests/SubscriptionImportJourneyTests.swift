@@ -302,14 +302,9 @@ final class SubscriptionImportJourneyTests: XCTestCase {
     @MainActor
     private func open(_ id: String, file: StaticString = #filePath, line: UInt = #line) async throws {
         let button = app.buttons.matching(identifier: id).firstMatch
-        _ = button.waitForExistence(timeout: 2)
-        reveal(button)
-        guard button.waitForExistence(timeout: 10) else {
-            XCTFail("Missing control: \(id)", file: file, line: line)
+        guard app.openJourneyButton(button, named: id, file: file, line: line) else {
             throw InteractionFailure.unavailableControl
         }
-        try await waitFor(button, predicate: "enabled == true AND hittable == true", file: file, line: line)
-        button.tap()
         if id == "subscription_import_preview" {
             try await waitFor(app.keyboards.firstMatch, predicate: "exists == false", file: file, line: line)
         }

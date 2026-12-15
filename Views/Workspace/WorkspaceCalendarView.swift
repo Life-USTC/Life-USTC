@@ -61,7 +61,8 @@ struct WorkspaceCalendarView: View {
                                 Button("Reload semester choices") { Task { await model.loadSemesters() } }
                             }
                         }
-                        ForEach(model.agendaDays) { day in
+                        let agendaDays = model.agendaDays
+                        ForEach(agendaDays) { day in
                             Section {
                                 if day.events.isEmpty {
                                     Text("No events").foregroundStyle(.secondary)
@@ -78,7 +79,7 @@ struct WorkspaceCalendarView: View {
                                 ForEach(undated) { event in WorkspaceEventLink(event: event) }
                             }
                         }
-                        if model.agendaDays.isEmpty && undated.isEmpty && !model.isLoading && model.error == nil {
+                        if agendaDays.isEmpty && undated.isEmpty && !model.isLoading && model.error == nil {
                             ContentUnavailableView("Calendar Empty", systemImage: "calendar",
                                 description: Text("No personal events overlap this period."))
                         }

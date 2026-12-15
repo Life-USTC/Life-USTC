@@ -7,6 +7,28 @@
 
 import Foundation
 
+struct USTCExamSchedule {
+    let day: Date
+    let clock: CampusTimeRange
+
+    init?(_ value: String) {
+        // Isolate the date before reading clocks. A start-only row can otherwise
+        // turn its month and day into a second, invented time.
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let day = ProductCalendar.date(from: String(text.prefix(10))) else { return nil }
+        self.day = day
+
+        let fields = text.dropFirst(10).split(maxSplits: 1, omittingEmptySubsequences: false) {
+            "-–—~～至".contains($0)
+        }
+        clock = CampusTimeRange(start: Self.time(fields.first), end: Self.time(fields.dropFirst().first))
+    }
+
+    private static func time(_ field: Substring?) -> Int? {
+        field?.split(whereSeparator: \.isWhitespace).last.flatMap(CampusTimeRange.hhmm)
+    }
+}
+
 extension USTCSchool {
     @MainActor
     static func updateExam() async throws {
@@ -26,27 +48,6 @@ extension USTCSchool {
 
     @MainActor
     static func updateExamFromUSTC() async throws {
-        func parseDate(from: String) -> (startTime: Date, endTime: Date)? {
-            let dateFormatter = DateFormatter()
-            dateFormatter.dateFormat = "yyyy-MM-dd"
-
-            guard let baseDate = dateFormatter.date(from: String(from.prefix(10))) else { return nil }
-
-            let times = String(from.suffix(11)).matches(of: try! Regex("[0-9]+"))
-                .map { Double($0.0)! }
-
-            if times.count != 4 { return nil }
-
-            let startTime = baseDate.addingTimeInterval(
-                times[0] * 60 * 60 + times[1] * 60
-            )
-            let endTime = baseDate.addingTimeInterval(
-                times[2] * 60 * 60 + times[3] * 60
-            )
-
-            return (startTime, endTime)
-        }
-
         @LoginClient(.ustcAAS) var ustcAASClient: USTCAASClient
 
         if try await !_ustcAASClient.requireLogin() {
@@ -55,9 +56,9 @@ extension USTCSchool {
 
         let exams = try await USTCAASService().fetchExams()
         for examData in exams {
-            guard let parsed = parseDate(from: examData.dateTime) else {
-                continue
-            }
+            guard let schedule = USTCExamSchedule(examData.dateTime) else { continue }
+            let start = schedule.clock.startDate(on: schedule.day)
+            let completion = schedule.clock.completion(on: schedule.day)
 
             let lessonCode = examData.lessonCode
             let courseName = examData.courseName
@@ -68,8 +69,10 @@ extension USTCSchool {
                     $0.lessonCode == lessonCode && $0.courseName == courseName && $0.typeName == typeName
                 },
                 update: { exam in
-                    exam.startDate = parsed.startTime
-                    exam.endDate = parsed.endTime
+                    exam.startDate = start ?? schedule.day
+                    exam.endDate = completion
+                    exam.hasStartTime = start != nil
+                    exam.hasEndTime = schedule.clock.end != nil
                     exam.classRoomName = examData.roomName
                     exam.classRoomBuildingName = examData.buildingName
                     exam.classRoomDistrict = examData.district
@@ -80,8 +83,10 @@ extension USTCSchool {
                         lessonCode: lessonCode,
                         courseName: courseName,
                         typeName: typeName,
-                        startDate: parsed.startTime,
-                        endDate: parsed.endTime,
+                        startDate: start ?? schedule.day,
+                        endDate: completion,
+                        hasStartTime: start != nil,
+                        hasEndTime: schedule.clock.end != nil,
                         classRoomName: examData.roomName,
                         classRoomBuildingName: examData.buildingName,
                         classRoomDistrict: examData.district,

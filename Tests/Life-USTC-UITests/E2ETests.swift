@@ -86,9 +86,11 @@ final class E2ETests: XCTestCase {
             return
         }
         completion.tap()
-        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            !done.exists && !close.exists
-        }, object: nil)
+        // Check both identifiers in a single accessibility query within the original deadline.
+        let remaining = app.buttons.matching(NSPredicate(
+            format: "identifier IN %@", ["onboarding_done_button", "onboarding_close_button"]
+        )).firstMatch
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: remaining)
         XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed,
                        "Onboarding should dismiss before tab navigation")
     }
@@ -203,8 +205,9 @@ final class E2ETests: XCTestCase {
 
         // Navigate to Feed tab
         selectTab("Feed")
-        // Feed tab should load without crash — just verify we navigated
-        sleep(1)
+        XCTAssertTrue(app.buttons["feed.settings"].waitForExistence(timeout: 5))
+        let article = app.descendants(matching: .any).matching(identifier: "feed.article").firstMatch
+        XCTAssertTrue(article.waitForExistence(timeout: 5), "The cached demo feed should be visible")
 
         selectTab("Activities")
         XCTAssertTrue(app.buttons["activities_list"].waitForExistence(timeout: 10))
@@ -267,9 +270,23 @@ final class E2ETests: XCTestCase {
         XCTAssertTrue(exam.waitForExistence(timeout: 10))
         exam.tap()
 
-        sleep(1)
-
-        navigateBack()
+        let back = app.navigationBars.buttons["BackButton"]
+        guard requireJourneyCondition(
+            "The exam list should show both demo courses and allow Back", timeout: 5, condition: {
+                guard let screen = try? self.app.snapshot() else { return false }
+                var expected: Set<String> = ["大学物理 B1", "数学分析 B1"]
+                var pending = screen.children
+                while let node = pending.popLast() {
+                    if node.elementType == .staticText, !node.frame.isEmpty, screen.frame.intersects(node.frame) {
+                        expected.remove(node.label)
+                    }
+                    pending.append(contentsOf: node.children)
+                }
+                return expected.isEmpty && back.exists && back.isEnabled && back.isHittable
+            }
+        ) else { return }
+        back.tap()
+        XCTAssertTrue(exam.isHittable, "Back should return to the exam tile on Features")
     }
 
     @MainActor

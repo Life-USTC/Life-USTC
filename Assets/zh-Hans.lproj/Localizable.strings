@@ -1,5 +1,16 @@
 "Recent" = "最近";
 "Feed" = "通知";
+"Refresh List" = "刷新列表";
+"Couldn’t refresh %@." = "无法刷新“%@”。";
+"Couldn’t refresh %d sources." = "有 %d 个来源未能刷新。";
+"Review Sources" = "查看通知来源";
+"Last refresh failed" = "上次刷新失败";
+"Unread" = "未读";
+"Mark Displayed Articles as Read" = "将当前显示的通知标为已读";
+"All Sources Hidden" = "已隐藏全部通知来源";
+"Choose Sources" = "选择通知来源";
+"No Articles" = "暂无通知";
+"Hidden sources stop refreshing. Turn a source back on to see its saved articles." = "隐藏的来源将停止刷新。重新开启后，可立即查看已缓存的通知。";
 "Home" = "主页";
 "Features" = "应用";
 "Settings" = "设置";
@@ -141,7 +152,6 @@
 "Description" = "说明";
 "More" = "更多";
 "Less" = "收起";
-"No More Exam!" = "暂无考试！";
 
 "Score" = "成绩单";
 "Semester: %@" = "选择学期：%@";
@@ -167,18 +177,16 @@
 "Use reader" = "使用阅读器";
 "General" = "概览";
 "Reader would generaly improve reading experience for web page that aren't optimized for mobile." = "阅读器会改善部分未针对手机优化的网页";
-"Feed source to show" = "显示的通知来源";
-"A reload may be required for this to take effect." = "可能需要重启应用来生效";
 
 "%@ days left" = "%@天后";
 "1 day left" = "明天";
-"Finished" = "已结束";
+"Ended" = "已结束";
 
 "Exam Settings" = "考试设置";
-"Exam name to hide" = "隐藏显示的考试名";
+"Show these exams last" = "将这些考试排在最后";
 "Name" = "名称";
 "Save exams to calendar" = "保存考试日程到日历";
-"When exam contains these words, they will be shown at the bottom even they comes first in time" = "如果考试名称中包含这些词，它们将会被显示在最下方，即使它们的时间比其他考试早";
+"Matching courses appear last within each exam group. Widgets use the same order." = "课程名包含这些关键词的考试会排在各分组最后。小组件也会按此顺序显示。";
 "Add new" = "新增";
 "Health Check" = "健康打卡";
 
@@ -221,7 +229,7 @@
 "%@+%@D" = "%@%@天后";
 "Exams" = "考试";
 "Exam" = "考试";
-"Show upcoming exam" = "显示接下来的考试安排";
+"Show upcoming exams" = "显示接下来的考试安排";
 "Curriculum" = "课表";
 "Show today's curriculum." = "显示今天的课程表";
 "Finished" = "已完成";
@@ -279,7 +287,7 @@
 "Credit: " = "学分：";
 
 "Allow widget to refresh data" = "允许小组件刷新数据";
-"Total: %@ exams" = "共 %@ 场考试";
+"Total: %@" = "共 %@ 场";
 "Total: %@ lectures" = "共 %@ 节课";
 
 "Login to USTC" = "登录到中国科大";
@@ -300,6 +308,7 @@
 "Subscriptions, your personal calendar, and notifications are linked to your Life@USTC account." = "订阅、个人日历和通知与您的 Life@USTC 账户关联。";
 "Sign In" = "登录";
 "Ends %@" = "结束于 %@";
+"Couldn’t load all exams. Try again." = "未能加载全部考试，请重试。";
 "Time unavailable" = "时间未知";
 "Source missing" = "源数据缺失";
 "Open" = "报名中";
@@ -327,7 +336,6 @@
 "%d activities have unknown dates" = "%d 个活动日期未知";
 "These activities are retained even when the source has no date for the selected time basis." = "即使源数据缺少所选时间依据的日期，这些活动仍会保留。";
 "Open activities with no date for the activity time basis." = "打开活动时间未知的活动。";
-"Activities with unknown dates" = "日期未知的活动";
 "No Activities with Unknown Dates" = "没有日期未知的活动";
 "No Activities" = "暂无活动";
 "Every matching activity has a date." = "匹配的活动均有日期。";
@@ -349,8 +357,6 @@
 "Series sessions" = "子活动";
 "Reminder and calendar" = "提醒和日历";
 "Registration" = "报名";
-"Registration is completed on the official Young website." = "报名请在第二课堂官方网站完成。";
-"Open official signup" = "打开官方报名页面";
 "Comments" = "评论";
 "Organizer updates" = "主办方动态";
 "Follow organizer" = "关注主办方";
@@ -577,6 +583,12 @@
 "Sign in to view exams for your subscriptions." = "登录以查看订阅教学班的考试。";
 "No Exams" = "暂无考试";
 "No exams are published for these subscriptions." = "订阅教学班尚未公布考试。";
+"%@ – %@ (next day)" = "%@ – 次日 %@";
+"Starts %@" = "%@ 开始";
+"Started" = "已开始";
+"In progress" = "进行中";
+"Exam room" = "考场";
+"Teaching section" = "教学班";
 "Upcoming exams" = "待进行考试";
 "Past exams" = "历史考试";
 "Exam batch" = "考试批次";
@@ -758,7 +770,11 @@
 "Humidity" = "湿度";
 "Main Campus" = "主校区";
 "Map unavailable" = "暂无地图";
-"Next Available Service" = "下一次可乘班次";
+"Next available service · %@" = "下次发车 · %@";
+"Also on this route" = "同线路其他班次";
+"Departs %@" = "发车时间 %@";
+"Arrives %@" = "到达时间 %@";
+"%@ next day" = "次日 %@";
 "No active weather alerts." = "暂无天气预警。";
 "No map is available for this room code." = "此教室编号暂无可用地图。";
 "No trips for this selection." = "当前选择暂无班次。";
@@ -859,7 +875,19 @@
 
 "Sessions and Security Activity" = "会话与安全活动";
 
-"In source signup list" = "报名列表在列";
+"Undated activities" = "日期未知的活动";
+"Activity status" = "活动状态";
+"Source status" = "校方状态";
+"Signup window" = "报名时间";
+"Upcoming activity" = "活动未开始";
+"Activity in progress" = "活动进行中";
+"Activity ended" = "活动已结束";
+"Registration has not started" = "报名未开始";
+"Registration open" = "报名中";
+"Registration closed" = "报名已结束";
+"Registration availability unknown" = "报名状态待确认";
+"Open Young website" = "打开第二课堂官网";
+"In source signup list" = "在校方报名列表中";
 
 "%d in source signup list" = "%d 项报名列表在列";
 
@@ -907,7 +935,7 @@
 "Activity filters" = "活动筛选";
 "Enter the exact category shown on an activity." = "输入活动中显示的完整类别名称。";
 "Source signup list" = "来源报名列表";
-"Not in source signup list" = "报名列表未在列";
+"Not in source signup list" = "未在校方报名列表中";
 "Source list membership does not indicate whether registration is open." = "是否在来源报名列表中，不代表当前是否可以报名。";
 "Selected organizer" = "已选组织者";
 "Filter by date" = "按日期筛选";
@@ -971,3 +999,13 @@
 "My Uploads" = "我的上传";
 
 "Activity workspace" = "活动工作台";
+
+// Calendar export
+"Saving to Calendar" = "正在保存到日历";
+"Calendar updated." = "日历已更新。";
+"There are no events to save." = "暂时没有可保存的日程。";
+"Allow full calendar access for Life@USTC in Settings, then try again." = "请在“设置”中允许 Life@USTC 完全访问日历，然后重试。";
+"Choose a writable calendar account in Settings, then try again." = "请在“设置”中选择可写入的日历账户，然后重试。";
+"A calendar export is already in progress." = "日程正在导出，请稍候。";
+"Check your account and reload the schedule before saving again." = "请确认当前账户，重新加载日程后再保存。";
+"Could not update the calendar. Please try again." = "无法更新日历，请重试。";

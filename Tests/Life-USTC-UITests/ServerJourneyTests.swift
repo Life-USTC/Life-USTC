@@ -71,7 +71,7 @@ final class ServerJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["section_sign_in"].waitForExistence(timeout: 10))
         waitForRequest(method: "GET", path: "/api/catalog/sections/42")
 
-        returnCampus()
+        returnCampus(through: ["MATH101.01", "Course details", "Catalog"])
         open("discover_catalog")
         XCTAssertTrue(catalog.waitForExistence(timeout: 10))
         catalog.buttons["Teachers"].tap()
@@ -140,7 +140,7 @@ final class ServerJourneyTests: XCTestCase {
         XCTAssertEqual(added.jsonBody["sectionIds"] as? [Int], [7])
         XCTAssertEqual(fixture.subscriptionKinds, [42: "regular", 43: "teaching_assistant"])
 
-        returnCampus()
+        returnCampus(through: ["MATH101.01", "Catalog"])
         selectTab("Workspace", index: 0)
         open("home_subscriptions")
         XCTAssertTrue(app.buttons["subscription_42"].waitForExistence(timeout: 10))
@@ -246,22 +246,7 @@ final class ServerJourneyTests: XCTestCase {
     @MainActor
     private func open(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[identifier]
-        _ = button.waitForExistence(timeout: 2)
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeUp()
-        }
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeDown()
-        }
-        XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing control: \(identifier)", file: file, line: line)
-        let enabledButton = app.buttons.matching(identifier: identifier)
-            .matching(NSPredicate(format: "enabled == true")).firstMatch
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: enabledButton)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed,
-                       "Control did not become available: \(identifier)", file: file, line: line)
-        button.tap()
+        app.openJourneyButton(button, named: identifier, file: file, line: line)
     }
 
     @MainActor
@@ -276,13 +261,8 @@ final class ServerJourneyTests: XCTestCase {
     }
 
     @MainActor
-    private func returnCampus() {
-        for _ in 0..<3 {
-            if app.navigationBars["Campus"].exists { return }
-            let back = app.navigationBars.buttons.matching(NSPredicate(format: "NOT (label IN %@) AND NOT (identifier IN %@)", sidebarLabels, ["account_menu", "account_destination_done"])).firstMatch
-            XCTAssertTrue(back.waitForExistence(timeout: 5))
-            back.tap()
-        }
+    private func returnCampus(through titles: [String]) {
+        PrimaryNavigation.back(through: titles, in: app, timeout: 5)
         XCTAssertTrue(app.navigationBars["Campus"].waitForExistence(timeout: 5))
     }
 
@@ -290,8 +270,6 @@ final class ServerJourneyTests: XCTestCase {
     private func selectTab(_ name: String, index: Int) {
         PrimaryNavigation.select(name, index: index, in: app, timeout: 5)
     }
-
-    private let sidebarLabels = ["Show Sidebar", "Hide Sidebar", "Sidebar", "显示边栏", "隐藏边栏", "边栏"]
 
     private func waitForRequest(method: String, path: String, query: [String: String] = [:]) {
         let predicate = NSPredicate { [weak self] _, _ in

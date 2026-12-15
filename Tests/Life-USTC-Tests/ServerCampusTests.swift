@@ -17,7 +17,7 @@ final class ServerCampusTests: XCTestCase {
         client = nil
     }
 
-    func testPublicCampusEndpointsUseCanonicalLocationsAndCatalogSearchScope() {
+    func testPublicCampusEndpointsUseCanonicalLocationsAndCatalogSearchScope() throws {
         let cases: [(ServerEndpoint, String, [String: String])] = [
             (.campusLinks(locale: "en-us"), "/api/catalog/links", ["locale": "en-us"]),
             (.campusWeather(.main), "/api/catalog/weather", ["locationKey": "ustc-main"]),
@@ -27,22 +27,22 @@ final class ServerCampusTests: XCTestCase {
             (.roomMap(code: "ＧＴ-101"), "/api/catalog/rooms/ＧＴ-101/map", [:]),
         ]
         for (endpoint, path, query) in cases {
-            let request = endpoint.buildURLRequest(baseURL: client.baseURL)
+            let request = try endpoint.buildURLRequest(baseURL: client.baseURL)
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.url?.path, path)
             XCTAssertEqual(queryItems(request), query)
         }
     }
 
-    func testBusRoutesAndNextCarryExplicitStopsVersionAndDayWithoutAmbientPreferences() {
+    func testBusRoutesAndNextCarryExplicitStopsVersionAndDayWithoutAmbientPreferences() throws {
         let query = ServerBusNextQuery(originCampusId: 2, destinationCampusId: 3, dayType: "sunday", includeDeparted: true,
                                        versionKey: "past-version", atTime: "2035-09-15T10:30:00+08:00", locale: "en-us")
-        let next = ServerEndpoint.busNext(query).buildURLRequest(baseURL: client.baseURL)
+        let next = try ServerEndpoint.busNext(query).buildURLRequest(baseURL: client.baseURL)
         XCTAssertEqual(next.url?.path, "/api/catalog/bus/next")
         XCTAssertEqual(queryItems(next), ["originCampusId": "2", "destinationCampusId": "3", "dayType": "sunday",
                                          "includeDeparted": "true", "limit": "50", "versionKey": "past-version",
                                          "atTime": "2035-09-15T10:30:00+08:00", "locale": "en-us"])
-        let routes = ServerEndpoint.busRoutes(origin: 2, destination: 3, versionKey: nil, locale: "zh-cn")
+        let routes = try ServerEndpoint.busRoutes(origin: 2, destination: 3, versionKey: nil, locale: "zh-cn")
             .buildURLRequest(baseURL: client.baseURL)
         XCTAssertEqual(queryItems(routes), ["originCampusId": "2", "destinationCampusId": "3", "locale": "zh-cn"])
     }
@@ -54,8 +54,9 @@ final class ServerCampusTests: XCTestCase {
         XCTAssertTrue(body["preferredOriginCampusId"] is NSNull)
         XCTAssertTrue(body["preferredDestinationCampusId"] is NSNull)
         XCTAssertEqual(body["showDepartedTrips"] as? Bool, false)
-        XCTAssertEqual(ServerEndpoint.setBusPreferences(preference).path, "/api/workspace/bus-preferences")
-        XCTAssertEqual(ServerEndpoint.setBusPreferences(preference).method, "POST")
+        let request = try ServerEndpoint.setBusPreferences(preference).buildURLRequest(baseURL: client.baseURL)
+        XCTAssertEqual(request.url?.path, "/api/workspace/bus-preferences")
+        XCTAssertEqual(request.httpMethod, "POST")
     }
 
     func testPinUsesJsonBatchAndReturnsTheServerEvictionOrder() async throws {
@@ -65,7 +66,7 @@ final class ServerCampusTests: XCTestCase {
         XCTAssertEqual(request.url?.path, "/api/workspace/link-pins/batch")
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
-        let items = try body(request)["items"] as? [[String: String]]
+        let items = try RequestBody.json(request)["items"] as? [[String: String]]
         XCTAssertEqual(items, [["slug": "new", "action": "pin"]])
         XCTAssertEqual(result.pinnedSlugs, ["b", "c", "d", "new"])
     }
@@ -167,7 +168,7 @@ final class ServerCampusTests: XCTestCase {
         MockURLProtocol.requestHandler = { request in
             if request.url?.path == "/api/catalog/bus" { return try self.response(request, self.timetable()) }
             if request.httpMethod == "POST" {
-                XCTAssertEqual(try self.body(request)["showDepartedTrips"] as? Bool, false)
+                XCTAssertEqual(try RequestBody.json(request)["showDepartedTrips"] as? Bool, false)
                 return try self.response(request, ["preference": self.preference(origin: 2, showDeparted: false)])
             }
             return try self.response(request, ["preference": self.preference(origin: 2, showDeparted: true)])
@@ -187,6 +188,80 @@ final class ServerCampusTests: XCTestCase {
 
     @MainActor
     func testInvalidBusSelectionClearsLoadingBeforePreviousRequestsFinish() async throws {
+        try await withDeferredBusClient { client in
+            let invalidDestinations: [Int?] = [1, nil]
+            for destination in invalidDestinations {
+                let model = ServerBusPlannerModel(client: client)
+                model.selectOrigin(1)
+                model.selectDestination(2)
+                let previous = await startRefresh(model)
+                XCTAssertTrue(model.isLoadingDepartures)
+
+                model.selectDestination(destination)
+                await model.refreshDepartures(locale: "en-us")
+                XCTAssertFalse(model.isLoadingDepartures, "Invalid selection must stop loading immediately")
+                XCTAssertEqual(DeferredBusURLProtocol.requests.count, 2)
+                XCTAssertNil(model.next)
+                XCTAssertNil(model.routeResult)
+
+                try await previous.complete("Old")
+                XCTAssertFalse(model.isLoadingDepartures, "The previous query must not leave loading active")
+                XCTAssertNil(model.next)
+                XCTAssertNil(model.routeResult)
+            }
+        }
+    }
+
+    @MainActor
+    func testBusRefreshKeepsRowsUntilReplacementAndIgnoresOlderSameRouteResponse() async throws {
+        try await withDeferredBusClient { client in
+            let model = ServerBusPlannerModel(client: client)
+            model.selectOrigin(1)
+            model.selectDestination(2)
+            try await startRefresh(model).complete("Initial")
+            let earlier = await startRefresh(model)
+            XCTAssertEqual(model.next?.message, "Initial")
+            XCTAssertNotNil(model.routeResult)
+            XCTAssertFalse(model.isLoadingDepartures)
+
+            try await startRefresh(model).complete("Latest")
+            try await earlier.complete("Outdated")
+            XCTAssertEqual(model.next?.message, "Latest")
+            try await startRefresh(model).complete("Offline", status: 503)
+            XCTAssertNil(model.next)
+            XCTAssertNotNil(model.departureError)
+            XCTAssertFalse(model.isLoadingDepartures)
+        }
+    }
+
+    @MainActor
+    func testChangingRouteLocaleOrSessionClearsPreviouslyDisplayedBusTimes() async throws {
+        try await withDeferredBusClient { client in
+            let model = ServerBusPlannerModel(client: client)
+            model.selectOrigin(1)
+            model.selectDestination(2)
+            try await startRefresh(model).complete("Original")
+            model.reverse()
+            let reverse = await startRefresh(model)
+            XCTAssertNil(model.next)
+            XCTAssertNil(model.routeResult)
+            try await reverse.complete("Reversed")
+            XCTAssertEqual(model.next?.message, "Reversed")
+
+            let localized = await startRefresh(model, locale: "zh-cn")
+            XCTAssertNil(model.next)
+            try await localized.complete("新班次")
+            XCTAssertEqual(model.next?.message, "新班次")
+            client.clearTokens()
+            let signedOut = await startRefresh(model, locale: "zh-cn")
+            XCTAssertNil(model.next)
+            try await signedOut.complete("Signed out")
+            XCTAssertEqual(model.next?.message, "Signed out")
+        }
+    }
+
+    @MainActor
+    private func withDeferredBusClient(_ run: @MainActor (ServerClient) async throws -> Void) async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [DeferredBusURLProtocol.self]
         let session = URLSession(configuration: configuration)
@@ -197,39 +272,20 @@ final class ServerCampusTests: XCTestCase {
             DeferredBusURLProtocol.requests = []
             DeferredBusURLProtocol.onRequest = nil
         }
-        let invalidDestinations: [Int?] = [1, nil]
-        for destination in invalidDestinations {
-            DeferredBusURLProtocol.requests = []
-            let started = expectation(description: "Both departure requests started")
-            started.expectedFulfillmentCount = 2
-            DeferredBusURLProtocol.onRequest = { started.fulfill() }
-            let model = ServerBusPlannerModel(client: client)
-            model.selectOrigin(1)
-            model.selectDestination(2)
-            let previous = Task { await model.refreshDepartures(locale: "en-us") }
-            defer { previous.cancel() }
-            await fulfillment(of: [started], timeout: 2)
-            DeferredBusURLProtocol.onRequest = nil
-            XCTAssertTrue(model.isLoadingDepartures)
+        try await run(client)
+    }
 
-            model.selectDestination(destination)
-            await model.refreshDepartures(locale: "en-us")
-            XCTAssertFalse(model.isLoadingDepartures, "Invalid selection must stop loading immediately")
-            XCTAssertEqual(DeferredBusURLProtocol.requests.count, 2)
-            XCTAssertNil(model.next)
-            XCTAssertNil(model.routeResult)
-
-            for request in DeferredBusURLProtocol.requests {
-                let body: [String: Any] = request.request.url?.path == "/api/catalog/bus/routes"
-                    ? ["total": 0, "routes": []]
-                    : ["atTime": "2035-09-15T10:30:00+08:00", "dayType": "weekday", "totalRoutes": 0, "departures": []]
-                try request.complete(body)
-            }
-            await previous.value
-            XCTAssertFalse(model.isLoadingDepartures, "The previous query must not leave loading active")
-            XCTAssertNil(model.next)
-            XCTAssertNil(model.routeResult)
-        }
+    @MainActor
+    private func startRefresh(_ model: ServerBusPlannerModel, locale: String = "en-us") async -> PendingBusRefresh {
+        DeferredBusURLProtocol.requests = []
+        let started = expectation(description: "Both departure requests started")
+        started.expectedFulfillmentCount = 2
+        DeferredBusURLProtocol.onRequest = { started.fulfill() }
+        let task = Task { await model.refreshDepartures(locale: locale) }
+        await fulfillment(of: [started], timeout: 2)
+        DeferredBusURLProtocol.onRequest = nil
+        if DeferredBusURLProtocol.requests.count != 2 { task.cancel() }
+        return PendingBusRefresh(task: task, requests: DeferredBusURLProtocol.requests)
     }
 
     func testWeatherRetainsAbsentObservationAndUnknownTemperature() throws {
@@ -377,26 +433,28 @@ final class ServerCampusTests: XCTestCase {
     private func queryItems(_ request: URLRequest) -> [String: String] {
         Dictionary(uniqueKeysWithValues: (URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
     }
-    private func body(_ request: URLRequest) throws -> [String: Any] {
-        let data: Data
-        if let body = request.httpBody { data = body }
-        else if let stream = request.httpBodyStream {
-            stream.open()
-            defer { stream.close() }
-            var bytes = Data()
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                bytes.append(buffer, count: count)
-            }
-            data = bytes
-        } else { data = Data() }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-    }
     private func response(_ request: URLRequest, _ object: [String: Any], status: Int = 200) throws -> (HTTPURLResponse, Data) {
         (HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!,
          try JSONSerialization.data(withJSONObject: object))
+    }
+}
+
+@MainActor
+private struct PendingBusRefresh {
+    let task: Task<Void, Never>
+    let requests: [DeferredBusURLProtocol]
+
+    func complete(_ message: String, status: Int = 200) async throws {
+        defer { task.cancel() }
+        for request in requests {
+            if request.request.url?.path == "/api/catalog/bus/routes" {
+                try request.complete(["total": 0, "routes": []])
+            } else {
+                try request.complete(["atTime": "2035-09-15T10:30:00+08:00", "dayType": "weekday", "totalRoutes": 0,
+                                      "departures": [], "message": message], status: status)
+            }
+        }
+        await task.value
     }
 }
 
@@ -417,8 +475,8 @@ private final class DeferredBusURLProtocol: URLProtocol {
     override func stopLoading() {}
 
     @MainActor
-    func complete(_ json: [String: Any]) throws {
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200,
+    func complete(_ json: [String: Any], status: Int = 200) throws {
+        let response = HTTPURLResponse(url: request.url!, statusCode: status,
                                        httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: try JSONSerialization.data(withJSONObject: json))

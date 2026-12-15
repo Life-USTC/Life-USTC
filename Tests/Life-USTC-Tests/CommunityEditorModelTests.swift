@@ -145,7 +145,7 @@ final class CommunityEditorModelTests: XCTestCase {
         let saved = await model.save()
         XCTAssertTrue(saved)
         let write = try XCTUnwrap(MockURLProtocol.capturedRequests.first { $0.httpMethod == "POST" })
-        XCTAssertEqual(try requestBody(write)["content"] as? String, "")
+        XCTAssertEqual(try RequestBody.json(write)["content"] as? String, "")
         XCTAssertEqual(model.description?.content, "")
     }
 
@@ -261,7 +261,7 @@ final class CommunityEditorModelTests: XCTestCase {
         XCTAssertTrue(model.hasSaved)
         XCTAssertEqual(model.savedHomework?.title, "Edited title")
         XCTAssertEqual(model.submissionDueAt, original.submissionDueAt)
-        XCTAssertEqual(try requestBody(XCTUnwrap(MockURLProtocol.capturedRequests.last)).keys.sorted(), ["title"])
+        XCTAssertEqual(try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last)).keys.sorted(), ["title"])
         let before = MockURLProtocol.capturedRequests.count
         let repeated = await model.save()
         XCTAssertFalse(repeated)
@@ -298,7 +298,7 @@ final class CommunityEditorModelTests: XCTestCase {
         MockURLProtocol.stubJSON(["success": true, "homework": homework()])
         let saved = await model.save()
         XCTAssertTrue(saved)
-        let body = try requestBody(XCTUnwrap(MockURLProtocol.capturedRequests.last))
+        let body = try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last))
         XCTAssertEqual(Set(body.keys), ["description", "publishedAt", "submissionStartAt", "submissionDueAt"])
         for key in body.keys { XCTAssertTrue(body[key] is NSNull) }
     }
@@ -334,7 +334,7 @@ final class CommunityEditorModelTests: XCTestCase {
         let saved = await model.save()
         XCTAssertTrue(saved)
         XCTAssertNil(model.error)
-        let body = try requestBody(XCTUnwrap(MockURLProtocol.capturedRequests.last))
+        let body = try RequestBody.json(XCTUnwrap(MockURLProtocol.capturedRequests.last))
         XCTAssertEqual(body["sectionJwId"] as? Int, 202)
         XCTAssertNil(body["sectionId"])
         XCTAssertEqual(body["title"] as? String, "Assignment")
@@ -451,21 +451,5 @@ final class CommunityEditorModelTests: XCTestCase {
     private func query(_ request: URLRequest) -> [String: String] {
         Dictionary(uniqueKeysWithValues: (URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? [])
             .map { ($0.name, $0.value ?? "") })
-    }
-
-    private func requestBody(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 1024)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                data.append(contentsOf: buffer.prefix(count))
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }

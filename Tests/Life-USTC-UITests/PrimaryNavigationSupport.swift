@@ -20,6 +20,24 @@ enum PrimaryNavigation {
         }
     }
 
+    /// The next bar also confirms that the previous tap finished navigating.
+    static func back(
+        through titles: [String], in app: XCUIApplication, timeout: TimeInterval,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        for title in titles {
+            let button = app.navigationBars[title].buttons["BackButton"]
+            let actionable = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "exists == true AND enabled == true AND hittable == true"),
+                object: button)
+            guard XCTWaiter.wait(for: [actionable], timeout: timeout) == .completed else {
+                XCTFail("Back button unavailable in \(title)", file: file, line: line)
+                return
+            }
+            button.tap()
+        }
+    }
+
     static func openAccount(_ destination: String, in app: XCUIApplication, timeout: TimeInterval = 10) {
         let menu = accountControl("account_menu", in: app)
         let actionable = NSPredicate(format: "hittable == true")

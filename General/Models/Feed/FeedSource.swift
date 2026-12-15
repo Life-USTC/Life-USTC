@@ -5,10 +5,8 @@
 //  Created by Tiankai Ma on 2023/8/24.
 //
 
-import FeedKit
 import SwiftData
 import SwiftUI
-import SwiftyJSON
 
 @Model
 final class FeedSource {
@@ -32,8 +30,7 @@ final class FeedSource {
         name: String,
         detailText: String? = nil,
         image: String? = nil,
-        colorHex: String? = nil,
-        feed: [Feed] = []
+        colorHex: String? = nil
     ) {
         self.url = url
         self.name = name
@@ -45,39 +42,44 @@ final class FeedSource {
 
 extension FeedSource {
     @MainActor
-    static func update() async throws {
-        if SwiftDataStack.isPresentingDemo { return }
-
-        let (data, _) = try await URLSession.shared.data(
-            from: SchoolSystem.current.remoteFeedURL
+    @discardableResult
+    static func update() async throws -> [FeedSource] {
+        guard !SwiftDataStack.isPresentingDemo else { return [] }
+        return try await update(
+            from: SchoolSystem.current.remoteFeedURL,
+            session: .shared,
+            context: SwiftDataStack.modelContext
         )
-        let json = try JSON(data: data)
+    }
 
-        for sourceJSON in json["sources"].arrayValue {
-            let sourceURL = URL(string: sourceJSON["url"].stringValue)!
-            let sourceName = sourceJSON["locales"]["zh"].stringValue
-            let sourceDescription = sourceJSON["description"].stringValue
-            let sourceImage = sourceJSON["icons"]["sf-symbols"].stringValue
-            let sourceColor = sourceJSON["color"].stringValue
-
-            try SwiftDataStack.modelContext.upsert(
+    @MainActor
+    static func update(from url: URL, session: URLSession, context: ModelContext) async throws -> [FeedSource] {
+        // Validate the complete catalog before changing any cached sources.
+        let catalog = try await FeedCatalog.load(from: url, session: session)
+        try Task.checkCancellation()
+        let sources = try catalog.map { entry in
+            let sourceURL = entry.url
+            return try context.upsert(
                 predicate: #Predicate<FeedSource> { $0.url == sourceURL },
                 update: { source in
-                    source.name = sourceName
-                    source.detailText = sourceDescription
-                    source.image = sourceImage
-                    source.colorHex = sourceColor
+                    source.name = entry.locales.zh
+                    source.detailText = entry.description
+                    source.image = entry.icons?.symbol
+                    source.colorHex = entry.color
                 },
                 create: {
                     FeedSource(
                         url: sourceURL,
-                        name: sourceName,
-                        detailText: sourceDescription,
-                        image: sourceImage,
-                        colorHex: sourceColor
+                        name: entry.locales.zh,
+                        detailText: entry.description,
+                        image: entry.icons?.symbol,
+                        colorHex: entry.color
                     )
-                }
+                },
+                save: false
             )
         }
+        if !sources.isEmpty { try context.save() }
+        return sources
     }
 }

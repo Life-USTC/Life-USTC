@@ -39,7 +39,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         app.launch()
         openYoung()
         open("activities_list")
-        assertText("Campus workshop · 智 · 校级")
+        assertText("Campus workshop · 智育 · 校级")
         assertText("Campus workshop · 未来模块 · 国际级")
         let search = app.searchFields.firstMatch
         reveal(search)
@@ -53,19 +53,10 @@ final class YoungCampusJourneyTests: XCTestCase {
         XCTAssertTrue(category.waitForExistence(timeout: 10))
         category.tap()
         category.typeText("Campus workshop\n")
-        try chooseFilter("module", value: "智")
+        try chooseFilter("module", value: "智育")
         try chooseFilter("activityLevel", value: "校级")
         try chooseFilter("timeBasis", value: "Registration window")
-        let dateRange = app.switches["young.filters.dateRange"]
-        reveal(dateRange)
-        XCTAssertTrue(dateRange.waitForExistence(timeout: 10), "Missing switch: young.filters.dateRange")
-        let nativeDateRange = dateRange.switches.element
-        XCTAssertTrue(nativeDateRange.exists, "Missing native date-range switch")
-        let dateRangeReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: nativeDateRange)
-        XCTAssertEqual(XCTWaiter.wait(for: [dateRangeReady], timeout: 10), .completed)
-        XCTAssertEqual(dateRange.value as? String, "0")
-        // Tap the off-position thumb once and read the resulting value from the identified Toggle.
-        nativeDateRange.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        guard let dateRange = enableSwitch("young.filters.dateRange") else { return }
         waitUntil { dateRange.value as? String == "1" }
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10))
         try chooseFilter("active", value: "In source signup list")
@@ -141,7 +132,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         open("young.filters.organizers.retry")
         try chooseFilter("organizer", value: "Student Arts Association",
                          optionID: "young.filters.organizer.option.\(PublicDiscoveryHTTPState.artsOrganizer)")
-        try chooseFilter("module", value: "智")
+        try chooseFilter("module", value: "智育")
         open("young.filters.apply")
         waitForRequest("GET", "/api/catalog/young-events", query: ["organizerId": PublicDiscoveryHTTPState.artsOrganizer, "module": "智"])
         assertText("There are no activities matching this filter.")
@@ -167,6 +158,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         let signup = app.descendants(matching: .any).matching(identifier: "young.signup").firstMatch
         reveal(signup)
         XCTAssertTrue(signup.exists)
+        XCTAssertTrue(signup.label.contains("Open Young website"))
         let subscription = switchControl("young.subscription.enabled")
         XCTAssertLessThan(signup.frame.minY, subscription.frame.minY)
         for hidden in ["Registered", "Graduate students only", "800-414-186", "External sponsor fixture",
@@ -258,15 +250,22 @@ final class YoungCampusJourneyTests: XCTestCase {
         openText("Science Communication Workshop")
         _ = switchControl("young.subscription.deadline")
         waitForRequest("GET", path)
-        toggle("young.subscription.deadline")
+        guard enableSwitch("young.subscription.deadline") != nil else { return }
         assertText("Workspace fixture unavailable")
         XCTAssertEqual(switchControl("young.subscription.deadline").value as? String, "0")
+        XCTAssertEqual(fixture.requests.filter { $0.path == path }.map(\.method), ["GET", "PUT"])
         open("young.subscription.retry")
         waitUntil { self.fixture.requests.filter { $0.method == "PUT" && $0.path == path }.count == 2 }
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"),
                                                 object: switchControl("young.subscription.deadline"))
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 10), .completed)
-        let writes = fixture.requests.filter { $0.method == "PUT" && $0.path == path }
+        let attempts = fixture.requests.filter { $0.path == path }
+        XCTAssertEqual(attempts.map(\.method), ["GET", "PUT", "PUT"])
+        let writes = attempts.filter { $0.method == "PUT" }
+        guard writes.count == 2 else {
+            XCTFail("Expected one reminder write and one explicit retry")
+            return
+        }
         XCTAssertEqual(writes[0].jsonBody as NSDictionary, writes[1].jsonBody as NSDictionary)
         XCTAssertEqual(writes[1].jsonBody["subscribed"] as? Bool, true)
         XCTAssertEqual(writes[1].jsonBody["remindSignup"] as? Bool, true)
@@ -311,6 +310,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         waitForRequest("PUT", followPath)
         XCTAssertEqual(fixture.requests.last { $0.method == "PUT" && $0.path == followPath }?.jsonBody["subscribed"] as? Bool, false)
         assertText("Following this organizer does not subscribe you to its activities.")
+        XCTAssertEqual(fixture.requests.filter { $0.path == followPath }.map(\.method), ["GET", "PUT"])
         capture("YoungOrganizer")
         back()
         assertText("No Followed Organizers")
@@ -387,8 +387,8 @@ final class YoungCampusJourneyTests: XCTestCase {
                               optionID: String? = nil,
                               file: StaticString = #filePath, line: UInt = #line) throws {
         let pickerID = "young.filters.\(field)"
-        let picker = app.buttons[pickerID]
         let form = app.collectionViews["young.filters.form"]
+        let picker = form.buttons[pickerID]
         open(pickerID, scrollContainer: form, file: file, line: line)
         let option: XCUIElement
         if let optionID {
@@ -467,17 +467,16 @@ final class YoungCampusJourneyTests: XCTestCase {
     @MainActor
     private func open(_ id: String, scrollContainer: XCUIElement? = nil, tapVisibleRowCenter: Bool = false,
                       file: StaticString = #filePath, line: UInt = #line) {
-        let button = app.buttons[id]
+        let button = scrollContainer?.buttons[id] ?? app.buttons[id]
         let container = tapVisibleRowCenter ? app.collectionViews.firstMatch : scrollContainer
         if let container {
             XCTAssertTrue(container.exists, "Missing scroll container: \(id)", file: file, line: line)
         }
         reveal(button, within: container, clearOfNavigation: tapVisibleRowCenter)
         XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing control: \(id)", file: file, line: line)
-        let enabledButton = app.buttons.matching(identifier: id)
-            .matching(NSPredicate(format: "enabled == true")).firstMatch
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: enabledButton)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Unavailable control: \(id)", file: file, line: line)
+        guard requireJourneyCondition("Unavailable control: \(id)", timeout: 10, condition: {
+            button.isEnabled && button.isHittable
+        }, file: file, line: line) else { return }
         if let container {
             XCTAssertTrue(rowViewport(container, clearOfNavigation: tapVisibleRowCenter).contains(button.frame),
                           "Clipped control: \(id)", file: file, line: line)
@@ -511,6 +510,33 @@ final class YoungCampusJourneyTests: XCTestCase {
         reveal(outer)
         XCTAssertTrue(outer.waitForExistence(timeout: 10), "Missing switch: \(id)")
         return outer.switches.firstMatch.exists ? outer.switches.firstMatch : outer
+    }
+
+    @MainActor
+    private func enableSwitch(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement? {
+        let row = app.switches[id]
+        reveal(row)
+        guard row.waitForExistence(timeout: 10) else {
+            XCTFail("Missing switch: \(id)", file: file, line: line)
+            return nil
+        }
+        let switches = row.switches
+        guard switches.element.exists else {
+            XCTFail("Missing native switch: \(id)", file: file, line: line)
+            return nil
+        }
+        let offSwitch = switches.matching(NSPredicate(format: "enabled == true AND value == '0'")).element
+        guard requireJourneyCondition(
+            "Expected an enabled, hittable switch in the off position: \(id)",
+            timeout: 10, condition: { offSwitch.isHittable }, file: file, line: line
+        ) else { return nil }
+        guard row.value as? String == "0" else {
+            XCTFail("Expected switch to be off: \(id)", file: file, line: line)
+            return nil
+        }
+        // One stationary press on the native thumb. Each caller verifies the resulting action.
+        offSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.2)
+        return row
     }
 
     @MainActor

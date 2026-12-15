@@ -13,3 +13,8 @@
 **/build/
 **/screenshots/
 buildServer.json
+
+/.agent-work/
+/Packages/LifeClientCore/.build/
+/Packages/LifeClientCore/Frameworks/
+/Packages/LifeClientCore/Tests/LifeClientCoreTests/Fixtures/

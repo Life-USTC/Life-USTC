@@ -125,6 +125,7 @@ struct ServerSubscribedSection: Codable, Identifiable {
     let jwId: Int
     let code: String
     let kind: ServerSubscriptionKind
+    let retiredAt: Date?
 }
 
 struct ImportSubscriptionsResponse: Codable {

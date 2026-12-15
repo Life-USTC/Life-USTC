@@ -2,14 +2,13 @@ import contextlib
 import importlib.util
 import io
 import json
-from pathlib import Path
 import struct
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
 import zlib
-
+from pathlib import Path
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "export_server_screenshots.py"
 SPEC = importlib.util.spec_from_file_location("export_server_screenshots", SCRIPT)
@@ -65,6 +64,115 @@ class ScreenshotExporterTests(unittest.TestCase):
             self.attachments, self.output, self.coverage)
         return exporter.write_gallery(self.output, self.coverage, captures, count, errors,
                                       outcome, "https://github.com/org/repo/actions/runs/1", "abc123")
+
+    def identity_record(self, locale, captures):
+        language = {"en": "English", "zh-Hans": "Chinese"}[locale]
+        identifier = f"CatalogIdentityAcceptanceTests/test{language}IdentityAcrossNativeAdoptionPoints()"
+        records = []
+        for name, interval in captures:
+            records.append(attachment(name, name + ".png"))
+            (self.attachments / (name + ".png")).write_bytes(png_with_exif())
+            if interval is not None:
+                page = name.removeprefix(f"catalog-identity-{locale}-")
+                records.append(attachment(page, name + ".txt",
+                                          suggestedHumanReadableName=f"{page}-geometry_0_{UUID}.txt"))
+                (self.attachments / (name + ".txt")).write_text(f"label=fixture\ncovered={interval}")
+        return test_record(*records, identifier=identifier)
+
+    def test_catalog_identity_requires_both_locales_and_keeps_overflow(self):
+        coverage = exporter.catalog_identity_coverage()
+        self.assertEqual([len(group["required"]) for group in coverage], [48, 48])
+        records = []
+        for group in coverage:
+            captures = {name: "0.0...100.0/100.0" if "-Part" in name else None
+                        for name in group["required"]}
+            if group["id"] == "en":
+                captures["catalog-identity-en-CourseDetail-Field1-Part1"] = "0.0...65.0/100.0"
+                captures["catalog-identity-en-CourseDetail-Field1-Part2"] = "55.0...100.0/100.0"
+            records.append(self.identity_record(group["id"], captures.items()))
+        records.append(test_record(attachment("catalog-identity-en-Failure", "failed.png"),
+                                   attachment("after-workspace-Home-iPhone", "unrelated.png")))
+        self.manifest(records)
+        captures, count, errors = exporter.collect_screenshots(
+            self.attachments, self.output, coverage, "catalog-identity-")
+        self.assertEqual(count, 192)
+        self.assertEqual(len(captures), 97)
+        self.assertEqual(errors, [])
+        overflow = next(item for item in captures if item["name"].endswith("-Part2"))
+        self.assertEqual(overflow["visible_range"], {"from": 55, "to": 100, "height": 100})
+        self.assertEqual(sum(item["group"] == "en" for item in captures), 49)
+        report = exporter.write_gallery(self.output, coverage, captures, count, errors,
+                                        "success", "", "", "iPad")
+        self.assertEqual(report["status"], "complete")
+        self.assertFalse((self.output / "images/failed.png").exists())
+        report = exporter.write_gallery(self.output, coverage, captures[:-1], count, errors,
+                                        "success", "", "", "iPad")
+        self.assertEqual(report["status"], "incomplete")
+
+    def test_identity_rejects_missing_or_invalid_segments_even_when_part_one_exists(self):
+        field = "catalog-identity-en-CourseDetail-Field1-Part"
+        first = (field + "1", "0.0...65.0/100.0")
+        cases = [
+            ([(field + "1", None)], "Missing unique geometry"),
+            ([first], "Incomplete coverage"),
+            ([first, (field + "2", "66.0...100.0/100.0")], "Discontinuous coverage"),
+            ([first, (field + "3", "55.0...100.0/100.0")], "Discontinuous coverage"),
+            ([first, (field + "2", "55.0...90.0/90.0")], "Inconsistent field height"),
+            ([first, (field + "2", "55.0...120.0/120.0")], "Inconsistent field height"),
+            ([first, (field + "2", "55.0...inf/inf")], "Invalid geometry"),
+            ([first, (field + "2", "invalid")], "Invalid geometry"),
+            ([first, first], "Duplicate geometry"),
+        ]
+        for parts, expected_error in cases:
+            with self.subTest(parts=parts):
+                self.manifest([self.identity_record("en", parts)])
+                _, _, errors = exporter.collect_screenshots(
+                    self.attachments, self.output, exporter.catalog_identity_coverage(), "catalog-identity-")
+                self.assertIn(expected_error, " ".join(errors))
+
+    def test_identity_allows_floating_point_noise_from_native_frame_subtraction(self):
+        field = "catalog-identity-en-CourseDetail-Field1-Part"
+        self.manifest([self.identity_record("en", [
+            (field + "1", "0.0...60.0/120.0"),
+            (field + "2", "54.0...119.99999999999989/119.99999999999989"),
+        ])])
+        _, _, errors = exporter.collect_screenshots(
+            self.attachments, self.output, exporter.catalog_identity_coverage(), "catalog-identity-")
+        self.assertEqual(errors, [])
+
+    def test_identity_keeps_raw_single_precision_heights_and_requires_the_last_edge(self):
+        field = "catalog-identity-en-HistoricalScheduleTeacher-Field1-Part"
+        # Original iPhone frames before and after scrolling the same teacher label.
+        first, next_height = 497.3333740234375, 497.3333435058594
+        for start, height, end, problem in [
+            (first, next_height, next_height, None),
+            (next_height, first, first, None),
+            (first, 497.33331298828125, 497.33331298828125, "Inconsistent field height"),
+            (first, (first + next_height) / 2, next_height, "Inconsistent field height"),
+            (next_height, first, next_height, "Incomplete coverage"),
+        ]:
+            with self.subTest(start=start, height=height, end=end):
+                self.manifest([self.identity_record("en", [
+                    (field + "1", f"0.0...366.0/{start}"),
+                    (field + "2", f"0.0...{end}/{height}"),
+                ])])
+                captures, _, errors = exporter.collect_screenshots(
+                    self.attachments, self.output, exporter.catalog_identity_coverage(), "catalog-identity-")
+                if problem:
+                    self.assertIn(problem, " ".join(errors))
+                else:
+                    self.assertEqual(errors, [])
+                    self.assertEqual([c["visible_range"]["height"] for c in captures], [start, height])
+
+    def test_identity_rejects_a_missing_final_png_with_preserved_geometry(self):
+        field = "catalog-identity-en-CourseDetail-Field1-Part"
+        record = self.identity_record("en", [
+            (field + "1", "0.0...65.0/100.0"), (field + "2", "55.0...100.0/100.0")])
+        del record["attachments"][2]
+        self.manifest([record])
+        _, _, errors = exporter.collect_screenshots(
+            self.attachments, self.output, exporter.catalog_identity_coverage(), "catalog-identity-")
+        self.assertIn("Missing PNG for " + field + "2", errors)
 
     def run_cli(self, process, outcome="success"):
         bundle = self.root / "ui.xcresult"

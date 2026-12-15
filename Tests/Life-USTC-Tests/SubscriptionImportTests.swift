@@ -40,7 +40,7 @@ final class SubscriptionImportTests: XCTestCase {
             XCTAssertEqual(request.url?.path, "/api/workspace/subscriptions/query")
             XCTAssertEqual(request.url?.query, "locale=en-us")
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer subscription-owner")
-            let body = try self.body(request)
+            let body = try RequestBody.json(request)
             XCTAssertEqual(body["codes"] as? [String], ["math101", "UNKNOWN.01"])
             XCTAssertEqual(body["semesterId"] as? Int, 2)
             XCTAssertNil(body["sectionIds"])
@@ -132,7 +132,7 @@ final class SubscriptionImportTests: XCTestCase {
         MockURLProtocol.requestHandler = { request in
             XCTAssertEqual(request.httpMethod, "POST")
             XCTAssertEqual(request.url?.path, "/api/workspace/subscriptions/batch")
-            let body = try self.body(request)
+            let body = try RequestBody.json(request)
             XCTAssertEqual(body["action"] as? String, "add")
             XCTAssertEqual(body["sectionIds"] as? [Int], [7])
             XCTAssertEqual(Set(body.keys), ["action", "sectionIds"])
@@ -206,15 +206,15 @@ final class SubscriptionImportTests: XCTestCase {
     @MainActor
     func testEditingDraftDuringMetadataLoadDoesNotLeaveLoadingStuck() async throws {
         let model = deferredModel()
-        defer { DeferredSubscriptionImportURLProtocol.reset() }
+        defer { DeferredSubscriptionURLProtocol.reset() }
         let started = expectation(description: "All metadata reads started")
         started.expectedFulfillmentCount = 3
-        DeferredSubscriptionImportURLProtocol.onRequest = { _ in started.fulfill() }
+        DeferredSubscriptionURLProtocol.onRequest = { _ in started.fulfill() }
         let loading = Task { await model.load() }
         await fulfillment(of: [started], timeout: 2)
         model.input = "MATH101"
         model.semesterID = 1
-        for pending in DeferredSubscriptionImportURLProtocol.requests {
+        for pending in DeferredSubscriptionURLProtocol.requests {
             try pending.complete(initialBody(pending.request))
         }
         await loading.value
@@ -227,9 +227,9 @@ final class SubscriptionImportTests: XCTestCase {
     @MainActor
     func testMetadataReloadDoesNotLeaveAnInFlightPreviewStuck() async throws {
         let model = deferredModel()
-        defer { DeferredSubscriptionImportURLProtocol.reset() }
+        defer { DeferredSubscriptionURLProtocol.reset() }
         let queryStarted = expectation(description: "Preview started")
-        DeferredSubscriptionImportURLProtocol.onRequest = { pending in
+        DeferredSubscriptionURLProtocol.onRequest = { pending in
             if pending.request.url?.path == "/api/workspace/subscriptions/query" {
                 queryStarted.fulfill()
             } else {
@@ -243,7 +243,7 @@ final class SubscriptionImportTests: XCTestCase {
         await model.load()
         XCTAssertFalse(model.isLoading)
         XCTAssertTrue(model.isMatching)
-        let pending = try XCTUnwrap(DeferredSubscriptionImportURLProtocol.requests.first {
+        let pending = try XCTUnwrap(DeferredSubscriptionURLProtocol.requests.first {
             $0.request.url?.path == "/api/workspace/subscriptions/query"
         })
         try pending.complete(previewBody())
@@ -255,12 +255,9 @@ final class SubscriptionImportTests: XCTestCase {
 
     @MainActor
     private func deferredModel() -> ServerSubscriptionImportModel {
-        DeferredSubscriptionImportURLProtocol.reset()
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [DeferredSubscriptionImportURLProtocol.self]
         let client = ServerClient(configuration: .init(
             baseURL: URL(string: "https://subscriptions.example")!,
-            session: URLSession(configuration: configuration), tokenStore: tokens
+            session: DeferredSubscriptionURLProtocol.session(), tokenStore: tokens
         ))
         return ServerSubscriptionImportModel(client: client)
     }
@@ -308,47 +305,5 @@ final class SubscriptionImportTests: XCTestCase {
     private func response(_ request: URLRequest, _ body: [String: Any]) throws -> (HTTPURLResponse, Data) {
         (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
          try JSONSerialization.data(withJSONObject: body))
-    }
-
-    private func body(_ request: URLRequest) throws -> [String: Any] {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty {
-            let stream = try XCTUnwrap(request.httpBodyStream)
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                data.append(buffer, count: count)
-            }
-        }
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-    }
-}
-
-private final class DeferredSubscriptionImportURLProtocol: URLProtocol {
-    @MainActor static var requests: [DeferredSubscriptionImportURLProtocol] = []
-    @MainActor static var onRequest: ((DeferredSubscriptionImportURLProtocol) -> Void)?
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        Task { @MainActor in Self.requests.append(self); Self.onRequest?(self) }
-    }
-    override func stopLoading() {}
-
-    @MainActor
-    static func reset() {
-        requests = []
-        onRequest = nil
-    }
-
-    @MainActor
-    func complete(_ json: [String: Any]) throws {
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: try JSONSerialization.data(withJSONObject: json))
-        client?.urlProtocolDidFinishLoading(self)
     }
 }

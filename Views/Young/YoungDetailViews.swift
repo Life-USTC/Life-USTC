@@ -95,17 +95,22 @@ struct YoungEventDetailView: View {
                     }
 
                     Section("Registration") {
-                        if let url = event.officialSignupURL {
-                            Link(destination: url) {
-                                Label("Open official signup", systemImage: "arrow.up.right.square")
-                                    .frame(maxWidth: .infinity)
+                        TimelineView(.explicit(YoungEventStatus.transitions(for: event))) { context in
+                            let status = YoungEventStatus(event, now: context.date)
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text((status.registration ?? .unconfirmed).rawValue.localized)
+                                    .font(.subheadline)
+                                if let url = event.officialWebsiteURL {
+                                    Link(destination: url) {
+                                        Label("Open Young website", systemImage: "arrow.up.right.square")
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .accessibilityIdentifier("young.signup")
+                                }
                             }
-                            .buttonStyle(.borderedProminent)
-                            .accessibilityIdentifier("young.signup")
                         }
-                        Text("Registration is completed on the official Young website.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
                     }
 
                     Section("Reminder and calendar") {
@@ -166,10 +171,20 @@ struct YoungEventDetailView: View {
             LabeledContent("Hours", value: String(format: "%.1f", hours))
         }
         if let capacity = event.capacity { LabeledContent("Capacity", value: String(capacity)) }
-        if let status = event.status, !status.isEmpty {
-            LabeledContent("Status", value: status)
+        if let module = YoungModule.title(event.module, code: event.moduleCode) {
+            LabeledContent("Module", value: module)
         }
-
+        TimelineView(.explicit(YoungEventStatus.transitions(for: event))) { context in
+            let status = YoungEventStatus(event, now: context.date)
+            VStack(spacing: 8) {
+                if let phase = status.activity {
+                    LabeledContent("Activity status", value: phase.rawValue.localized)
+                }
+                if let source = status.publication {
+                    LabeledContent("Source status", value: source)
+                }
+            }
+        }
     }
 
     private func organizationLink(_ organization: ServerYoungOrganizationReference, role: String) -> some View {

@@ -9,6 +9,11 @@
 "Next Lecture" = "Next Lecture";
 "Show the next upcoming lecture" = "Show the next upcoming lecture";
 "Next Exam" = "Next Exam";
+"Show upcoming exams" = "Show upcoming exams";
+"Ended" = "Ended";
+"Total: %@" = "Total: %@";
+"Show these exams last" = "Show these exams last";
+"Matching courses appear last within each exam group. Widgets use the same order." = "Matching courses appear last within each exam group. Widgets use the same order.";
 "Show the next upcoming exam" = "Show the next upcoming exam";
 
 "disclaimer" = "Double check with information provided on your school's website. Information here might be incorrect or out-dated. We take no responsiblity for any of that.";
@@ -177,6 +182,13 @@
 "Sign in to view exams for your subscriptions." = "Sign in to view exams for your subscriptions.";
 "No Exams" = "No Exams";
 "No exams are published for these subscriptions." = "No exams are published for these subscriptions.";
+"%@ – %@ (next day)" = "%@ – %@ (next day)";
+"Starts %@" = "Starts %@";
+"Ends %@" = "Ends %@";
+"Started" = "Started";
+"In progress" = "In progress";
+"Exam room" = "Exam room";
+"Teaching section" = "Teaching section";
 "Upcoming exams" = "Upcoming exams";
 "Past exams" = "Past exams";
 "Exam batch" = "Exam batch";
@@ -189,6 +201,7 @@
 "Homework" = "Homework";
 "Details" = "Details";
 "Deadline" = "Deadline";
+"Couldn’t load all exams. Try again." = "Couldn’t load all exams. Try again.";
 "Time unavailable" = "Time unavailable";
 
 "The description must be 4,000 characters or fewer." = "The description must be 4,000 characters or fewer.";
@@ -362,6 +375,18 @@
 "Example Rooms" = "Example Rooms";
 "Expand Map" = "Expand Map";
 "Feed" = "Feed";
+"Feed Source Settings" = "Feed Source Settings";
+"Refresh List" = "Refresh List";
+"Couldn’t refresh %@." = "Couldn’t refresh %@.";
+"Couldn’t refresh %d sources." = "Couldn’t refresh %d sources.";
+"Review Sources" = "Review Sources";
+"Last refresh failed" = "Last refresh failed";
+"Unread" = "Unread";
+"Mark Displayed Articles as Read" = "Mark Displayed Articles as Read";
+"All Sources Hidden" = "All Sources Hidden";
+"Choose Sources" = "Choose Sources";
+"No Articles" = "No Articles";
+"Hidden sources stop refreshing. Turn a source back on to see its saved articles." = "Hidden sources stop refreshing. Turn a source back on to see its saved articles.";
 "Feels Like" = "Feels Like";
 "Find Room Map" = "Find Room Map";
 "Find a Classroom" = "Find a Classroom";
@@ -373,7 +398,11 @@
 "Humidity" = "Humidity";
 "Main Campus" = "Main Campus";
 "Map unavailable" = "Map unavailable";
-"Next Available Service" = "Next Available Service";
+"Next available service · %@" = "Next available service · %@";
+"Also on this route" = "Also on this route";
+"Departs %@" = "Departs %@";
+"Arrives %@" = "Arrives %@";
+"%@ next day" = "%@ next day";
 "Next Departure" = "Next Departure";
 "No active weather alerts." = "No active weather alerts.";
 "No map is available for this room code." = "No map is available for this room code.";
@@ -479,6 +508,21 @@
 
 "Sessions and Security Activity" = "Sessions and Security Activity";
 
+"Undated activities" = "Undated activities";
+"Activity time" = "Activity time";
+"Activity status" = "Activity status";
+"Source status" = "Source status";
+"Signup window" = "Signup window";
+"Upcoming activity" = "Upcoming activity";
+"Activity in progress" = "Activity in progress";
+"Activity ended" = "Activity ended";
+"Source missing" = "Source missing";
+"Registration" = "Registration";
+"Registration has not started" = "Registration has not started";
+"Registration open" = "Registration open";
+"Registration closed" = "Registration closed";
+"Registration availability unknown" = "Registration availability unknown";
+"Open Young website" = "Open Young website";
 "In source signup list" = "In source signup list";
 
 "%d in source signup list" = "%d in source signup list";
@@ -601,3 +645,13 @@
 "My Uploads" = "My Uploads";
 
 "Activity workspace" = "Activity workspace";
+
+// Calendar export
+"Saving to Calendar" = "Saving to Calendar";
+"Calendar updated." = "Calendar updated.";
+"There are no events to save." = "There are no events to save.";
+"Allow full calendar access for Life@USTC in Settings, then try again." = "Allow full calendar access for Life@USTC in Settings, then try again.";
+"Choose a writable calendar account in Settings, then try again." = "Choose a writable calendar account in Settings, then try again.";
+"A calendar export is already in progress." = "A calendar export is already in progress.";
+"Check your account and reload the schedule before saving again." = "Check your account and reload the schedule before saving again.";
+"Could not update the calendar. Please try again." = "Could not update the calendar. Please try again.";

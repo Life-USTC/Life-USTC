@@ -107,21 +107,34 @@ final class AccountJourneyTests: XCTestCase {
 
     @MainActor
     private func closeWebsite(returningTo pageID: String, applicationFrame: CGRect) {
-        let browser = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "BrowserView")).firstMatch
-        let done = browser.buttons.matching(NSPredicate(format: "identifier == %@ AND label IN %@ AND enabled == true", "Close", ["Done", "Close", "完成", "关闭"])).firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 10))
-        XCTAssertTrue(browser.waitForExistence(timeout: 10))
-        let ready = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "hittable == true"), object: done)
-        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed else {
-            XCTFail("The website close control should be actionable")
+        // Safari's Close button is in the top bar. Avoid searching the web page for it.
+        let browser = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "BrowserView")).element
+        let bar = browser.children(matching: .other).matching(identifier: "TopBrowserBar").element
+        let done = bar.children(matching: .button).matching(NSPredicate(
+            format: "identifier == %@ AND label IN %@ AND enabled == true", "Close", ["Done", "Close", "完成", "关闭"]
+        )).element
+        guard done.waitForExistence(timeout: 10) else {
+            XCTFail("Missing website Close button")
             return
         }
+        guard browser.waitForExistence(timeout: 10) else {
+            XCTFail("Missing website browser")
+            return
+        }
+        guard requireJourneyCondition(
+            "The website Close control should be hittable within ten seconds",
+            timeout: 10, condition: { done.isHittable }
+        ) else { return }
+        let readsBeforeClose = requestCount("GET", "/api/account/profile")
         done.tap()
         let management = app.navigationBars["Account Management"]
         let deadline = ProcessInfo.processInfo.systemUptime + 10
-        waitUntil {
-            guard let snapshot = try? self.app.snapshot(),
+        let returnedToPage: () -> Bool = {
+            // The sheet's onDismiss starts this read. Avoid querying Safari's retiring remote view.
+            guard ProcessInfo.processInfo.systemUptime < deadline,
+                  self.requestCount("GET", "/api/account/profile") > readsBeforeClose,
+                  ProcessInfo.processInfo.systemUptime < deadline,
+                  let snapshot = try? self.app.snapshot(),
                   ProcessInfo.processInfo.systemUptime <= deadline else { return false }
             var pending = snapshot.children
             var hasManagement = false
@@ -143,6 +156,15 @@ final class AccountJourneyTests: XCTestCase {
             }
             return hasManagement && hasPage && ProcessInfo.processInfo.systemUptime <= deadline
         }
+        // Check the return immediately. The waiter delays its first poll.
+        if !returnedToPage() {
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            guard remaining > 0 else {
+                XCTFail("Could not verify dismissal to \(pageID) within ten seconds")
+                return
+            }
+            waitUntil(timeout: remaining, returnedToPage)
+        }
         // The composite wait above already includes this exact presence check.
         XCTAssertTrue(management.exists)
     }
@@ -162,28 +184,9 @@ final class AccountJourneyTests: XCTestCase {
     @MainActor
     private func open(_ id: String, file: StaticString = #filePath, line: UInt = #line) throws {
         let button = app.buttons.matching(identifier: id).firstMatch
-        _ = button.waitForExistence(timeout: 2)
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeUp()
-        }
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeDown()
-        }
-        guard button.waitForExistence(timeout: 10) else {
-            XCTFail("Missing control: \(id)", file: file, line: line)
+        guard app.openJourneyButton(button, named: id, file: file, line: line) else {
             throw InteractionFailure.unavailableControl
         }
-        let condition = NSPredicate(format: "enabled == true AND hittable == true")
-        if !condition.evaluate(with: button) {
-            let ready = XCTNSPredicateExpectation(predicate: condition, object: button)
-            guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed else {
-                XCTFail("Unavailable control: \(id)", file: file, line: line)
-                throw InteractionFailure.unavailableControl
-            }
-        }
-        button.tap()
     }
 
     @MainActor

@@ -104,8 +104,10 @@ extension ServerClient {
         }
     }
 
-    func fetchLearningSubscriptions() async throws -> [ServerLearningSubscription] {
-        let response: LearningSubscriptionsResponse = try await request(.getSubscriptions)
+    func fetchLearningSubscriptions(expectedRevision: UUID? = nil) async throws -> [ServerLearningSubscription] {
+        let response: LearningSubscriptionsResponse = try await request(
+            .getSubscriptions, expectedRevision: expectedRevision ?? sessionRevision
+        )
         return response.subscription?.sections ?? []
     }
 

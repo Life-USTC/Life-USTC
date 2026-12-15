@@ -55,8 +55,7 @@ final class WorkspaceJourneyTests: XCTestCase {
         open("workspace_event_homework_due:\(homeworkID)")
         waitForRequest("GET", "/api/community/section-homeworks/\(homeworkID)")
         XCTAssertTrue(app.staticTexts["Calculus problem set"].waitForExistence(timeout: 10))
-        back()
-        back()
+        PrimaryNavigation.back(through: ["Homework", "Due in the next three days"], in: app, timeout: 10)
         open("home_deadlines_allPending")
         open("workspace_event_todo_due:\(todoID)")
         XCTAssertTrue(app.staticTexts["todo.detail.title"].waitForExistence(timeout: 10))
@@ -85,7 +84,8 @@ final class WorkspaceJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["todo.edit.\(todoID)"].waitForExistence(timeout: 10))
         capture("Todos")
         open("todo.create")
-        replaceText("todo.title", old: "", new: "Prepare native journey notes")
+        let title = "Prepare native journey notes"
+        replaceText("todo.title", old: "", new: title)
         let notes = "Created through the app"
         let notesField = app.textFields["todo.notes"]
         XCTAssertTrue(notesField.waitForExistence(timeout: 10))
@@ -97,15 +97,58 @@ final class WorkspaceJourneyTests: XCTestCase {
         setDueDate(true)
         open("todo.save")
         waitForRequest("POST", "/api/workspace/todos")
-        let created = try XCTUnwrap(fixture.workspaceTodos.first { $0["title"] as? String == "Prepare native journey notes" })
+        let created = try XCTUnwrap(fixture.workspaceTodos.first { $0["title"] as? String == title })
         let id = try XCTUnwrap(created["id"] as? String)
         XCTAssertNotNil(created["dueAt"] as? String)
         XCTAssertEqual(created["content"] as? String, notes)
         XCTAssertTrue(app.buttons["todo.edit.\(id)"].waitForExistence(timeout: 10))
         back()
-        open("workspace_event_todo_due:\(id)")
+        let event = app.buttons["workspace_event_todo_due:\(id)"]
+        let titles = event.staticTexts.matching(NSPredicate(format: "label == %@", title))
+        let screen = app.frame
+        let navigation = app.navigationBars["Workspace"]
+        let tabs = app.tabBars.firstMatch
+        func encloses(_ outer: CGRect, _ inner: CGRect) -> Bool {
+            !inner.isEmpty && outer.minX <= inner.minX && inner.maxX <= outer.maxX
+                && outer.minY <= inner.minY && inner.maxY <= outer.maxY
+        }
+        func viewport() -> CGRect {
+            let top = navigation.exists ? navigation.frame.maxY : screen.minY
+            let bottom = tabs.exists ? tabs.frame.minY : screen.maxY
+            return screen.intersection(CGRect(x: screen.minX, y: top, width: screen.width, height: max(0, bottom - top)))
+        }
+        func titleIsVisible() -> Bool {
+            guard titles.count == 1, titles.element.isHittable else { return false }
+            let row = event.frame
+            return encloses(viewport(), row) && encloses(row, titles.element.frame)
+        }
+        if !event.exists && !app.revealJourneyButton(event) && !event.waitForExistence(timeout: 10) {
+            XCTFail("Missing created todo on the workspace")
+            return
+        }
+        // Back can leave this row partly behind either bar. A full swipe
+        // can skip the whole visible range, so pan toward the middle.
+        for _ in 0..<8 {
+            let pane = viewport()
+            let row = event.frame
+            guard !row.isEmpty, row.minX >= pane.minX, row.maxX <= pane.maxX,
+                  row.height <= pane.height, !encloses(pane, row) else { break }
+            let limit = pane.height / 2
+            let distance = min(limit, max(-limit, pane.midY - row.midY))
+            let start = app.coordinate(withNormalizedOffset: CGVector(
+                dx: (row.midX - screen.minX) / screen.width,
+                dy: (pane.midY - distance / 2 - screen.minY) / screen.height
+            ))
+            let end = start.withOffset(CGVector(dx: 0, dy: distance))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: 230, thenHoldForDuration: 0.2)
+        }
+        guard requireJourneyCondition("Expected one actionable title inside the created todo", timeout: 10, condition: {
+            event.isEnabled && event.isHittable && titleIsVisible()
+        }) else { return }
+        titles.element.press(forDuration: 0.2)
         XCTAssertTrue(app.staticTexts["todo.detail.title"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["todo.detail.title"].label, "Prepare native journey notes")
+        XCTAssertEqual(app.staticTexts["todo.detail.title"].label, title)
+        XCTAssertFalse(app.menus.firstMatch.exists)
         capture("TodoDetail")
         let requestsBeforeCalendarReturn = fixture.requests.count
         selectTab("Calendar", index: 1)
@@ -231,6 +274,8 @@ final class WorkspaceJourneyTests: XCTestCase {
         assertText("Date unavailable")
         assertText("Time unavailable")
         assertText("Exam Hall 2")
+        XCTAssertEqual(fixture.requests.filter { $0.path == "/api/workspace/exams" }.count, 1,
+                       "Opening the selected exam should reuse the list's signed-in snapshot")
         capture("ExamDetail")
         open("workspace.exam.detail.section")
         waitForRequest("GET", "/api/catalog/sections/42")
@@ -287,19 +332,7 @@ final class WorkspaceJourneyTests: XCTestCase {
     @MainActor
     private func open(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[id]
-        _ = button.waitForExistence(timeout: 2)
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeUp()
-        }
-        for _ in 0..<8 {
-            if button.exists && button.isHittable { break }
-            app.swipeDown()
-        }
-        XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing control: \(id)", file: file, line: line)
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: button)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Unavailable control: \(id)", file: file, line: line)
-        button.tap()
+        app.openJourneyButton(button, named: id, file: file, line: line)
     }
 
     @MainActor
@@ -325,35 +358,51 @@ final class WorkspaceJourneyTests: XCTestCase {
             selectAll.tap()
         }
         field.typeText(new.isEmpty ? XCUIKeyboardKey.delete.rawValue : new)
-        let updated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+        requireJourneyCondition("Expected the edited value in \(id)", timeout: 10) {
             guard let value = field.value as? String else { return false }
             return new.isEmpty ? ["", "Notes"].contains(value) : value == new
-        }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 10), .completed)
+        }
     }
 
     @MainActor
     private func setDueDate(_ enabled: Bool) {
-        if app.keyboards.firstMatch.exists {
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
             let title = app.textFields["todo.title"]
             let notes = app.descendants(matching: .any).matching(identifier: "todo.notes").firstMatch
             let savedTitle = title.value as? String
             let savedNotes = notes.value as? String
-            title.tap()
-            title.typeText("\n")
-            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+            let hideKeyboard = keyboard.buttons["Hide keyboard"]
+            if hideKeyboard.exists && hideKeyboard.isHittable {
+                hideKeyboard.tap()
+            } else {
+                title.tap()
+                title.typeText("\n")
+            }
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
             XCTAssertEqual(title.value as? String, savedTitle)
             XCTAssertEqual(notes.value as? String, savedNotes)
         }
-        let row = app.switches["todo.hasDueDate"]
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        let row = app.switches.matching(identifier: "todo.hasDueDate").element
+        guard row.waitForExistence(timeout: 10) else {
+            XCTFail("Missing Due Date row")
+            return
+        }
         let value = enabled ? "1" : "0"
         if row.value as? String != value {
-            let target = row.switches.firstMatch
-            XCTAssertTrue(target.waitForExistence(timeout: 5), "Missing native Due Date switch")
-            let ready = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: target)
-            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
+            // Resolve the enabled child and its current value in the same live hit test.
+            let switches = row.switches
+            guard switches.element.waitForExistence(timeout: 5) else {
+                XCTFail("Missing native Due Date switch")
+                return
+            }
+            let target = switches.matching(NSPredicate(
+                format: "enabled == true AND value == %@", enabled ? "0" : "1"
+            )).element
+            guard requireJourneyCondition(
+                "The native Due Date switch should be enabled and hittable within five seconds",
+                timeout: 5, condition: { target.isHittable }
+            ) else { return }
             // Move the thumb once from its current position to the requested state.
             let thumb = target.coordinate(withNormalizedOffset: CGVector(dx: enabled ? 0.2 : 0.8, dy: 0.5))
             let destination = target.coordinate(withNormalizedOffset: CGVector(dx: enabled ? 0.8 : 0.2, dy: 0.5))

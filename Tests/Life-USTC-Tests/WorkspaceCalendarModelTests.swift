@@ -45,6 +45,45 @@ final class WorkspaceCalendarModelTests: XCTestCase {
     }
 
     @MainActor
+    func testExamAgendaSeparatesMidnightAnchorsFromPublishedTimesAndOvernightEnds() async throws {
+        func exam(_ id: String, at: String, hasTime: Bool, end: String? = nil) -> [String: Any] {
+            var item: [String: Any] = [
+                "id": id, "type": "exam", "title": "Calculus", "url": "/workspace/exams",
+                "sectionCode": "MATH.01", "at": at, "hasTime": hasTime,
+            ]
+            item["endsAt"] = end
+            return item
+        }
+        let midnight = "2026-10-26T00:00:00+08:00"
+        let late = "2026-10-25T23:30:00+08:00"
+        let items = [
+            exam("date", at: midnight, hasTime: false),
+            exam("end", at: midnight, hasTime: false, end: "2026-10-26T11:30:00+08:00"),
+            exam("start", at: midnight, hasTime: true),
+            exam("overnight", at: late, hasTime: true, end: "2026-10-26T00:30:00+08:00"),
+            exam("exact", at: late, hasTime: true, end: midnight),
+        ]
+        let model = ServerWorkspaceCalendarModel(client: client)
+        model.referenceDate = try XCTUnwrap(YoungCalendarDate.dateFormatter.date(from: "2026-10-25"))
+        MockURLProtocol.stubJSON([
+            "data": items,
+            "pagination": ["page": 1, "pageSize": 100, "total": items.count, "totalPages": 1],
+        ])
+        await model.load()
+
+        let days = model.agendaDays
+        XCTAssertEqual(days.first?.events.map(\.id), ["exact", "overnight"])
+        XCTAssertEqual(days.dropFirst().first?.events.map(\.id), ["overnight", "date", "end", "start"])
+        let byID = Dictionary(uniqueKeysWithValues: model.events.map { ($0.id, $0) })
+        XCTAssertNil(byID["date"]?.agendaTimeLabel)
+        XCTAssertEqual(byID["date"]?.sectionCode, "MATH.01")
+        XCTAssertEqual(byID["end"]?.agendaTimeLabel, String(format: "Ends %@".localized, "2026-10-26 11:30"))
+        XCTAssertEqual(byID["start"]?.agendaTimeLabel, "2026-10-26 00:00")
+        XCTAssertEqual(byID["overnight"]?.agendaTimeLabel, "2026-10-25 23:30 – 2026-10-26 00:30")
+        XCTAssertEqual(byID["exact"]?.agendaTimeLabel, "2026-10-25 23:30 – 2026-10-26 00:00")
+    }
+
+    @MainActor
     func testRetryKeepsSamePeriodButNeverShowsPreviousPeriodAfterNavigation() async {
         let model = ServerWorkspaceCalendarModel(client: client)
         MockURLProtocol.stubJSON(calendarPage)

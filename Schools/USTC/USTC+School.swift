@@ -17,7 +17,7 @@ enum USTCSchool {
             fullChineseName: "中国科学技术大学",
             commonNames: ["中科大"],
 
-            remoteFeedURL: URL(string: "\(Constants.ustcStaticURLPrefix)/feed_source.json")!,
+            remoteFeedURL: URL(string: Constants.ustcStaticURLPrefix)!.appendingPathComponent("feed_source.json"),
             geoLocationURL: URL(string: "\(Constants.ustcStaticURLPrefix)/geo_data.json")!,
             buildingimgBaseURL: URL(string: "\(Constants.ustcStaticURLPrefix)/")!,
             buildingimgMappingURL: URL(string: "\(Constants.ustcStaticURLPrefix)/building_img_rules.json")!,
