@@ -101,12 +101,23 @@ struct YoungLoginRequiredView: View {
     @State private var error: String?
 
     var body: some View {
+        // A list row can grow with its content. A standalone calendar or
+        // activity page may need to scroll to reach Sign In at large sizes.
+        ViewThatFits(in: .vertical) {
+            prompt.fixedSize(horizontal: false, vertical: true)
+            ScrollView { prompt }
+        }
+    }
+
+    private var prompt: some View {
         VStack(spacing: 14) {
-            Image(systemName: "person.crop.circle.badge.lock")
+            Image(systemName: AccountSymbol.signIn)
                 .font(.system(size: 42))
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             Text("Sign in to use workspace features")
                 .font(.headline)
+                .multilineTextAlignment(.center)
             Text("Subscriptions, your personal calendar, and notifications are linked to your Life@USTC account.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
