@@ -83,12 +83,38 @@ struct FeedFailures {
 }
 
 struct FeedReadState {
+    private static let firstUnreadDay = DateComponents(year: 2025, month: 11, day: 26)
+    private static let defaultCutoff = ProductCalendar.calendar.date(from: firstUnreadDay) ?? .distantPast
+
+    // Older readers saved this Gregorian date using the device calendar.
+    // Recognize those misplaced defaults even after the device changes zones.
+    private static let misplacedDefaults: [Date] = {
+        let calendars: [Calendar.Identifier] = [
+            .buddhist, .chinese, .coptic, .ethiopicAmeteMihret, .ethiopicAmeteAlem,
+            .hebrew, .indian, .islamic, .islamicCivil, .islamicTabular, .islamicUmmAlQura,
+            .japanese, .persian, .republicOfChina,
+        ]
+        return calendars.compactMap { identifier in
+            var calendar = Calendar(identifier: identifier)
+            calendar.timeZone = .gmt
+            guard let date = calendar.date(from: firstUnreadDay),
+                  ProductCalendar.calendar.component(.year, from: date) != firstUnreadDay.year else { return nil }
+            return date
+        }
+    }()
+
     private let urls: Set<String>
     private let cutoff: Date
 
     init(urls: [String], cutoff: Date?) {
         self.urls = Set(urls)
-        self.cutoff = cutoff ?? Calendar.current.date(from: DateComponents(year: 2025, month: 11, day: 26)) ?? .distantPast
+        // Each date above is midnight GMT. The original local midnight can
+        // differ by up to the maximum offset supported by TimeZone.
+        if let cutoff, !Self.misplacedDefaults.contains(where: { abs($0.timeIntervalSince(cutoff)) <= 18 * 3600 }) {
+            self.cutoff = cutoff
+        } else {
+            self.cutoff = Self.defaultCutoff
+        }
     }
 
     func isRead(_ feed: Feed) -> Bool {
