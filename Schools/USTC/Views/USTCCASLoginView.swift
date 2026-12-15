@@ -31,6 +31,7 @@ struct LoginConfirmation {
 }
 
 struct USTCCASLoginView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("ustcStudentType", store: .appGroup) var ustcStudentType: USTCStudentType = .graduate
     @LoginClient(.ustcCAS) var ustcCasClient: USTCCASClient
 
@@ -67,8 +68,12 @@ struct USTCCASLoginView: View {
                     .submitLabel(.done)
                     .onSubmit { focusField = nil }
             } header: {
-                Label("University services", systemImage: "graduationcap.fill")
-                    .textCase(nil)
+                if dynamicTypeSize.isAccessibilitySize {
+                    Text("University services").textCase(nil)
+                } else {
+                    Label("University services", systemImage: "graduationcap.fill")
+                        .textCase(nil)
+                }
             }
 
             Section {
@@ -86,6 +91,7 @@ struct USTCCASLoginView: View {
                     .accessibilityIdentifier("login_privacy_notice")
             }
         }
+        .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .automatic)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             Button(action: checkAndLogin) {
