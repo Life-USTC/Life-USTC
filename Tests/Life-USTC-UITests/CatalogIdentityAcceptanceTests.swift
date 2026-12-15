@@ -80,8 +80,15 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
         XCTAssertTrue(role.label.contains(chinese ? "修读" : "Enrolled"))
         capture("SectionRole")
         try back(to: app.buttons["catalog_section_42"])
-        try back(to: app.segmentedControls["catalog_kind"])
-        try chooseCatalog(chinese ? "教师" : "Teachers")
+        let catalog = app.navigationBars[chinese ? "课程目录" : "Catalog"]
+        try back(to: catalog)
+        let teachers = app.segmentedControls["catalog_kind"].buttons[chinese ? "教师" : "Teachers"]
+        let teachersFrame = teachers.exists ? teachers.frame : .null
+        // Back preserves the scroll position. Large text can leave the picker behind the navigation bar.
+        if teachersFrame.isEmpty || !teachersFrame.midY.isFinite || teachersFrame.minY < catalog.frame.maxY {
+            app.swipeDown()
+        }
+        try activate(teachers)
         try open("catalog_teacher_3")
         try sectionRow("catalog_section_42", page: "TeacherHistory")
         try open("catalog_section_44")
@@ -295,7 +302,9 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
             }
             guard right > left, bottom > top + 32 else { throw failure("Native chrome or keyboard leaves no readable content pane") }
             let viewport = CGRect(x: left, y: top + 8, width: right - left, height: bottom - top - 16)
-            guard ProcessInfo.processInfo.systemUptime <= deadline else { throw failure("Identity capture exceeded its 10-second budget") }
+            guard ProcessInfo.processInfo.systemUptime <= deadline else {
+                throw failure("Identity capture exceeded its 10-second budget measuring \(page)")
+            }
             guard viewport.width > 0, viewport.height > 32,
                   target.minX >= viewport.minX, target.maxX <= viewport.maxX else { throw failure("Identity has no safe readable viewport") }
             if let firstFrame, !hasSameSize(firstFrame, target) {
@@ -326,7 +335,9 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
                 add(geometry)
                 capture("\(page)-Part\(part)")
                 covered = to
-                guard ProcessInfo.processInfo.systemUptime <= deadline else { throw failure("Identity capture exceeded its 10-second budget") }
+                guard ProcessInfo.processInfo.systemUptime <= deadline else {
+                    throw failure("Identity capture exceeded its 10-second budget recording \(page)-Part\(part)")
+                }
                 if covered >= target.height { return viewport }
             }
             guard action < 8 else { break }
@@ -342,6 +353,9 @@ final class CatalogIdentityAcceptanceTests: XCTestCase {
                 forDuration: 0.05, thenDragTo: end,
                 withVelocity: abs(pan.shift) >= 180 ? 250 : 150, thenHoldForDuration: 0.2
             )
+            guard ProcessInfo.processInfo.systemUptime <= deadline else {
+                throw failure("Identity capture exceeded its 10-second budget scrolling to \(page)-Part\(part + 1)")
+            }
         }
         throw failure("Identity was not fully captured within eight native drags")
     }
