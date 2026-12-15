@@ -14,7 +14,7 @@ private let loginClientClearedQueue = DispatchQueue(
 )
 
 class LoginClientProtocol {
-    let state = LoginStateActor()
+    let state = LoginState()
 
     /// Return True if login success
     func login() async throws -> Bool {
@@ -45,7 +45,9 @@ class LoginClient<T: LoginClientProtocol> {
         )
     }
 
+    @MainActor
     func clearLoginStatus() {
+        wrappedValue.state.invalidate()
         lastLogined = nil
     }
 
@@ -64,13 +66,24 @@ class LoginClient<T: LoginClientProtocol> {
     }
 }
 
-actor LoginStateActor {
-    private var loginTask: Task<Bool, Error>? = nil
+@MainActor
+final class LoginState {
+    private var session = UUID()
+    private var loginTask: Task<Bool, Error>?
+
+    nonisolated init() {}
+
+    func invalidate() {
+        // Existing callers can still receive the service's error. New callers
+        // must never join an earlier account's login or reuse its result.
+        session = UUID()
+        loginTask = nil
+    }
 
     func requireLogin(
         lastLogined: () -> Date?,
         setLastLogined: @escaping (Date?) -> Void,
-        performLogin: @escaping () async throws -> Bool
+        performLogin: @escaping @MainActor () async throws -> Bool
     ) async throws -> Bool {
         // Fresh enough → nothing to do
         if let ts = lastLogined(),
@@ -79,26 +92,25 @@ actor LoginStateActor {
             return true
         }
 
-        // If a login is already going on, wait for it.
-        if let task = loginTask {
-            return try await task.value
-        }
-
-        // Start one login for all callers.
-        self.loginTask = Task {
-            do {
-                let ok = try await performLogin()
-                if ok {
-                    setLastLogined(Date())
+        let current = session
+        let task: Task<Bool, Error>
+        if let loginTask {
+            task = loginTask
+        } else {
+            task = Task {
+                guard session == current else { throw CancellationError() }
+                defer {
+                    if session == current { loginTask = nil }
                 }
+                let ok = try await performLogin()
+                if ok, session == current { setLastLogined(Date()) }
                 return ok
-            } catch {
-                throw error
             }
+            loginTask = task
         }
 
-        defer { loginTask = nil }
-
-        return try await loginTask!.value
+        let ok = try await task.value
+        guard session == current else { throw CancellationError() }
+        return ok
     }
 }

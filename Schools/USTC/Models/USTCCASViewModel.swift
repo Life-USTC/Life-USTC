@@ -31,11 +31,13 @@ class UstcCasViewModel: ObservableObject {
             return false
         }
 
-        // In-flight reads and cached AAS login state belong to the previous account.
+        // In-flight reads and cached service logins belong to the previous account.
         BlackboardHomeworkRefresh.shared.invalidate()
         USTCCurriculumRefresh.shared.invalidate()
         USTCExtraCourseOwner.forgetSession(in: .standard)
+        _casClient.clearLoginStatus()
         LoginClient(USTCAASClient.ustcAAS).clearLoginStatus()
+        LoginClient(USTCBlackboardClient.ustcBlackboard).clearLoginStatus()
         if inputUsername == Constants.demoUserName && inputPassword == Constants.demoPassword {
             appShouldPresentDemo = true
             return true
@@ -45,7 +47,6 @@ class UstcCasViewModel: ObservableObject {
         username = inputUsername
         password = inputPassword
 
-        _casClient.clearLoginStatus()
         return try await casClient.login(
             shouldAutoLogin: true,
             username: inputUsername,
