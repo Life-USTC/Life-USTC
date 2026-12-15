@@ -1,387 +1,258 @@
 //
-//  USTC+SchoolBusView.swift
+//  USTCBusView.swift
 //  Life@USTC
 //
 //  Created by Ode on 2023/9/14.
 //
 
-import SwiftData
 import SwiftUI
-import SwiftyJSON
 
 struct USTCBusView: View {
-    @AppStorage("showBeforeBus") var showPassBus: Bool = true
-    @AppStorage("ustcbusview_selected_routes") var selectedRouteIds: [Int] = []
+    @AppStorage("showBeforeBus") private var showDeparted = true
+    @AppStorage("ustcbusview_selected_routes") private var selectedRoutes: [Int] = []
 
-    @State var data: USTCBusData! = nil
-    @State var selection: ServerBusDayType = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
-        switch calendar.component(.weekday, from: Date()) {
-        case 1: return .sunday
-        case 7: return .saturday
-        default: return .weekday
-        }
-    }()
-    @State var showingSettings = false
-    @State var currentRouteIndex = 0
+    @State private var timetable = USTCBusTimetable()
+    @State private var attempt = 0
+    @State private var selectedDay: ServerBusDayType?
+    @State private var showingSettings = false
+    @State private var page = 0
 
-    var allScheduleList: [USTCRouteSchedule] {
-        data.schedules(for: selection)
-    }
-
-    var calculatedScheduleList: [USTCRouteSchedule] {
-        var result = allScheduleList
-        if !selectedRouteIds.isEmpty {
-            result = allScheduleList.filter { selectedRouteIds.contains($0.route.id) }
-        }
-
-        for index in result.indices {
-            result[index].time = result[index].time.filter { showPassBus || !$0.passed() }
-        }
-        return result
-    }
-
-    var availableRoutes: [USTCRoute] {
-        return data.routes
-    }
-
-    // Time table for a specific route's schedule
-    @ViewBuilder
-    func makeTimeTableView(_ time: [[TimeString?]]) -> some View {
-        VStack(spacing: 4) {
-            // Determine next departure
-            let nextDeparture = time.filter({ !$0.passed() }).first
-
-            ForEach(time.indices, id: \.self) { rowIndex in
-                HStack {
-                    ForEach(time[rowIndex].indices, id: \.self) { colIndex in
-                        Text(time[rowIndex][colIndex] ?? "即停".localized)
-                            .font(.system(.body, design: .monospaced))
-                            .foregroundColor(
-                                time[rowIndex] == nextDeparture
-                                    ? .accentColor
-                                    : ((colIndex == 0 || colIndex == time[rowIndex].count - 1)
-                                        ? .primary
-                                        : .secondary)
-                            )
-                            .fontWeight(time[rowIndex] == nextDeparture ? .bold : .regular)
-                            .frame(minWidth: 60)
-
-                        if colIndex != time[rowIndex].count - 1 {
-                            Spacer()
-                        }
-                    }
+    var body: some View {
+        Group {
+            if let data = timetable.data {
+                TimelineView(.everyMinute) { context in
+                    let today = ServerBusDayType(on: context.date)
+                    let day = Binding(
+                        get: { selectedDay ?? today },
+                        set: { selectedDay = $0 == today ? nil : $0 }
+                    )
+                    pages(data, day: day, now: context.date)
+                        .sheet(isPresented: $showingSettings) { settings(data, day: day) }
                 }
-                .padding(.vertical, 2)
-                .id(time[rowIndex].hashValue)
-            }
-        }
-    }
-
-    // Card view for a route - main component of the UI
-    @ViewBuilder
-    func RouteCardView(_ schedule: USTCRouteSchedule, geometry: GeometryProxy) -> some View {
-        let cardWidth = min(geometry.size.width - 40, 600)
-
-        VStack {
-            // Route header with campus names
-            HStack {
-                ForEach(schedule.route.campuses.indices, id: \.self) { index in
-                    VStack(spacing: 0) {
-                        Text(schedule.route.campuses[index].name)
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .foregroundColor(.primary)
-                    }
-
-                    if index < schedule.route.campuses.count - 1 {
-                        Spacer()
-                        Image(systemName: "arrow.right")
-                            .foregroundColor(.secondary)
-                            .font(.headline)
-                        Spacer()
-                    }
-                }
-            }
-            .padding(.bottom, 10)
-
-            Divider()
-
-            // Show next departure in large text if available
-            if let nextTime = schedule.nextDeparture {
-                Text("Next Departure")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .foregroundColor(.secondary)
-
-                HStack {
-                    ForEach(nextTime.indices, id: \.self) { index in
-                        VStack {
-                            Text(index == 0 ? "Depart" : index == nextTime.count - 1 ? "Arrive" : "")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-
-                            Text(nextTime[index] ?? "即停".localized)
-                                .font(.system(.title2, design: .monospaced))
-                                .fontWeight(.bold)
-                                .foregroundColor(
-                                    (index == 0 || index == nextTime.count - 1) ? .accentColor : .secondary
-                                )
-                        }
-
-                        if index < nextTime.count - 1 {
-                            Spacer()
-                        }
-                    }
+            } else if timetable.failed {
+                ContentUnavailableView {
+                    Label("Couldn’t load the bus timetable.", systemImage: "bus")
+                } actions: {
+                    Button("Retry") { attempt += 1 }
+                        .buttonStyle(.borderedProminent)
                 }
             } else {
-                VStack(spacing: 8) {
-                    if schedule.time.isEmpty {
-                        Spacer()
-                    }
-
-                    Image(systemName: "bus.fill")
-                        .font(.system(size: 40))
-                        .foregroundColor(.secondary.opacity(0.5))
-
-                    Text("No more buses today")
-                        .font(.title3)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-
-                    if schedule.time.isEmpty {
-                        Button("Show Departed Buses") {
-                            showPassBus = true
-                        }
-                        .font(.subheadline)
-                        .buttonStyle(.bordered)
-
-                        Spacer()
-                    }
-                }
-                .padding(.vertical)
-            }
-
-            if !schedule.time.isEmpty {
-                Divider()
-                Text("Schedule")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .foregroundColor(.secondary)
-
-                ScrollViewReader { proxy in
-                    ScrollView(.vertical, showsIndicators: false) {
-                        makeTimeTableView(schedule.time)
-                    }
-                    .onAppear {
-                        if let nextTime = schedule.nextDeparture {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                withAnimation {
-                                    proxy.scrollTo(nextTime.hashValue, anchor: .center)
-                                }
-                            }
-                        }
-                    }
-                }
-                .frame(height: 250)
+                ProgressView("Loading bus timetable…")
             }
         }
-        .padding(20)
-        .frame(width: cardWidth)
-        .frame(minHeight: 500, maxHeight: 550)
-        .background(
-            ZStack {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color(.secondarySystemGroupedBackground))
-
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(Color.gray.opacity(0.2), lineWidth: 1)
-            }
-        )
+        .navigationTitle("Bus Timetable")
+        .navigationBarTitleDisplayMode(.inline)
+        .accountToolbar()
+        .task(id: attempt) { await timetable.load() }
     }
 
-    // Settings sheet view
-    @ViewBuilder
-    func SettingsView() -> some View {
+    private func dayPicker(_ day: Binding<ServerBusDayType>) -> some View {
+        Picker("Schedule Type", selection: day) {
+            ForEach(ServerBusDayType.allCases, id: \.self) { type in
+                Text(type.rawValue.capitalized.localized).tag(type)
+            }
+        }
+    }
+
+    private func pages(_ data: USTCBusData, day: Binding<ServerBusDayType>, now: Date) -> some View {
+        let schedules = data.schedules(for: day.wrappedValue).filter {
+            selectedRoutes.isEmpty || selectedRoutes.contains($0.route.id)
+        }
+        return VStack(spacing: 8) {
+            HStack {
+                dayPicker(day)
+                    .pickerStyle(.segmented)
+                Button {
+                    showingSettings = true
+                } label: {
+                    Label("Bus Settings", systemImage: "line.3.horizontal.decrease.circle")
+                        .labelStyle(.iconOnly)
+                        .font(.title2)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("bus_timetable_settings")
+            }
+            .padding(.horizontal)
+            .frame(maxWidth: 640)
+
+            if schedules.isEmpty {
+                ContentUnavailableView {
+                    Label("No Routes Available", systemImage: "bus")
+                } actions: {
+                    Button("Configure Routes") { showingSettings = true }
+                }
+            } else {
+                TabView(selection: $page) {
+                    ForEach(Array(schedules.enumerated()), id: \.element.id) { index, schedule in
+                        RouteCard(schedule: schedule, day: day.wrappedValue, now: now, showDeparted: $showDeparted)
+                            .padding(.bottom, schedules.count > 1 ? 44 : 8)
+                            .tag(index)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: schedules.count > 1 ? .always : .never))
+                .indexViewStyle(.page(backgroundDisplayMode: .always))
+            }
+        }
+        .onChange(of: day.wrappedValue) { page = 0 }
+        .onChange(of: selectedRoutes) { page = 0 }
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+    }
+
+    private func settings(_ data: USTCBusData, day: Binding<ServerBusDayType>) -> some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Schedule Type", selection: $selection) {
-                        ForEach(ServerBusDayType.allCases, id: \.self) {
-                            Text($0.rawValue.capitalized.localized)
-                        }
-                    }
-                    Toggle("Show Departed Buses", isOn: $showPassBus)
-                } header: {
-                    EmptyView()
+                    dayPicker(day)
+                    Toggle("Show Departed Buses", isOn: $showDeparted)
                 } footer: {
-                    if let message = data.message?.message, let _url = data.message?.url, let url = URL(string: _url) {
-                        Link(message, destination: url)
+                    if let notice = data.message, !notice.message.isEmpty {
+                        if let link = notice.url, let url = URL(string: link), url.scheme == "https" {
+                            Link(notice.message, destination: url)
+                        } else {
+                            Text(notice.message)
+                        }
                     }
                 }
 
-                Section {
-                    Toggle(
-                        isOn: Binding(
-                            get: { selectedRouteIds.isEmpty },
-                            set: {
-                                if $0 {
-                                    selectedRouteIds = []
-                                    currentRouteIndex = 0
-                                }
-                            }
-                        )
-                    ) {
-                        Text("Show All Routes")
-                    }
-
-                    ForEach(availableRoutes) { route in
-                        let isSelected = selectedRouteIds.contains(route.id)
+                Section("Route Filter") {
+                    Button("Show All Routes") { selectedRoutes = [] }
+                        .disabled(selectedRoutes.isEmpty)
+                    ForEach(data.routes) { route in
+                        let selected = selectedRoutes.contains(route.id)
                         Button {
-                            if isSelected {
-                                selectedRouteIds.removeAll { $0 == route.id }
+                            if selected {
+                                selectedRoutes.removeAll { $0 == route.id }
                             } else {
-                                if selectedRouteIds.isEmpty {
-                                    selectedRouteIds = [route.id]
-                                } else {
-                                    selectedRouteIds.append(route.id)
-                                }
+                                selectedRoutes.append(route.id)
                             }
-                            currentRouteIndex = 0
                         } label: {
                             HStack {
                                 Text(route.description)
+                                    .foregroundStyle(.primary)
                                 Spacer()
-                                if isSelected {
-                                    Image(systemName: "checkmark")
-                                        .foregroundColor(.accentColor)
-                                }
+                                if selected { Image(systemName: "checkmark") }
                             }
+                            .contentShape(Rectangle())
                         }
-                        .foregroundColor(.primary)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
-                } header: {
-                    Text("Route Filter")
                 }
             }
             .navigationTitle("Bus Settings")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        showingSettings = false
-                    } label: {
-                        Label("Done", systemImage: "xmark")
-                    }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showingSettings = false }
                 }
             }
         }
     }
+}
 
-    // Page indicator view
-    @ViewBuilder
-    func PageIndicator(currentPage: Int, pageCount: Int) -> some View {
-        HStack(spacing: 8) {
-            ForEach(0 ..< pageCount, id: \.self) { page in
-                Circle()
-                    .fill(page == currentPage ? Color.accentColor : Color.gray.opacity(0.5))
-                    .frame(width: 8, height: 8)
-            }
-        }
-        .padding(.vertical, 20)
-    }
+private struct RouteCard: View {
+    let schedule: USTCRouteSchedule
+    let day: ServerBusDayType
+    let now: Date
+    @Binding var showDeparted: Bool
 
-    var mainView: some View {
-        VStack {
-            HStack {
-                Picker("", selection: $selection) {
-                    ForEach(ServerBusDayType.allCases, id: \.self) {
-                        Text($0.rawValue.capitalized.localized)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 280)
-                .onChange(of: selection) {
-                    currentRouteIndex = 0  // Reset route index when changing schedule type
-                }
-
-                Spacer()
-
-                Button {
-                    showingSettings.toggle()
-                } label: {
-                    Image(systemName: "line.3.horizontal.decrease.circle")
-                        .font(.system(size: 22))
-                }
-            }
-            .padding(.horizontal)
-            .padding(.bottom)
-
-            // Main content - horizontal scrolling cards
-            GeometryReader { geometry in
-                if calculatedScheduleList.isEmpty {
-                    VStack(spacing: 20) {
-                        Image(systemName: "bus.doubledecker")
-                            .font(.system(size: 60))
-                            .foregroundColor(.secondary.opacity(0.5))
-
-                        Text("No Routes Available")
-                            .font(.title2)
-                            .foregroundColor(.secondary)
-
-                        Button("Configure Routes") {
-                            showingSettings = true
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(40)
-                } else {
-                    VStack {
-                        TabView(selection: $currentRouteIndex) {
-                            ForEach(Array(calculatedScheduleList.enumerated()), id: \.element.id) { index, schedule in
-                                RouteCardView(schedule, geometry: geometry)
-                                    .tag(index)
-                            }
-                        }
-                        .tabViewStyle(.page(indexDisplayMode: .never))
-
-                        // Page indicator
-                        if calculatedScheduleList.count > 1 {
-                            PageIndicator(currentPage: currentRouteIndex, pageCount: calculatedScheduleList.count)
-                        }
-                    }
-                }
-            }
-
-            Spacer()
-        }
-        .padding(.vertical)
-        .sheet(isPresented: $showingSettings) {
-            SettingsView()
-        }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .onAppear {
-            // Make sure currentRouteIndex is valid
-            if !calculatedScheduleList.isEmpty && currentRouteIndex >= calculatedScheduleList.count {
-                currentRouteIndex = 0
-            }
-        }
-    }
+    private var stops: [USTCCampus] { schedule.route.campuses }
 
     var body: some View {
-        Group {
-            if data != nil {
-                mainView
-            } else {
-                ProgressView("Loading...")
+        let trips = schedule.departures(on: day, at: now, showDeparted: showDeparted)
+        ScrollView {
+            VStack(spacing: 16) {
+                Text(schedule.route.description)
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                if let next = trips.next {
+                    VStack(spacing: 4) {
+                        Text("Next Departure")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        ViewThatFits(in: .horizontal) {
+                            HStack {
+                                clock(next, 0)
+                                Image(systemName: "arrow.right").font(.body)
+                                clock(next, stops.count - 1)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            VStack {
+                                LabeledContent { clock(next, 0) } label: { Text("Depart") }
+                                LabeledContent { clock(next, stops.count - 1) } label: { Text("Arrive") }
+                            }
+                        }
+                        .font(.title2.bold())
+                        .foregroundStyle(Color.accentColor)
+                    }
+                    .accessibilityElement(children: .combine)
+                } else if trips.hidden || (!trips.rows.isEmpty && day == ServerBusDayType(on: now)) {
+                    Text("No upcoming departures")
+                        .foregroundStyle(.secondary)
+                    if trips.hidden && trips.rows.isEmpty {
+                        Button("Show Departed Buses") { showDeparted = true }
+                            .buttonStyle(.bordered)
+                    }
+                } else if trips.rows.isEmpty {
+                    Text("No trips for this selection.")
+                        .foregroundStyle(.secondary)
+                }
+                if !trips.rows.isEmpty {
+                    Divider()
+                    ViewThatFits(in: .horizontal) {
+                        grid(rows: trips.rows, next: trips.next)
+                            .fixedSize(horizontal: true, vertical: false)
+                        stopList(rows: trips.rows, next: trips.next)
+                    }
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity)
+        }
+        .background(.background, in: RoundedRectangle(cornerRadius: 16))
+        .frame(maxWidth: 600)
+        .padding(.horizontal)
+    }
+
+    @ViewBuilder
+    private func clock(_ row: Int, _ stop: Int) -> some View {
+        let value = schedule.time[row][stop]
+        if let value, CampusTimeRange.hhmm(value[...]) != nil {
+            Text(value).monospacedDigit()
+        } else if value == nil && stop > 0 && stop < stops.count - 1 {
+            Text("即停")
+        } else {
+            Text("Time unavailable")
+        }
+    }
+
+    private func grid(rows: [Int], next: Int?) -> some View {
+        Grid(horizontalSpacing: 16, verticalSpacing: 12) {
+            GridRow {
+                ForEach(stops.indices, id: \.self) { stop in
+                    Text(stops[stop].name).font(.subheadline.weight(.semibold))
+                }
+            }
+            ForEach(rows, id: \.self) { row in
+                GridRow {
+                    ForEach(stops.indices, id: \.self) { stop in clock(row, stop) }
+                }
+                .fontWeight(row == next ? .bold : .regular)
+                .foregroundStyle(row == next ? Color.accentColor : Color.primary)
             }
         }
-        .navigationTitle("Bus Timetable")
-        .accountToolbar()
-        .task {
-            Task {
-                data = try await USTCBusData.fetch()
+    }
+
+    private func stopList(rows: [Int], next: Int?) -> some View {
+        VStack(spacing: 12) {
+            ForEach(rows, id: \.self) { row in
+                if row != rows.first { Divider() }
+                VStack {
+                    ForEach(stops.indices, id: \.self) { stop in
+                        LabeledContent { clock(row, stop) } label: { Text(stops[stop].name) }
+                    }
+                }
+                .fontWeight(row == next ? .bold : .regular)
+                .foregroundStyle(row == next ? Color.accentColor : Color.primary)
             }
         }
     }

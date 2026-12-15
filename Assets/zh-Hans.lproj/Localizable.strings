@@ -280,7 +280,6 @@
 "Schedule" = "时刻表";
 "Show All" = "显示全部";
 "Hide Past" = "隐藏过去";
-"No more buses today" = "今日无更多校车";
 "即停" = "即停";
 "No Routes Available" = "无可用路线";
 "Configure Routes" = "配置路线";
@@ -813,6 +812,7 @@
 "~ marks a timetable estimate between two known stop times. Unknown times cannot identify a next departure." = "~ 表示根据前后两个已知到站时间估算。未知时间不会作为下一班依据。";
 "Loading campus links…" = "正在加载校园链接…";
 "Loading bus timetable…" = "正在加载校车时刻表…";
+"Couldn’t load the bus timetable." = "未能加载校车时刻表。";
 "Loading weather…" = "正在加载天气…";
 "Loading room map…" = "正在加载教室地图…";
 "Searching campus…" = "正在搜索校园…";

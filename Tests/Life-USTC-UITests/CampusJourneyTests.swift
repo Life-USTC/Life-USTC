@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 final class CampusJourneyTests: XCTestCase {
@@ -106,6 +107,74 @@ final class CampusJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(identifier: "campus_pin_academic").firstMatch.waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Workspace fixture unavailable"].exists)
         XCTAssertEqual(requestCount("POST", "/api/workspace/link-pins/batch"), 0)
+    }
+
+    @MainActor
+    func testUniversityTimetableShowsPublishedTimesAndDistinguishesEmptySunday() throws {
+        app.launchArguments += ["-showBeforeBus", "YES"]
+        launchDiscover()
+        open("discover_university")
+        open("feature_bus_timetable")
+        waitForRequest("GET", "/api/catalog/bus")
+
+        let weekday = app.segmentedControls.buttons["Weekday"]
+        guard app.openJourneyButton(weekday, named: "Weekday") else { return }
+        let arrival = app.staticTexts["23:55"].firstMatch
+        guard requireJourneyCondition("Expected the last published weekday arrival", timeout: 10, condition: {
+            weekday.isSelected && arrival.exists && arrival.isHittable
+        }) else { return }
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "university-bus-weekday"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        let sunday = app.segmentedControls.buttons["Sunday"]
+        guard app.openJourneyButton(sunday, named: "Sunday") else { return }
+        let empty = app.staticTexts["No trips for this selection."]
+        guard requireJourneyCondition("Expected Sunday without weekday trips", timeout: 10, condition: {
+            sunday.isSelected && empty.exists && empty.isHittable && !arrival.exists
+        }) else { return }
+        open("bus_timetable_settings")
+        XCTAssertTrue(app.navigationBars["Bus Settings"].waitForExistence(timeout: 10))
+        XCTAssertEqual(requestCount("GET", "/api/catalog/bus"), 1)
+        XCTAssertFalse(fixture.requests.contains { $0.path == "/api/workspace/bus-preferences" })
+    }
+
+    @MainActor
+    func testUniversityTimetableReturnsToTheFirstRouteOnDayChangeAtLargeType() throws {
+        fixture.enableBusParityFixture()
+        app.launchArguments += [
+            "-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityExtraLarge.rawValue
+        ]
+        launchDiscover()
+        open("discover_university")
+        open("feature_bus_timetable")
+        waitForRequest("GET", "/api/catalog/bus")
+
+        let outbound = app.staticTexts["East Campus → Gaoxin Campus"]
+        let inbound = app.staticTexts["Gaoxin Campus → East Campus"]
+        guard requireJourneyCondition("Expected the outbound heading", timeout: 10, condition: {
+            outbound.exists && outbound.isHittable
+        }) else { return }
+        outbound.swipeLeft()
+        guard requireJourneyCondition("Expected the return route after one swipe", timeout: 10, condition: {
+            inbound.exists && inbound.isHittable && (!outbound.exists || !outbound.isHittable)
+        }) else { return }
+        let saturday = app.segmentedControls.buttons["Saturday"]
+        let other = saturday.isSelected ? app.segmentedControls.buttons["Sunday"] : saturday
+        guard app.openJourneyButton(other, named: "Other service day") else { return }
+        guard requireJourneyCondition("Expected the new day to start on the first route", timeout: 10, condition: {
+            other.isSelected && outbound.exists && outbound.isHittable && (!inbound.exists || !inbound.isHittable)
+        }) else { return }
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = "university-bus-large-route"
+        screen.lifetime = .keepAlways
+        add(screen)
+        let hierarchy = XCTAttachment(string: app.debugDescription)
+        hierarchy.name = "university-bus-large-route-elements"
+        hierarchy.lifetime = .keepAlways
+        add(hierarchy)
+        XCTAssertEqual(requestCount("GET", "/api/catalog/bus"), 1)
     }
 
     @MainActor

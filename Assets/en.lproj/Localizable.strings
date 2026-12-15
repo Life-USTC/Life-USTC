@@ -447,6 +447,7 @@
 "~ marks a timetable estimate between two known stop times. Unknown times cannot identify a next departure." = "~ marks a timetable estimate between two known stop times. Unknown times cannot identify a next departure.";
 "Loading campus links…" = "Loading campus links…";
 "Loading bus timetable…" = "Loading bus timetable…";
+"Couldn’t load the bus timetable." = "Couldn’t load the bus timetable.";
 "Loading weather…" = "Loading weather…";
 "Loading room map…" = "Loading room map…";
 "Searching campus…" = "Searching campus…";

@@ -46,7 +46,8 @@ enum USTCFeatures {
                 image: "bus",
                 title: "Bus Timetable",
                 subTitle: "",
-                destinationView: { USTCBusView() }
+                destinationView: { USTCBusView() },
+                identifier: "feature_bus_timetable"
             ),
             .init(
                 name: "Teaching Secretary",
