@@ -51,13 +51,28 @@ struct ContentView: View {
         presentation = route.opensPrimaryRoot ? nil : .content(route)
     }
 
+    private func primaryView(_ tab: ContentViewTab) -> some View {
+        tab.view.toolbar {
+            ToolbarItem(id: "message-center", placement: .topBarTrailing) {
+                NavigationLink {
+                    ServerContentDestination(route: .notifications)
+                } label: {
+                    Label("Messages", systemImage: "bell")
+                        .labelStyle(.iconOnly)
+                }
+                .accessibilityLabel("Messages")
+                .accessibilityIdentifier("app_messages")
+            }
+        }
+    }
+
     var iPhoneView: some View {
         Group {
             if #available(iOS 26, *) {
                 TabView(selection: $tabSelection) {
                     ForEach(ContentViewTab.allCases, id: \.self) { tab in
                         NavigationStack {
-                            tab.view
+                            primaryView(tab)
                         }
                         .tabItem {
                             tab.label
@@ -69,7 +84,7 @@ struct ContentView: View {
                 NavigationStack {
                     ContentViewTabBarContainerView(selection: $tabSelection) {
                         ForEach(ContentViewTab.allCases, id: \.self) { tab in
-                            tab.view
+                            primaryView(tab)
                                 .tabBarItem(tab: tab, selection: $tabSelection)
                             Spacer()
                         }
@@ -113,7 +128,7 @@ struct ContentView: View {
                 .navigationBarHidden(true)
         } detail: {
             NavigationStack {
-                tabSelection.view
+                primaryView(tabSelection)
             }
         }
         .id(tabSelection)

@@ -155,7 +155,7 @@ struct YoungLoginRequiredView: View {
 }
 
 enum YoungFormatting {
-    static func notificationDescription(_ notification: ServerYoungNotification) -> String {
+    static func notificationDescription(_ notification: ServerYoungNotification, locale: Locale = .current) -> String {
         if notification.kind == "organizer_digest" {
             guard let prefix = notification.body.range(of: #"^\d+ 个新活动 / new events: "#, options: .regularExpression),
                   let count = Int(notification.body[..<prefix.upperBound].prefix(while: \.isNumber)) else {
@@ -164,9 +164,14 @@ enum YoungFormatting {
             let key = count == 1 ? "%d new activity: " : "%d new activities: "
             return localizedFormat(key, count) + notification.body[prefix.upperBound...]
         }
-        if notification.kind == "event_changed",
-           notification.body == "来源暂缺，请核实校方信息 / Source unavailable; check the official event page." {
-            return "The source is currently unavailable. Check the official event page before attending or registering.".localized
+        if notification.kind == "event_changed" {
+            if notification.body == "来源暂缺，请核实校方信息 / Source unavailable; check the official event page." {
+                return "The source is currently unavailable. Check the official event page before attending or registering.".localized
+            }
+            let paragraphs = notification.body.components(separatedBy: "\n\n")
+            if paragraphs.count == 2, paragraphs.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                return paragraphs[locale.language.languageCode?.identifier == "zh" ? 0 : 1]
+            }
         }
         let key: String
         switch notification.kind {

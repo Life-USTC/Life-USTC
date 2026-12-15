@@ -549,10 +549,12 @@
 "Activity details or source availability changed. Check the latest time, venue and registration status." = "Activity details or source availability changed. Check the latest time, venue and registration status.";
 "Reminders from favorite activities and followed organizers." = "Reminders from favorite activities and followed organizers.";
 
-"Filter reminders" = "Filter reminders";
-"All reminders" = "All reminders";
+"Messages" = "Messages";
+"Filter messages" = "Filter messages";
+"All messages" = "All messages";
 "Unread only" = "Unread only";
-"No unread reminders" = "No unread reminders";
+"No unread messages" = "No unread messages";
+"No Messages" = "No Messages";
 "Mark as read" = "Mark as read";
 "Unable to mark this reminder as read." = "Unable to mark this reminder as read.";
 

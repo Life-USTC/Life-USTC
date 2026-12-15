@@ -29,6 +29,14 @@ final class YoungPresentationTests: XCTestCase {
                        "This activity starts within an hour. Check the time and venue.".localized)
     }
 
+    func testActivityChangeExplainsItsSpecificChangesInTheAppLanguage() {
+        let chinese = "地点：东区 2201 → 东区 2203"
+        let english = "Venue: East Campus 2201 → East Campus 2203"
+        let revised = notification(kind: "event_changed", body: chinese + "\n\n" + english)
+        XCTAssertEqual(YoungFormatting.notificationDescription(revised, locale: Locale(identifier: "zh-Hans")), chinese)
+        XCTAssertEqual(YoungFormatting.notificationDescription(revised, locale: Locale(identifier: "en-US")), english)
+    }
+
     func testUpstreamStatusTakesPrecedenceOverActiveFlag() throws {
         let active = try event("active", status: "  Registration starts soon  ")
         let paused = try event("closed", status: "Source registration paused", active: false)

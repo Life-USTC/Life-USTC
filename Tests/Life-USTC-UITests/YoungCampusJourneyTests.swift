@@ -285,8 +285,7 @@ final class YoungCampusJourneyTests: XCTestCase {
     func testUnreadReminderRefreshAndOrganizerUnfollow() throws {
         app.launch()
         openYoung()
-        PrimaryNavigation.select("Workspace", index: 0, in: app)
-        open("Notifications")
+        open("app_messages")
         open("Unread only")
         let notifications = "/api/workspace/young-notifications"
         waitForRequest("GET", notifications, query: ["unread": "true"])
@@ -299,8 +298,9 @@ final class YoungCampusJourneyTests: XCTestCase {
         XCTAssertTrue(markRead.waitForExistence(timeout: 10))
         markRead.tap()
         waitForRequest("POST", "\(notifications)/\(YoungCampusHTTPState.notificationID)/read")
-        assertText("No unread reminders")
-        back()
+        assertText("No unread messages")
+        PrimaryNavigation.back(through: ["Messages"], in: app, timeout: 10)
+        XCTAssertTrue(app.buttons["activities_list"].waitForExistence(timeout: 10))
         PrimaryNavigation.select("Workspace", index: 0, in: app)
         open("Followed Organizers")
         openText("Student Science Association")

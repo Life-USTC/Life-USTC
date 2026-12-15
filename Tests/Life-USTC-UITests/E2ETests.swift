@@ -284,7 +284,7 @@ final class E2ETests: XCTestCase {
         XCTAssertTrue(app.buttons["activities_organizers"].exists)
         XCTAssertFalse(app.buttons["Favorite Activities"].exists)
         XCTAssertFalse(app.buttons["Followed Organizers"].exists)
-        XCTAssertFalse(app.buttons["Notifications"].exists)
+        XCTAssertEqual(app.buttons["app_messages"].label, "Messages")
 
         // Personal settings are reached through the actual avatar menu.
         selectTab("Settings")

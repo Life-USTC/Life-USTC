@@ -2,7 +2,7 @@
 //  YoungNotificationsView.swift
 //  Life@USTC
 //
-//  Personal Second Classroom notification inbox.
+//  Native Messages inbox and Young messages feed.
 //
 
 import SwiftUI
@@ -92,6 +92,7 @@ final class YoungNotificationsModel {
 }
 
 struct YoungNotificationsView: View {
+    @Environment(\.locale) private var locale
     @Bindable private var account = ServerAccountStore.shared
     @State private var model = YoungNotificationsModel()
 
@@ -101,8 +102,8 @@ struct YoungNotificationsView: View {
                 YoungLoginRequiredView()
             } else {
                 List {
-                    Picker("Filter reminders", selection: $model.unreadOnly) {
-                        Text("All reminders").tag(false)
+                    Picker("Filter messages", selection: $model.unreadOnly) {
+                        Text("All messages").tag(false)
                         Text("Unread only").tag(true)
                     }
                     .pickerStyle(.segmented)
@@ -117,10 +118,10 @@ struct YoungNotificationsView: View {
                     }
                     if model.notifications.isEmpty && !model.isLoading && model.error == nil {
                         if model.unreadOnly {
-                            ContentUnavailableView("No unread reminders", systemImage: "bell.badge",
+                            ContentUnavailableView("No unread messages", systemImage: "bell.badge",
                                                    description: Text("You are up to date."))
                         } else {
-                            ContentUnavailableView("No Notifications", systemImage: "bell",
+                            ContentUnavailableView("No Messages", systemImage: "bell",
                                                    description: Text("You are up to date."))
                         }
                     }
@@ -129,8 +130,7 @@ struct YoungNotificationsView: View {
                 }
             }
         }
-        .navigationTitle("Notifications")
-        .accountToolbar()
+        .navigationTitle("Messages")
         .task(id: "\(account.sessionRevision)-\(model.unreadOnly)") { await model.load() }
         .refreshable { await model.load() }
         .onReceive(NotificationCenter.default.publisher(for: .serverSubscriptionsDidChange)) { _ in
@@ -145,9 +145,12 @@ struct YoungNotificationsView: View {
                 .fill(notification.isRead ? Color.clear : Color.accentColor)
                 .frame(width: 8, height: 8)
                 .padding(.top, 6)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
-                Text(notification.title).font(.headline)
-                Text(YoungFormatting.notificationDescription(notification)).font(.subheadline)
+                Text(notification.title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Text(YoungFormatting.notificationDescription(notification, locale: locale)).font(.subheadline)
                 Text(notification.createdAt, style: .relative).font(.caption).foregroundStyle(.secondary)
                 if !notification.isRead {
                     Button("Mark as read") { Task { await model.markRead(notification) } }

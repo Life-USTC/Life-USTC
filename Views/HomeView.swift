@@ -103,10 +103,6 @@ struct HomeView: View {
                     Label("Followed Organizers", systemImage: "person.2.circle")
                 }
                 .accessibilityIdentifier("home_young_follows")
-                NavigationLink { YoungNotificationsView() } label: {
-                    Label("Notifications", systemImage: "bell")
-                }
-                .accessibilityIdentifier("home_young_notifications")
             }
         }
         .navigationTitle("Primary Workspace")
