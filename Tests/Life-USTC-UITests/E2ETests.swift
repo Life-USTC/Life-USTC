@@ -279,6 +279,61 @@ final class E2ETests: XCTestCase {
     }
 
     @MainActor
+    func testBlackboardShowsBothDemoDeadlinesInCampusTime() {
+        var campus = Calendar(identifier: .gregorian)
+        campus.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let format = Date.FormatStyle(
+            date: .abbreviated, time: .shortened, locale: Locale(identifier: "en_US"),
+            calendar: campus, timeZone: campus.timeZone
+        )
+        // Localized clock labels can use a narrow no-break space before AM or PM.
+        func normalized(_ text: String) -> String {
+            text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+        func labels(for launch: Date) -> [String] {
+            let evening = campus.startOfDay(for: launch).addingTimeInterval(20 * 3600)
+            return [
+                "第一次作业, 数学分析 B1, \(evening.addingTimeInterval(2 * 86_400).formatted(format))",
+                "Project draft, 计算机程序设计 A, \(evening.addingTimeInterval(5 * 86_400).formatted(format))",
+            ].map(normalized)
+        }
+
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        let started = Date.now
+        launchAndLogin()
+        selectTab("Features")
+        let entry = app.buttons["feature_blackboard_homework"]
+        guard app.openJourneyButton(entry, named: "Homework (BB)") else { return }
+
+        // The demo store may be seeded on either side of campus midnight during login.
+        let expected = [labels(for: started), labels(for: .now)]
+        let back = app.navigationBars.buttons["BackButton"]
+        guard requireJourneyCondition(
+            "Both demo assignments should show their campus deadlines and allow Back", timeout: 5, condition: {
+                guard let screen = try? self.app.snapshot() else { return false }
+                var rows: [XCUIElementSnapshot] = []
+                var pending = screen.children
+                while let node = pending.popLast() {
+                    if node.identifier == "blackboard.assignment", !node.frame.isEmpty, screen.frame.contains(node.frame) {
+                        rows.append(node)
+                    }
+                    pending.append(contentsOf: node.children)
+                }
+                let labels = rows.sorted { $0.frame.minY < $1.frame.minY }.map { normalized($0.label) }
+                return expected.contains(labels) && back.exists && back.isEnabled && back.isHittable
+            }
+        ) else { return }
+        let proof = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        proof.name = "demo-blackboard-deadlines"
+        proof.lifetime = .keepAlways
+        add(proof)
+        back.tap()
+        requireJourneyCondition("Back should return to Homework (BB) on Features", timeout: 5) {
+            entry.exists && entry.isEnabled && entry.isHittable
+        }
+    }
+
+    @MainActor
     func testExamFeatureNavigation() {
         launchAndLogin()
 

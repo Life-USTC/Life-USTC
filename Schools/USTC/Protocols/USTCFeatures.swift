@@ -75,7 +75,8 @@ enum USTCFeatures {
                 image: "rectangle.stack",
                 title: "Homework (BB)",
                 subTitle: "",
-                destinationView: { HomeworkDetailView() }
+                destinationView: { HomeworkDetailView() },
+                identifier: "feature_blackboard_homework"
             ),
             {
                 @AppStorage("ustcStudentType", store: .appGroup) var ustcStudentType: USTCStudentType = .graduate

@@ -162,16 +162,17 @@ enum DemoData {
 
         exams(relativeTo: today).forEach { context.insert($0) }
 
+        let evening = ProductCalendar.calendar.date(bySettingHour: 20, minute: 0, second: 0, of: today)!
         let homeworkList: [Homework] = [
             Homework(
                 title: "第一次作业",
                 courseName: "数学分析 B1",
-                dueDate: Date().add(day: 2)
+                dueDate: ProductCalendar.addingDays(2, to: evening)
             ),
             Homework(
                 title: "Project draft",
                 courseName: "计算机程序设计 A",
-                dueDate: Date().add(day: 5) + DateComponents(hour: 20)
+                dueDate: ProductCalendar.addingDays(5, to: evening)
             ),
         ]
         homeworkList.forEach { context.insert($0) }

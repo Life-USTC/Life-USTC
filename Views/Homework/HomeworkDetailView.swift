@@ -15,6 +15,8 @@ private struct HomeworkView: View {
 
     var body: some View {
         let passed = homework.deadlinePassed(at: date)
+        let deadline = homework.deadlineLabel(locale: locale)
+        let status = passed ? Text("Deadline passed") : Text(homework.dueDate, style: .relative)
         VStack(alignment: .leading, spacing: 6) {
             Text(homework.title)
                 .font(.headline)
@@ -25,19 +27,22 @@ private struct HomeworkView: View {
 
             LabeledContent {
                 if passed {
-                    Text("Deadline passed")
-                        .foregroundStyle(.secondary)
+                    status.foregroundStyle(.secondary)
                 } else {
-                    Text(homework.dueDate, style: .relative)
+                    status
                         .fontWeight(.semibold)
                         .foregroundStyle(homework.daysLeft(at: date) <= 1 ? .red : homework.color)
                 }
             } label: {
-                Label(homework.deadlineLabel(locale: locale), systemImage: "calendar.badge.clock")
+                Label(deadline, systemImage: "calendar.badge.clock")
             }
             .font(.callout)
         }
         .padding(.vertical, 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: [homework.title, homework.courseName, deadline].joined(separator: ", ")))
+        .accessibilityValue(status)
+        .accessibilityIdentifier("blackboard.assignment")
     }
 }
 
