@@ -105,6 +105,17 @@
 "Teaching assistant" = "Teaching assistant";
 "Sign in to manage your section subscriptions." = "Sign in to manage your section subscriptions.";
 "Server Account" = "Server Account";
+"User" = "User";
+"Signed in" = "Signed in";
+"Not signed in" = "Not signed in";
+"Loading account…" = "Loading account…";
+"Sign in for Todos, Comments & sync" = "Sign in for Todos, Comments & sync";
+"Sign in to Life@USTC to manage tasks, post comments and sync your data." = "Sign in to Life@USTC to manage tasks, post comments and sync your data.";
+"Sign In" = "Sign In";
+"Sign Out" = "Sign Out";
+"Server Info" = "Server Info";
+"Server" = "Server";
+"Sign-in status" = "Sign-in status";
 "Find teaching sections" = "Find teaching sections";
 "Subscriptions organize your workspace and do not change official course enrollment." = "Subscriptions organize your workspace and do not change official course enrollment.";
 "Unsubscribe" = "Unsubscribe";

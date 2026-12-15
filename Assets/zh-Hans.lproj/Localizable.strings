@@ -473,6 +473,15 @@
 "Teaching assistant" = "助教";
 "Sign in to manage your section subscriptions." = "登录后管理教学班订阅。";
 "Server Account" = "Life@USTC 账号";
+"Signed in" = "已登录";
+"Not signed in" = "未登录";
+"Loading account…" = "正在加载账号…";
+"Sign in for Todos, Comments & sync" = "登录后即可管理待办、发表评论并同步数据";
+"Sign in to Life@USTC to manage tasks, post comments and sync your data." = "登录 Life@USTC 后即可管理待办、发表评论并同步数据。";
+"Sign Out" = "退出登录";
+"Server Info" = "服务器信息";
+"Server" = "服务器";
+"Sign-in status" = "登录状态";
 "Find teaching sections" = "查找教学班";
 "Subscriptions organize your workspace and do not change official course enrollment." = "订阅用于整理个人工作台，不会更改教务系统的正式选课。";
 "Unsubscribe" = "取消订阅";

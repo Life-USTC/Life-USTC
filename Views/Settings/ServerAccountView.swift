@@ -32,7 +32,7 @@ struct ServerAccountView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(user.name ?? user.username ?? "User")
+                            Text(user.name ?? user.username ?? "User".localized)
                                 .font(.headline)
                             if let email = user.email {
                                 Text(email)
@@ -83,7 +83,7 @@ struct ServerAccountView: View {
                             .font(.system(size: 40))
                             .foregroundStyle(.secondary)
 
-                        Text("Sign in to life-ustc.tiankaima.dev to enable cloud features like Todos, Comments, and data sync.")
+                        Text("Sign in to Life@USTC to manage tasks, post comments and sync your data.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -108,7 +108,7 @@ struct ServerAccountView: View {
 
             Section {
                 LabeledContent("Server", value: ServerClient.shared.baseURL.host() ?? "")
-                LabeledContent("Status", value: store.isAuthenticated ? "Connected" : "Not connected")
+                LabeledContent("Sign-in status", value: store.isAuthenticated ? "Signed in".localized : "Not signed in".localized)
             } header: {
                 Text("Server Info")
             }
