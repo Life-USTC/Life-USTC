@@ -49,15 +49,6 @@ extension View {
         }
     }
 
-    func card() -> some View {
-        self
-            .padding(20)
-            .background {
-                RoundedRectangle(cornerRadius: 15)
-                    .fill(Color("BackgroundWhite"))
-            }
-    }
-
     @ViewBuilder
     func widgetBackground<T: View>(_ backgroundView: T) -> some View {
         if #available(iOSApplicationExtension 17.0, iOS 17, *) {
