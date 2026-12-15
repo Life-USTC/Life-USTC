@@ -26,70 +26,9 @@ func updateCourse(
         try validate()
         let parsed = try await service.fetchCourse(semesterId: semester.jw_id, courseId: courseID)
         try validate()
-        let courseID = parsed.id
-        let isExtra = extraIDs.contains(courseID)
-        var preserveExisting = false
-
+        guard try stageCourse(parsed, semester: semester, in: context,
+                              isExtra: extraIDs.contains(parsed.id), owner: owner) else { continue }
         // Save the course and its complete set of replacement lectures together.
-        let course = try context.upsert(
-            predicate: #Predicate<Course> { $0.jw_id == courseID },
-            update: { existing in
-                if isExtra && owner?.owns(existing) != true {
-                    preserveExisting = true
-                    return
-                }
-                existing.name = parsed.name
-                existing.courseCode = parsed.courseCode
-                existing.lessonCode = parsed.lessonCode
-                existing.teacherName = parsed.teacherName
-                existing.detailText = parsed.detailText
-                existing.credit = parsed.credit
-                existing.additionalInfo = [:]
-                existing.dateTimePlacePersonText = parsed.dateTimePlacePersonText
-                existing.semester = semester
-
-                for lecture in existing.lectures {
-                    context.delete(lecture)
-                }
-                existing.lectures = []
-            },
-            create: {
-                let newCourse = Course(
-                    jw_id: courseID,
-                    name: parsed.name,
-                    courseCode: parsed.courseCode,
-                    lessonCode: parsed.lessonCode,
-                    teacherName: parsed.teacherName,
-                    description: parsed.detailText,
-                    credit: parsed.credit,
-                    additionalInfo: [:],
-                    dateTimePlacePersonText: parsed.dateTimePlacePersonText
-                )
-                newCourse.semester = semester
-                return newCourse
-            },
-            save: false
-        )
-        if preserveExisting { continue }
-
-        for item in parsed.lectures {
-            let lecture = Lecture(
-                startDate: Date(timeIntervalSince1970: item.startDate),
-                endDate: Date(timeIntervalSince1970: item.endDate),
-                name: item.name,
-                location: item.location,
-                teacherName: item.teacherName,
-                periods: item.periods,
-                additionalInfo: [:],
-                startIndex: item.startIndex,
-                endIndex: item.endIndex
-            )
-
-            context.insert(lecture)
-            lecture.course = course
-        }
-
-        if isExtra { owner?.record(course) }
         do {
             try save(context)
         } catch {
@@ -97,6 +36,75 @@ func updateCourse(
             throw error
         }
     }
+}
+
+@MainActor
+func stageCourse(
+    _ parsed: USTCStaticCourse, semester: Semester, in context: ModelContext,
+    isExtra: Bool, owner: USTCExtraCourseOwner?
+) throws -> Bool {
+    let courseID = parsed.id
+    var preserveExisting = false
+    let course = try context.upsert(
+        predicate: #Predicate<Course> { $0.jw_id == courseID },
+        update: { existing in
+            if isExtra && owner?.owns(existing) != true {
+                preserveExisting = true
+                return
+            }
+            existing.name = parsed.name
+            existing.courseCode = parsed.courseCode
+            existing.lessonCode = parsed.lessonCode
+            existing.teacherName = parsed.teacherName
+            existing.detailText = parsed.detailText
+            existing.credit = parsed.credit
+            existing.additionalInfo = [:]
+            existing.dateTimePlacePersonText = parsed.dateTimePlacePersonText
+            existing.semester = semester
+
+            for lecture in existing.lectures {
+                context.delete(lecture)
+            }
+            existing.lectures = []
+        },
+        create: {
+            let newCourse = Course(
+                jw_id: courseID,
+                name: parsed.name,
+                courseCode: parsed.courseCode,
+                lessonCode: parsed.lessonCode,
+                teacherName: parsed.teacherName,
+                description: parsed.detailText,
+                credit: parsed.credit,
+                additionalInfo: [:],
+                dateTimePlacePersonText: parsed.dateTimePlacePersonText
+            )
+            newCourse.semester = semester
+            return newCourse
+        },
+        save: false
+    )
+    if preserveExisting { return false }
+
+    for item in parsed.lectures {
+        let lecture = Lecture(
+            startDate: Date(timeIntervalSince1970: item.startDate),
+            endDate: Date(timeIntervalSince1970: item.endDate),
+            name: item.name,
+            location: item.location,
+            teacherName: item.teacherName,
+            periods: item.periods,
+            additionalInfo: [:],
+            startIndex: item.startIndex,
+            endIndex: item.endIndex
+        )
+
+        context.insert(lecture)
+        lecture.course = course
+    }
+
+    if isExtra { owner?.record(course) }
+    return true
 }
 
 extension USTCSchool {

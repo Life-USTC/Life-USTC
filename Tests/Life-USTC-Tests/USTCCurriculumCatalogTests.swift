@@ -1,3 +1,5 @@
+import Dispatch
+import LifeClientCore
 import SwiftData
 import XCTest
 @testable import Life_USTC
@@ -567,6 +569,57 @@ extension USTCCurriculumCatalogTests {
         try await run()
         XCTAssertEqual(try storedIDs(store), [49, 58])
         XCTAssertEqual(try storedRooms(store), ["New room", "New room"])
+    }
+
+    @MainActor
+    func testExamImportDuringTimetableReadKeepsOneSessionReceipt() async throws {
+        let (refresh, store) = try importFixture()
+        stubImport()
+        let courseRequested = expectation(description: "The timetable is waiting for its second course")
+        let releaseCourse = DispatchSemaphore(value: 0)
+        let respond = try XCTUnwrap(MockURLProtocol.requestHandler)
+        MockURLProtocol.requestHandler = { request in
+            if request.url?.path == "/api/catalog/sections/49" {
+                courseRequested.fulfill()
+                guard releaseCourse.wait(timeout: .now() + 10) == .success else {
+                    throw URLError(.timedOut)
+                }
+            }
+            return try respond(request)
+        }
+        let timetable = Task {
+            try await refresh.run(in: store, studentType: .undergraduate, additional: ["461": [49]],
+                                  at: importDate, isCurrent: { true }) { true }
+        }
+        defer {
+            releaseCourse.signal()
+            timetable.cancel()
+        }
+        await fulfillment(of: [courseRequested], timeout: 5)
+        XCTAssertEqual(try storedIDs(store), [])
+
+        let rows = try USTCAcademic.parseExams(Data("""
+        <table id="exams"><tbody>
+        <tr><td>MATH.02</td><td>Final</td><td>Algebra</td><td>2027-01-08 09:00-10:00</td>
+            <td>2201</td><td>Building 2</td><td>East</td><td>Bring ID</td></tr>
+        </tbody></table>
+        """.utf8))
+        try await USTCExamRefresh(preferences: preferences).run(
+            in: store, isCurrent: { true }, authenticate: { true }, fetch: { rows }
+        )
+        let examReader = ModelContext(store)
+        let receipt = try XCTUnwrap(examReader.fetch(FetchDescriptor<LocalLearningReceipt>()).first)
+        let session = try XCTUnwrap(USTCLearningSession.current(in: preferences))
+        XCTAssertEqual(receipt.session, session)
+
+        releaseCourse.signal()
+        try await timetable.value
+        let reader = ModelContext(store)
+        XCTAssertEqual(try storedIDs(store), [49, 58])
+        XCTAssertEqual(try reader.fetch(FetchDescriptor<Exam>()).map(\.courseName), ["Algebra"])
+        XCTAssertEqual(try reader.fetch(FetchDescriptor<LocalLearningReceipt>()).map(\.persistentModelID),
+                       [receipt.persistentModelID])
+        XCTAssertTrue(try ServerDataProvider.canReuseOnLaunch(signedIn: false, localSession: session, context: reader))
     }
 
     @MainActor

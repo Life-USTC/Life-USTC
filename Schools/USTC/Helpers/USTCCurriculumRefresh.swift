@@ -46,10 +46,21 @@ final class USTCCurriculumRefresh {
             }
         }
 
-        // The writer stages the complete import without touching the current view context.
-        let writer = ModelContext(container)
-        writer.autosaveEnabled = false
-        let deferSave: (ModelContext) throws -> Void = { _ in }
+        func commit(_ apply: (ModelContext) throws -> Void) throws {
+            try validate()
+            // Exam imports can finish during network reads. Read the shared receipt
+            // in a fresh writer and keep its staging and save in one actor turn.
+            let writer = ModelContext(container)
+            writer.autosaveEnabled = false
+            do {
+                try apply(writer)
+                try validate()
+                try save(writer)
+            } catch {
+                writer.rollback()
+                throw error
+            }
+        }
 
         do {
             let terms = try await catalog.terms(validate: validate)
@@ -61,10 +72,10 @@ final class USTCCurriculumRefresh {
                 importing += terms.filter { !active.contains($0.id) }
             }
             guard !importing.isEmpty else {
-                try LocalLearningReceipt.recordPublicTerms(in: writer)
-                _ = try stage(terms, in: writer)
-                try validate()
-                try save(writer)
+                try commit { writer in
+                    try LocalLearningReceipt.recordPublicTerms(in: writer)
+                    _ = try stage(terms, in: writer)
+                }
                 return
             }
 
@@ -76,30 +87,39 @@ final class USTCCurriculumRefresh {
             let school = try await prepare(studentType)
             try validate()
             let owner = USTCExtraCourseOwner(session: session, studentType: studentType, studentID: school.studentID)
-            try LocalLearningReceipt.beginImport(session: session, in: writer)
-            let semesters = try stage(terms, in: writer)
+            var downloaded: [(id: Int, courses: [USTCStaticCourse], extraIDs: Set<Int>)] = []
             var confirmed: [String: Set<Int>] = [:]
             for term in importing {
                 try validate()
-                guard let semester = semesters[term.id] else { throw URLError(.badServerResponse) }
                 let enrollment = try await school.read(term.id, catalog: catalog, validate: validate)
                 try validate()
                 guard enrollment.isComplete else { throw URLError(.cannotParseResponse) }
-                let choices = additional[semester.jw_id]
+                let key = String(term.id)
+                let choices = additional[key]
                 let ids = curriculumCourseIDs(enrollment.ids, adding: choices)
                 let extras = Set(choices ?? []).subtracting(enrollment.ids)
-                try await updateCourse(
-                    semester: semester, courseIDs: ids, service: catalog, context: writer,
-                    extraIDs: extras, owner: owner, validate: validate, save: deferSave
-                )
-                if choices != nil { confirmed[semester.jw_id] = Set(ids) }
+                var courses: [USTCStaticCourse] = []
+                for id in ids {
+                    try validate()
+                    courses.append(try await catalog.fetchCourse(semesterId: key, courseId: id))
+                    try validate()
+                }
+                downloaded.append((term.id, courses, extras))
+                if choices != nil { confirmed[key] = Set(ids) }
             }
-            try validate()
-            try owner.removeDeselected(keeping: confirmed, in: writer, save: deferSave)
-            try validate()
-            try save(writer)
+            try commit { writer in
+                try LocalLearningReceipt.beginImport(session: session, in: writer)
+                let semesters = try stage(terms, in: writer)
+                for term in downloaded {
+                    guard let semester = semesters[term.id] else { throw URLError(.badServerResponse) }
+                    for course in term.courses {
+                        _ = try stageCourse(course, semester: semester, in: writer,
+                                            isExtra: term.extraIDs.contains(course.id), owner: owner)
+                    }
+                }
+                try owner.removeDeselected(keeping: confirmed, in: writer, save: { _ in })
+            }
         } catch {
-            writer.rollback()
             try validate()
             throw error
         }
