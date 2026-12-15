@@ -364,7 +364,11 @@
 "No organizers were found." = "没有找到主办方。";
 "Search organizers" = "搜索主办方";
 "The source no longer lists this activity; retained for discussion and history." = "源网站已不再列出此活动；它仍会保留用于讨论和历史记录。";
-"Catalog freshness" = "目录更新时间";
+"Last synced %@ (Shanghai)" = "上次同步：%@（上海时间）";
+"Last listed %@ (Shanghai)" = "上次收录：%@（上海时间）";
+"Last sync time unavailable" = "暂无同步时间";
+"Activity details may be out of date." = "活动信息可能已过期。";
+"Catalog status unknown" = "活动目录状态未知";
 "Organizer" = "主办方";
 "Organizing unit" = "组织方";
 "Sponsoring organizations" = "主办单位";
@@ -406,9 +410,6 @@
 "You are up to date." = "已经是最新状态。";
 "Open activity" = "打开活动";
 "Open organizer" = "打开主办方";
-"fresh" = "最新";
-"stale" = "较旧";
-"unknown" = "未知";
 "total" = "总计";
 "open" = "开放";
 "upcoming" = "即将开始";
