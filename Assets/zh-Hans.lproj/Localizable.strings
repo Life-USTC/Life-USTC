@@ -325,6 +325,7 @@
 "Sign In" = "登录";
 "Ends %@" = "结束于 %@";
 "Couldn’t load all exams. Try again." = "未能加载全部考试，请重试。";
+"Couldn’t load all calendar events. Try again." = "未能加载全部日程，请重试。";
 "Time unavailable" = "时间未知";
 "Source missing" = "源数据缺失";
 "Open" = "报名中";

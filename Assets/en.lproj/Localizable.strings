@@ -270,6 +270,7 @@
 "Details" = "Details";
 "Deadline" = "Deadline";
 "Couldn’t load all exams. Try again." = "Couldn’t load all exams. Try again.";
+"Couldn’t load all calendar events. Try again." = "Couldn’t load all calendar events. Try again.";
 "Time unavailable" = "Time unavailable";
 
 "The description must be 4,000 characters or fewer." = "The description must be 4,000 characters or fewer.";

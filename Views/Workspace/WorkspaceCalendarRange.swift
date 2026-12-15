@@ -13,13 +13,17 @@ struct WorkspaceCalendarDay: Identifiable {
     var id: String { YoungCalendarDate.dateString(date) }
 }
 
-struct ServerCalendarRange {
+struct ServerCalendarRange: Equatable {
     let start: Date
     let end: Date
 
     init(start: Date, end: Date) {
         self.start = YoungCalendarDate.dayStart(start)
         self.end = YoungCalendarDate.dayStart(end)
+    }
+
+    var periodID: String {
+        "\(YoungCalendarDate.dateString(start))/\(YoungCalendarDate.dateString(end))"
     }
 
     var days: [Date] {

@@ -43,7 +43,7 @@ final class YoungPublicCalendarTests: XCTestCase {
         XCTAssertEqual(model.periodID, "2028-02-01/2028-02-29")
         model.referenceDate = try XCTUnwrap(YoungCalendarDate.dateFormatter.date(from: "2028-02-29"))
         XCTAssertEqual(model.requestID, february)
-        XCTAssertEqual(model.periodID, personal.requestID)
+        XCTAssertEqual(model.periodID, personal.rangeOverride?.periodID)
         model.basis = .registration
         XCTAssertNotEqual(model.requestID, february)
         XCTAssertEqual(model.periodID, "2028-02-01/2028-02-29")

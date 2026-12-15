@@ -89,7 +89,7 @@ struct YoungActivityCalendarView: View {
     @State private var personal = ServerWorkspaceCalendarModel()
 
     private var conflicts: Set<String> {
-        guard model.basis == .activity, personal.requestID == model.periodID,
+        guard model.basis == .activity, personal.rangeOverride?.periodID == model.periodID,
               !personal.isLoading, personal.error == nil else { return [] }
         return YoungFormatting.calendarConflicts(events: model.events, personal: personal.events)
     }
@@ -210,7 +210,7 @@ struct YoungActivityCalendarView: View {
             Text("Switch to activity times to check calendar conflicts.")
         } else if !account.isAuthenticated {
             Text("Sign in to check conflicts with your personal calendar.")
-        } else if personal.isLoading || personal.requestID != model.periodID {
+        } else if personal.isLoading || personal.rangeOverride?.periodID != model.periodID {
             Label("Checking calendar conflicts…", systemImage: "clock")
         } else if let error = personal.error {
             VStack(alignment: .leading, spacing: 4) {
