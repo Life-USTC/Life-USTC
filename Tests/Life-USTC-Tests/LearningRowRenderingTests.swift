@@ -57,6 +57,27 @@ final class LearningRowRenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testActivityDatesWrapAcrossYearsAtLargeType() throws {
+        let fixture = """
+        {
+            "youngId": "workshop", "name": "New Year Workshop", "isActive": true,
+            "upstreamOrganizerIds": [], "upstreamSponsorIds": [], "tagIds": [],
+            "signupDepartmentIds": [], "allowedAttachmentTypes": [],
+            "startAt": "2035-12-31T15:45:00Z", "endAt": "2035-12-31T16:15:00Z",
+            "applyStartAt": "2035-09-16T01:00:00Z", "applyEndAt": "2035-09-16T03:00:00Z"
+        }
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let event = try decoder.decode(ServerYoungEvent.self, from: Data(fixture.utf8))
+        let sample = VStack(alignment: .leading, spacing: 12) {
+            YoungEventRow(event: event, basis: .activity)
+            YoungEventRow(event: event, basis: .registration)
+        }
+        try checkSizesAndAppearances(sample, name: "activity-dates")
+    }
+
+    @MainActor
     private func grade(title: String, code: String, score: String, point: Double?) -> ScoreEntry {
         ScoreEntry(
             courseName: title, courseCode: code, lessonCode: code + ".01",
