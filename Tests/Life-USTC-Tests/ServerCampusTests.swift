@@ -251,6 +251,103 @@ final class ServerCampusTests: XCTestCase {
     }
 
     @MainActor
+    func testOlderRefreshCannotEndTheNextLoadOfTheSameTimetable() async throws {
+        try await withDeferredBusClient { client in
+            let model = ServerBusPlannerModel(client: client)
+            let first = expectation(description: "First timetable read started")
+            DeferredBusURLProtocol.onRequest = { first.fulfill() }
+            let previous = Task { await model.load() }
+            defer { previous.cancel() }
+            await fulfillment(of: [first], timeout: 2)
+            let second = expectation(description: "Second timetable read started")
+            DeferredBusURLProtocol.onRequest = { second.fulfill() }
+            let current = Task { await model.load() }
+            defer { current.cancel() }
+            await fulfillment(of: [second], timeout: 2)
+            let requests = DeferredBusURLProtocol.requests
+            guard requests.count == 2 else { return XCTFail("Expected two timetable reads") }
+
+            try requests[0].complete(["error": "Offline"], status: 503)
+            await previous.value
+            XCTAssertTrue(model.isLoading)
+            XCTAssertNil(model.error)
+            try requests[1].complete(timetable())
+            await current.value
+            XCTAssertFalse(model.isLoading)
+            XCTAssertNotNil(model.timetable)
+            XCTAssertNil(model.error)
+        }
+    }
+
+    @MainActor
+    func testLateTimetableCannotReplaceTheSelectedVersionOrRestoreAnOldError() async throws {
+        try await checkReplacedBusLoad(holding: "/api/catalog/bus")
+    }
+
+    @MainActor
+    func testLatePreferenceReadCannotReplaceTheSavedStopsOrRestoreAnOldError() async throws {
+        try await checkReplacedBusLoad(holding: "/api/workspace/bus-preferences")
+    }
+
+    @MainActor
+    private func checkReplacedBusLoad(holding path: String) async throws {
+        let timetablePath = "/api/catalog/bus"
+        let preferencePath = "/api/workspace/bus-preferences"
+        for status in [200, 503] {
+            try await withDeferredBusClient { client in
+                client.accessToken = "bus-owner"
+                let model = ServerBusPlannerModel(client: client)
+                let started = expectation(description: "First \(path) started")
+                var held: DeferredBusURLProtocol?
+                DeferredBusURLProtocol.onRequest = {
+                    guard let request = DeferredBusURLProtocol.requests.last else { return }
+                    if held == nil && request.request.url?.path == path {
+                        held = request
+                        started.fulfill()
+                        return
+                    }
+                    do {
+                        if request.request.url?.path == timetablePath {
+                            var payload = self.timetable()
+                            if self.queryItems(request.request)["versionKey"] == "alternate" {
+                                payload["version"] = ["id": 2, "key": "alternate", "title": "Alternate",
+                                                      "importedAt": "2035-09-15T10:30:00+08:00"]
+                            }
+                            try request.complete(payload)
+                        } else {
+                            try request.complete(["preference": self.preference(origin: 2, showDeparted: true)])
+                        }
+                    } catch {
+                        request.client?.urlProtocol(request, didFailWithError: error)
+                    }
+                }
+                let previous = Task { await model.load() }
+                defer { previous.cancel() }
+                await fulfillment(of: [started], timeout: 2)
+                let pending = try XCTUnwrap(held)
+                model.versionKey = "alternate"
+                await model.load()
+                XCTAssertEqual(model.timetable?.version?.key, "alternate")
+                XCTAssertEqual(model.origin, 2)
+
+                let stale = path == timetablePath ? timetable() : ["preference": preference(origin: 1)]
+                try pending.complete(stale, status: status)
+                await previous.value
+                XCTAssertEqual(model.timetable?.version?.key, "alternate")
+                XCTAssertEqual(model.origin, 2)
+                XCTAssertTrue(model.showDeparted)
+                XCTAssertNil(model.error)
+                XCTAssertNil(model.preferenceFailure)
+                XCTAssertFalse(model.isLoading)
+                let requests = DeferredBusURLProtocol.requests.map(\.request)
+                let initial = path == timetablePath ? [timetablePath] : [timetablePath, preferencePath]
+                XCTAssertEqual(requests.compactMap(\.url?.path), initial + [timetablePath, preferencePath])
+                XCTAssertTrue(requests.allSatisfy { $0.httpMethod == "GET" })
+            }
+        }
+    }
+
+    @MainActor
     func testLateBusSaveLeavesNewEditsAndReplacementAccountsAlone() async throws {
         try await withDeferredBusClient { client in
             client.accessToken = "bus-owner"
