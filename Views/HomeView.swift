@@ -100,7 +100,7 @@ struct HomeView: View {
                 }
                 .accessibilityIdentifier("home_young_subscriptions")
                 NavigationLink { YoungOrganizerSubscriptionsView() } label: {
-                    Label("Followed Organizers", systemImage: "person.2.circle")
+                    Label("Favorite Organizers", systemImage: "person.2.circle")
                 }
                 .accessibilityIdentifier("home_young_follows")
             }

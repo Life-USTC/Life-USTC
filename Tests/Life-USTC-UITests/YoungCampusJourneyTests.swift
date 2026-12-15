@@ -169,7 +169,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         back()
         back()
         PrimaryNavigation.select("Workspace", index: 0, in: app)
-        open("Followed Organizers")
+        open("Favorite Organizers")
         openText("Student Science Association")
         assertText("1 in source signup list")
         XCTAssertFalse(app.staticTexts["1 open"].exists)
@@ -318,7 +318,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         PrimaryNavigation.back(through: ["Messages"], in: app, timeout: 10)
         XCTAssertTrue(app.buttons["activities_list"].waitForExistence(timeout: 10))
         PrimaryNavigation.select("Workspace", index: 0, in: app)
-        open("Followed Organizers")
+        open("Favorite Organizers")
         openText("Student Science Association")
         let followPath = "/api/workspace/young-organizer-subscriptions/\(YoungCampusHTTPState.organizerID)"
         waitForRequest("GET", followPath)
@@ -332,7 +332,7 @@ final class YoungCampusJourneyTests: XCTestCase {
         XCTAssertEqual(fixture.requests.filter { $0.path == followPath }.map(\.method), ["GET", "PUT"])
         capture("YoungOrganizer")
         back()
-        assertText("No Followed Organizers")
+        assertText("No Favorite Organizers")
     }
 
     @MainActor

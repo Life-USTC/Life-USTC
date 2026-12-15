@@ -36,7 +36,9 @@ final class YoungWorkspaceIsolationTests: XCTestCase {
 
     @MainActor
     func testCanonicalOrganizerFollowingUsesExplicitServerCapability() async throws {
-        let canonical = "school:211134"
+        let organizer = ServerYoungOrganizationReference(sourceId: "新 组织%/实验", name: nil)
+        let canonical = organizer.organizerId
+        XCTAssertEqual(canonical, "school:%E6%96%B0%20%E7%BB%84%E7%BB%87%25%2F%E5%AE%9E%E9%AA%8C")
         let revision = client.sessionRevision
         MockURLProtocol.stubJSON(["organizerId": "legacy-organizer", "subscribed": true])
         let legacy = try await client.fetchYoungOrganizerSubscription(organizerId: "legacy-organizer", expectedRevision: revision)

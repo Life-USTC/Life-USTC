@@ -547,7 +547,7 @@
 "Registration closes within 24 hours. Check the deadline before signing up." = "Registration closes within 24 hours. Check the deadline before signing up.";
 "This activity starts within an hour. Check the time and venue." = "This activity starts within an hour. Check the time and venue.";
 "Activity details or source availability changed. Check the latest time, venue and registration status." = "Activity details or source availability changed. Check the latest time, venue and registration status.";
-"Reminders from favorite activities and followed organizers." = "Reminders from favorite activities and followed organizers.";
+"Reminders from your favorite activities and organizers." = "Reminders from your favorite activities and organizers.";
 
 "Messages" = "Messages";
 "Filter messages" = "Filter messages";
@@ -558,7 +558,7 @@
 "Mark as read" = "Mark as read";
 "Unable to mark this reminder as read." = "Unable to mark this reminder as read.";
 "The server returned a different organizer." = "The server returned a different organizer.";
-"The server didn’t confirm the organizer follow change." = "The server didn’t confirm the organizer follow change.";
+"Couldn’t update this organizer’s favorite status." = "Couldn’t update this organizer’s favorite status.";
 "Retry activity list" = "Retry activity list";
 
 "Comment posted" = "Comment posted";

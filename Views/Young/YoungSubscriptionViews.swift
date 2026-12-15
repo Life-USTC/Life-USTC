@@ -163,7 +163,7 @@ struct YoungOrganizerFollowPanel: View {
         let target = scope
         let failure = loadedScope == target ? error : nil
         if loadedScope != target || !isUnavailable {
-            Section("Organizer updates") {
+            Section {
                 if !account.isAuthenticated {
                     YoungLoginRequiredView()
                 } else {
@@ -174,7 +174,7 @@ struct YoungOrganizerFollowPanel: View {
                         YoungReauthorizeButton()
                     }
                     if currentState != nil {
-                        Toggle("Follow organizer", isOn: followBinding).disabled(isSaving)
+                        Toggle("Favorite organizer", isOn: followBinding).disabled(isSaving)
                             .accessibilityIdentifier("young.follow.enabled")
                     } else if failure == nil {
                         ProgressView().frame(maxWidth: .infinity)
@@ -485,9 +485,9 @@ struct YoungOrganizerSubscriptionsView: View {
                 YoungErrorView(error: error, retry: { Task { await model.retry() } }, reauthorize: true)
             } else if model.subscriptions.isEmpty && !model.isLoading {
                 ContentUnavailableView(
-                    "No Followed Organizers",
+                    "No Favorite Organizers",
                     systemImage: "person.2.circle",
-                    description: Text("Organizers you follow will appear here.")
+                    description: Text("Your favorite organizers will appear here.")
                 )
             } else {
                 List {
@@ -509,7 +509,7 @@ struct YoungOrganizerSubscriptionsView: View {
                             Button(role: .destructive) {
                                 Task { await model.remove(subscription) }
                             } label: {
-                                Label("Unfollow", systemImage: "person.badge.minus")
+                                Label("Remove from Favorites", systemImage: "star.slash")
                             }
                         }
                     }
@@ -519,7 +519,7 @@ struct YoungOrganizerSubscriptionsView: View {
                 }
             }
         }
-        .navigationTitle("Followed Organizers")
+        .navigationTitle("Favorite Organizers")
         .accountToolbar()
         .task(id: account.sessionRevision) { await model.load() }
         .refreshable { await model.load() }

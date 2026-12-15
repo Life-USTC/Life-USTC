@@ -165,7 +165,7 @@ extension ServerClient {
             ), expectedRevision: revision
         )
         guard response.organizerId == organizerId, response.subscribed == subscribed else {
-            throw ServerError.serverError("The server didn’t confirm the organizer follow change.".localized)
+            throw ServerError.serverError("Couldn’t update this organizer’s favorite status.".localized)
         }
         try await notifyYoungChange(.serverSubscriptionsDidChange, revision: revision)
         return response

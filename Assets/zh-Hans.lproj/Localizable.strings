@@ -337,7 +337,7 @@
 "Workspace" = "工作区";
 "My Calendar" = "我的日历";
 "Favorite Activities" = "收藏的活动";
-"Followed Organizers" = "已关注主办方";
+"Favorite Organizers" = "收藏的主办方";
 "Messages" = "消息";
 "Activity time" = "活动时间";
 "Registration window" = "报名时间";
@@ -379,10 +379,9 @@
 "Favorites and reminders" = "收藏和提醒";
 "Registration" = "报名";
 "Comments" = "评论";
-"Organizer updates" = "主办方动态";
-"Follow organizer" = "关注主办方";
+"Favorite organizer" = "收藏主办方";
 "The server returned a different organizer." = "服务器返回了其他主办方。";
-"The server didn’t confirm the organizer follow change." = "服务器尚未确认主办方关注状态。";
+"Couldn’t update this organizer’s favorite status." = "未能更新此主办方的收藏状态。";
 "Retry activity list" = "重新加载活动列表";
 "Open activities" = "开放活动";
 "Upcoming activities" = "即将开始的活动";
@@ -398,9 +397,8 @@
 "Deadline" = "截止时间";
 "Start" = "开始";
 "Remove" = "移除";
-"No Followed Organizers" = "暂无已关注主办方";
-"Organizers you follow will appear here." = "关注的主办方会显示在这里。";
-"Unfollow" = "取消关注";
+"No Favorite Organizers" = "暂无收藏的主办方";
+"Your favorite organizers will appear here." = "收藏的主办方会显示在这里。";
 "Calendar Empty" = "日历为空";
 "No personal events overlap this period." = "此时间段没有个人日程。";
 "Activity" = "活动";
@@ -866,7 +864,7 @@
 "Registration closes within 24 hours. Check the deadline before signing up." = "报名将在 24 小时内截止，请核实截止时间并及时报名。";
 "This activity starts within an hour. Check the time and venue." = "活动将在 1 小时内开始，请确认活动时间和地点。";
 "Activity details or source availability changed. Check the latest time, venue and registration status." = "活动信息或来源状态有变化，请核实最新时间、地点和报名状态。";
-"Reminders from favorite activities and followed organizers." = "来自收藏活动和关注主办方的提醒。";
+"Reminders from your favorite activities and organizers." = "来自收藏活动和主办方的提醒。";
 
 "Filter messages" = "筛选消息";
 "All messages" = "全部消息";
