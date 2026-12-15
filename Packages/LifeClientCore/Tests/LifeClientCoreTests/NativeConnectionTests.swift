@@ -13,6 +13,12 @@ final class NativeConnectionTests: XCTestCase {
         let response = try await ClientCoreServer.send(request, session: session)
         XCTAssertEqual(response.statusCode, 200)
         XCTAssertEqual(response.body, FixtureURLProtocol.body)
+        XCTAssertNil(response.headerValue)
+        let withHeader = try await ClientCoreServer.send(
+            request, session: session, responseHeader: "x-life-ustc-school-organizer-favorites"
+        )
+        XCTAssertEqual(withHeader.headerValue, "1")
+        XCTAssertEqual(withHeader.body, FixtureURLProtocol.body)
     }
 }
 
@@ -26,7 +32,7 @@ private final class FixtureURLProtocol: URLProtocol {
     override func startLoading() {
         let response = HTTPURLResponse(
             url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": "application/octet-stream"]
+            headerFields: ["Content-Type": "application/octet-stream", "X-Life-USTC-School-Organizer-Favorites": "1"]
         )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Self.body)

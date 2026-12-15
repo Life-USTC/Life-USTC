@@ -179,6 +179,8 @@ final class YoungCampusJourneyTests: XCTestCase {
     @MainActor
     func testSchoolOrganizationAndSeriesNavigation() {
         fixture.enableYoungSchoolSeriesFixture()
+        let followPath = YoungCampusHTTPState.schoolFollowPath
+        fixture.failNextRequest(method: "PUT", path: followPath)
         app.launch()
         openYoung()
         open("activities_list")
@@ -192,7 +194,21 @@ final class YoungCampusJourneyTests: XCTestCase {
             "organizerId": "school:\(YoungCampusHTTPState.schoolChapterID)",
         ])
         assertText(YoungCampusHTTPState.schoolSeriesName)
-        XCTAssertFalse(app.staticTexts["Organizer updates"].exists)
+        waitForRequest("GET", followPath)
+        guard let follow = enableSwitch("young.follow.enabled") else { return }
+        assertText("Workspace fixture unavailable")
+        XCTAssertEqual(follow.value as? String, "0")
+        open("young.follow.retry")
+        guard requireJourneyCondition("School organizer should be followed after retry", timeout: 10, condition: {
+            follow.value as? String == "1"
+        }) else { return }
+        captureM6("YoungSchoolOrganizer")
+        toggle("young.follow.enabled")
+        guard requireJourneyCondition("School organizer should be unfollowed", timeout: 10, condition: {
+            follow.value as? String == "0"
+        }) else { return }
+        let writes = fixture.requests.filter { $0.method == "PUT" && $0.path == followPath }
+        XCTAssertEqual(writes.map { $0.jsonBody["subscribed"] as? Bool }, [true, true, false])
         back()
         open("young.series.\(YoungCampusHTTPState.schoolSessionID)", tapVisibleRowCenter: true)
         waitForRequest("GET", "/api/catalog/young-events/by-id/\(YoungCampusHTTPState.schoolSessionID)")
@@ -306,11 +322,12 @@ final class YoungCampusJourneyTests: XCTestCase {
         openText("Student Science Association")
         let followPath = "/api/workspace/young-organizer-subscriptions/\(YoungCampusHTTPState.organizerID)"
         waitForRequest("GET", followPath)
+        let followControl = switchControl("young.follow.enabled")
         toggle("young.follow.enabled")
         waitForRequest("PUT", followPath)
         XCTAssertEqual(fixture.requests.last { $0.method == "PUT" && $0.path == followPath }?.jsonBody["subscribed"] as? Bool, false)
         guard requireJourneyCondition("Organizer follow switch should reflect the saved state", timeout: 10, condition: {
-            self.switchControl("young.follow.enabled").value as? String == "0"
+            followControl.value as? String == "0"
         }) else { return }
         XCTAssertEqual(fixture.requests.filter { $0.path == followPath }.map(\.method), ["GET", "PUT"])
         capture("YoungOrganizer")

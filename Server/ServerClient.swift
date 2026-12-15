@@ -283,6 +283,15 @@ final class ServerClient: @unchecked Sendable {
     func request<T: Decodable>(
         _ endpoint: ServerEndpoint, retry: Bool = true, expectedRevision: UUID
     ) async throws -> T {
+        let response: (value: T, headerValue: String?) = try await requestWithHeader(
+            endpoint, retry: retry, expectedRevision: expectedRevision, responseHeader: nil
+        )
+        return response.value
+    }
+
+    func requestWithHeader<T: Decodable>(
+        _ endpoint: ServerEndpoint, retry: Bool = true, expectedRevision: UUID, responseHeader: String?
+    ) async throws -> (value: T, headerValue: String?) {
         try Task.checkCancellation()
         let configuration = try configLock.withLock {
             guard expectedRevision == revision else { throw CancellationError() }
@@ -309,7 +318,7 @@ final class ServerClient: @unchecked Sendable {
 
         let httpResponse: ClientCoreHTTPResponse
         do {
-            httpResponse = try await ClientCoreServer.send(urlRequest, session: configuration.1)
+            httpResponse = try await ClientCoreServer.send(urlRequest, session: configuration.1, responseHeader: responseHeader)
         } catch {
             try Task.checkCancellation()
             logger.error("Network error: \(error.localizedDescription)")
@@ -326,7 +335,7 @@ final class ServerClient: @unchecked Sendable {
         switch httpResponse.statusCode {
         case 200...299:
             do {
-                return try decoder.decode(T.self, from: data)
+                return (try decoder.decode(T.self, from: data), httpResponse.headerValue)
             } catch {
                 logger.error(
                     "Decode error for \(urlRequest.url?.path ?? ""): \(String(describing: error))"
@@ -345,7 +354,9 @@ final class ServerClient: @unchecked Sendable {
                 if plan.refresh {
                     try await refreshAccessToken(expectedRevision: configuration.2)
                 }
-                return try await request(endpoint, retry: false, expectedRevision: expectedRevision)
+                return try await requestWithHeader(
+                    endpoint, retry: false, expectedRevision: expectedRevision, responseHeader: responseHeader
+                )
             }
             logger.warning("Unauthorized (no refresh token available)")
             throw ServerError.notAuthenticated

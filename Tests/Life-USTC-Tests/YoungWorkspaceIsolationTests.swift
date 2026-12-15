@@ -35,6 +35,44 @@ final class YoungWorkspaceIsolationTests: XCTestCase {
     }
 
     @MainActor
+    func testCanonicalOrganizerFollowingUsesExplicitServerCapability() async throws {
+        let canonical = "school:211134"
+        let revision = client.sessionRevision
+        MockURLProtocol.stubJSON(["organizerId": "legacy-organizer", "subscribed": true])
+        let legacy = try await client.fetchYoungOrganizerSubscription(organizerId: "legacy-organizer", expectedRevision: revision)
+        XCTAssertEqual(legacy?.subscribed, true)
+
+        let response = ["organizerId": canonical, "subscribed": false] as [String: Any]
+        MockURLProtocol.stubJSON(response)
+        let older = try await client.fetchYoungOrganizerSubscription(organizerId: canonical, expectedRevision: revision)
+        XCTAssertNil(older)
+        MockURLProtocol.stubJSON(["error": "Not found"], statusCode: 404)
+        let missing = try await client.fetchYoungOrganizerSubscription(organizerId: canonical, expectedRevision: revision)
+        XCTAssertNil(missing)
+
+        MockURLProtocol.requestHandler = { request in
+            XCTAssertEqual(request.url?.path, "/api/workspace/young-organizer-subscriptions/\(canonical)")
+            let headers = ["x-life-ustc-school-organizer-favorites": "1"]
+            let http = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: headers)!
+            return (http, try JSONSerialization.data(withJSONObject: response))
+        }
+        let supported = try await client.fetchYoungOrganizerSubscription(organizerId: canonical, expectedRevision: revision)
+        XCTAssertEqual(supported?.organizerId, canonical)
+        XCTAssertEqual(supported?.subscribed, false)
+    }
+
+    @MainActor
+    func testOrganizerFollowWriteRequiresConfirmedResponse() async throws {
+        let organizer = "school:211134"
+        MockURLProtocol.stubJSON(["organizerId": organizer, "subscribed": false])
+        do {
+            _ = try await client.updateYoungOrganizerSubscription(organizerId: organizer, subscribed: true)
+            XCTFail("An unchanged follow response must not confirm the write")
+        } catch ServerError.serverError {}
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map(\.httpMethod), ["PUT"])
+    }
+
+    @MainActor
     func testReplacingAuthenticatedAccountHidesEventSubscriptionsAndRejectsOldUnsubscribe() async throws {
         let model = YoungEventSubscriptionsModel(client: client)
         MockURLProtocol.stubJSON(page([["youngId": "previous-event", "createdAt": timestamp,

@@ -248,14 +248,21 @@ private final class YoungOrganizerDetailModel {
     func load(id: String) async {
         generation += 1
         let requestGeneration = generation
+        if organizer?.id != id {
+            organizer = nil
+            events = []
+            unknownDateCount = 0
+            source = nil
+        }
         isLoading = true
         error = nil
+        defer { if requestGeneration == generation { isLoading = false } }
         do {
             let organizer = try await ServerClient.shared.fetchYoungOrganizer(organizerId: id)
             guard requestGeneration == generation, !Task.isCancelled else { return }
+            self.organizer = organizer
             let page = try await ServerClient.shared.fetchYoungEventsPage(.init(organizerID: organizer.id))
             guard requestGeneration == generation, !Task.isCancelled else { return }
-            self.organizer = organizer
             events = page.data
             unknownDateCount = page.unknownDateCount
             source = page.source
@@ -263,8 +270,6 @@ private final class YoungOrganizerDetailModel {
             guard requestGeneration == generation, !Task.isCancelled else { return }
             self.error = error.localizedDescription
         }
-        guard requestGeneration == generation else { return }
-        isLoading = false
     }
 }
 
@@ -310,9 +315,12 @@ struct YoungOrganizerDetailView: View {
                         .padding(.vertical, 4)
                     }
 
-                    if organizer.sourceId == nil {
-                        Section("Organizer updates") {
-                            YoungOrganizerFollowPanel(organizerId: organizer.id)
+                    YoungOrganizerFollowPanel(organizerId: organizer.id)
+
+                    if let error = model.error {
+                        Section {
+                            Text(error).foregroundStyle(.secondary)
+                            Button("Retry activity list") { Task { await model.load(id: organizerId) } }
                         }
                     }
 

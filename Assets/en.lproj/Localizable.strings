@@ -557,6 +557,9 @@
 "No Messages" = "No Messages";
 "Mark as read" = "Mark as read";
 "Unable to mark this reminder as read." = "Unable to mark this reminder as read.";
+"The server returned a different organizer." = "The server returned a different organizer.";
+"The server didn’t confirm the organizer follow change." = "The server didn’t confirm the organizer follow change.";
+"Retry activity list" = "Retry activity list";
 
 "Comment posted" = "Comment posted";
 "Comment edited" = "Comment edited";

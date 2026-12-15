@@ -148,6 +148,7 @@ struct YoungOrganizerFollowPanel: View {
     @State private var isSaving = false
     @State private var error: String?
     @State private var failedSubscription: Bool?
+    @State private var isUnavailable = false
 
     private var scope: YoungSubscriptionScope {
         YoungSubscriptionScope(id: organizerId, accountRevision: account.sessionRevision,
@@ -161,22 +162,24 @@ struct YoungOrganizerFollowPanel: View {
     var body: some View {
         let target = scope
         let failure = loadedScope == target ? error : nil
-        Group {
-            if !account.isAuthenticated {
-                YoungLoginRequiredView()
-            } else {
-                if let error = failure {
-                    Text(error).font(.caption).foregroundStyle(.red)
-                    Button("Retry") { Task { await retry(target) } }.disabled(isSaving)
-                        .accessibilityIdentifier("young.follow.retry")
-                    YoungReauthorizeButton()
-                }
-                if currentState != nil {
-                    Toggle("Follow organizer", isOn: followBinding).disabled(isSaving)
-                        .accessibilityIdentifier("young.follow.enabled")
-                } else if failure == nil {
-                    ProgressView().frame(maxWidth: .infinity)
-                        .task(id: target) { await load(target) }
+        if loadedScope != target || !isUnavailable {
+            Section("Organizer updates") {
+                if !account.isAuthenticated {
+                    YoungLoginRequiredView()
+                } else {
+                    if let error = failure {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                        Button("Retry") { Task { await retry(target) } }.disabled(isSaving)
+                            .accessibilityIdentifier("young.follow.retry")
+                        YoungReauthorizeButton()
+                    }
+                    if currentState != nil {
+                        Toggle("Follow organizer", isOn: followBinding).disabled(isSaving)
+                            .accessibilityIdentifier("young.follow.enabled")
+                    } else if failure == nil {
+                        ProgressView().frame(maxWidth: .infinity)
+                            .task(id: target) { await load(target) }
+                    }
                 }
             }
         }
@@ -194,12 +197,14 @@ struct YoungOrganizerFollowPanel: View {
         isSaving = false
         error = nil
         failedSubscription = nil
+        isUnavailable = false
         do {
             let result = try await ServerClient.shared.fetchYoungOrganizerSubscription(
                 organizerId: target.id, expectedRevision: target.clientRevision
             )
             guard loadedScope == target, target == scope, !Task.isCancelled else { return }
             state = result
+            isUnavailable = result == nil
         } catch is CancellationError {
             return
         } catch {

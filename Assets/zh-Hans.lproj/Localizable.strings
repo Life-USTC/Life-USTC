@@ -381,6 +381,9 @@
 "Comments" = "评论";
 "Organizer updates" = "主办方动态";
 "Follow organizer" = "关注主办方";
+"The server returned a different organizer." = "服务器返回了其他主办方。";
+"The server didn’t confirm the organizer follow change." = "服务器尚未确认主办方关注状态。";
+"Retry activity list" = "重新加载活动列表";
 "Open activities" = "开放活动";
 "Upcoming activities" = "即将开始的活动";
 "Past activities" = "已结束的活动";

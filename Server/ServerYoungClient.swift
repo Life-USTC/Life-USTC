@@ -134,8 +134,22 @@ extension ServerClient {
 
     func fetchYoungOrganizerSubscription(
         organizerId: String, expectedRevision: UUID
-    ) async throws -> ServerYoungOrganizerSubscriptionState {
-        try await request(.getYoungOrganizerSubscription(organizerId: organizerId), expectedRevision: expectedRevision)
+    ) async throws -> ServerYoungOrganizerSubscriptionState? {
+        let isSchoolOrganizer = organizerId.hasPrefix("school:")
+        let header = isSchoolOrganizer ? "X-Life-USTC-School-Organizer-Favorites" : nil
+        do {
+            let response: (value: ServerYoungOrganizerSubscriptionState, headerValue: String?) = try await requestWithHeader(
+                .getYoungOrganizerSubscription(organizerId: organizerId),
+                expectedRevision: expectedRevision, responseHeader: header
+            )
+            guard !isSchoolOrganizer || response.headerValue == "1" else { return nil }
+            guard response.value.organizerId == organizerId else {
+                throw ServerError.serverError("The server returned a different organizer.".localized)
+            }
+            return response.value
+        } catch ServerError.notFound where isSchoolOrganizer {
+            return nil
+        }
     }
 
     func updateYoungOrganizerSubscription(
@@ -150,6 +164,9 @@ extension ServerClient {
                 YoungOrganizerSubscriptionRequest(subscribed: subscribed)
             ), expectedRevision: revision
         )
+        guard response.organizerId == organizerId, response.subscribed == subscribed else {
+            throw ServerError.serverError("The server didn’t confirm the organizer follow change.".localized)
+        }
         try await notifyYoungChange(.serverSubscriptionsDidChange, revision: revision)
         return response
     }

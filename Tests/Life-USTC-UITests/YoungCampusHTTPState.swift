@@ -12,6 +12,7 @@ final class YoungCampusHTTPState {
     private let fixtures: [String: Any]
     private var eventSubscribed = true
     private var organizerFollowed = true
+    private var schoolOrganizerFollowed = false
     private var remindSignup = true
     private var remindDeadline = false
     private var remindStart = true
@@ -20,6 +21,8 @@ final class YoungCampusHTTPState {
     static let schoolSeriesID = "63ab7ffc32913e3cbfedeaeb2b34c10a"
     static let schoolSessionID = "ae8f22a08186a65fca237f044f4162d4"
     static let schoolChapterID = "2abed35ac3624b5181ff363f1dcfa55d"
+    static let schoolOrganizerID = "school:\(schoolChapterID)"
+    static let schoolFollowPath = "/api/workspace/young-organizer-subscriptions/\(schoolOrganizerID)"
     static let schoolSeriesName = "吉协高新分社 2026 春周常排练"
     static let schoolSessionName = "周常排练 3.16-3.22"
     static let schoolChapterName = "学生吉他协会高新园区分社"
@@ -93,6 +96,12 @@ final class YoungCampusHTTPState {
             guard let subscribed = body["subscribed"] as? Bool else { return (400, ["error": "Missing follow flag"]) }
             organizerFollowed = subscribed
             return (200, ["organizerId": Self.organizerID, "subscribed": organizerFollowed])
+        case ("GET", Self.schoolFollowPath) where showSchoolSeries:
+            return (200, ["organizerId": Self.schoolOrganizerID, "subscribed": schoolOrganizerFollowed])
+        case ("PUT", Self.schoolFollowPath) where showSchoolSeries:
+            guard let subscribed = body["subscribed"] as? Bool else { return (400, ["error": "Missing follow flag"]) }
+            schoolOrganizerFollowed = subscribed
+            return (200, ["organizerId": Self.schoolOrganizerID, "subscribed": schoolOrganizerFollowed])
         case ("GET", "/api/workspace/young-notifications"):
             let original = fixtures["GET \(path)"] as! [String: Any]
             var rows = original["data"] as! [[String: Any]]
@@ -128,10 +137,15 @@ final class YoungCampusHTTPState {
         }
     }
 
+    func responseHeaders(for request: ServerJourneyHTTPFixture.Request, status: Int) -> [String: String] {
+        guard showSchoolSeries, request.method == "GET", request.path == Self.schoolFollowPath, status == 200 else { return [:] }
+        return ["X-Life-USTC-School-Organizer-Favorites": "1"]
+    }
+
     private func schoolSeriesPayload(for request: ServerJourneyHTTPFixture.Request) -> [String: Any]? {
         let school = ["sourceId": Self.schoolChapterID, "name": Self.schoolChapterName]
         let seriesReference = ["youngId": Self.schoolSeriesID, "name": Self.schoolSeriesName]
-        let canonicalID = "school:\(Self.schoolChapterID)"
+        let canonicalID = Self.schoolOrganizerID
         let series = eventRecord.merging([
             "youngId": Self.schoolSeriesID,
             "name": Self.schoolSeriesName,

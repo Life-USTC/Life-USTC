@@ -165,7 +165,8 @@ final class ServerJourneyHTTPFixture {
                 let response = self.response(to: request)
                 let body = self.catalogIdentityAcceptance && response.status == 200
                     ? CatalogIdentityAcceptanceFacts.response(response.body) : response.body
-                self.send(body, status: response.status, to: connection)
+                let headers = self.youngCampus?.responseHeaders(for: request, status: response.status) ?? [:]
+                self.send(body, status: response.status, to: connection, headers: headers)
             } else if !finished && error == nil {
                 self.receive(connection, buffered: buffer)
             } else {
@@ -201,13 +202,14 @@ final class ServerJourneyHTTPFixture {
         )
     }
 
-    private func send(_ object: Any, status: Int, to connection: NWConnection) {
+    private func send(_ object: Any, status: Int, to connection: NWConnection, headers: [String: String] = [:]) {
         guard let body = object as? Data ?? (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) else {
             close(connection)
             return
         }
         let reason = status == 200 ? "OK" : "Fixture Failure"
-        let head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        let extraHeaders = headers.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)\r\n" }.joined()
+        let head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\(extraHeaders)\r\n"
         connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { [weak self] _ in
             self?.close(connection)
         })

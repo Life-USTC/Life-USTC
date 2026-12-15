@@ -4,6 +4,7 @@ import LifeCore
 public struct ClientCoreHTTPResponse: Sendable {
     public let statusCode: Int
     public let body: Data
+    public let headerValue: String?
 }
 
 public enum ClientCoreAttachmentError: Error {
@@ -30,7 +31,7 @@ public enum ClientCoreServer {
     }
 
     public static func send(
-        _ request: URLRequest, session: URLSession, followsRedirects: Bool = true
+        _ request: URLRequest, session: URLSession, followsRedirects: Bool = true, responseHeader: String? = nil
     ) async throws -> ClientCoreHTTPResponse {
         guard let url = request.url else { throw URLError(.badURL) }
         let headers = (request.allHTTPHeaderFields ?? [:]).mapValues { [$0] }
@@ -44,7 +45,13 @@ public enum ClientCoreServer {
                     call, request.httpMethod ?? "GET", url.absoluteString, data, request.httpBody, $0
                 )
             }
-            return ClientCoreHTTPResponse(statusCode: response.status(), body: response.body() ?? Data())
+            let headerValue: String? = responseHeader.flatMap { name in
+                guard let data = response.headers(),
+                      let fields = try? JSONDecoder().decode([String: [String]].self, from: data) else { return nil }
+                let matching = fields.filter { $0.key.caseInsensitiveCompare(name) == .orderedSame }.flatMap(\.value)
+                return matching.count == 1 ? matching[0] : nil
+            }
+            return ClientCoreHTTPResponse(statusCode: response.status(), body: response.body() ?? Data(), headerValue: headerValue)
         }
     }
 
@@ -73,7 +80,7 @@ public enum ClientCoreServer {
     ) async throws -> ClientCoreHTTPResponse {
         try await NativeConnection.run(session: session) { call in
             let response = try bindingResult { operation(call, $0) }
-            return ClientCoreHTTPResponse(statusCode: response.status(), body: response.body() ?? Data())
+            return ClientCoreHTTPResponse(statusCode: response.status(), body: response.body() ?? Data(), headerValue: nil)
         }
     }
 
