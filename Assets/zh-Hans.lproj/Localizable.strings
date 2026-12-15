@@ -865,6 +865,7 @@
 "This activity starts within an hour. Check the time and venue." = "活动将在 1 小时内开始，请确认活动时间和地点。";
 "Activity details or source availability changed. Check the latest time, venue and registration status." = "活动信息或来源状态有变化，请核实最新时间、地点和报名状态。";
 "Reminders from your favorite activities and organizers." = "来自收藏活动和主办方的提醒。";
+"New activity from %@" = "收藏的主办方 %@ 发布了新活动";
 
 "Filter messages" = "筛选消息";
 "All messages" = "全部消息";

@@ -157,6 +157,9 @@ struct YoungLoginRequiredView: View {
 enum YoungFormatting {
     static func notificationDescription(_ notification: ServerYoungNotification, locale: Locale = .current) -> String {
         if notification.kind == "organizer_digest" {
+            if notification.youngId != nil, !notification.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return localizedFormat("New activity from %@", notification.body)
+            }
             guard let prefix = notification.body.range(of: #"^\d+ 个新活动 / new events: "#, options: .regularExpression),
                   let count = Int(notification.body[..<prefix.upperBound].prefix(while: \.isNumber)) else {
                 return notification.body

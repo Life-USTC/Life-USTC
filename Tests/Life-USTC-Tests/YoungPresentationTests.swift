@@ -11,6 +11,10 @@ final class YoungPresentationTests: XCTestCase {
                        String(format: "%d new activity: ".localized, 1) + "Quantum Lab")
         let unchanged = notification(kind: "organizer_digest", body: "A future digest format")
         XCTAssertEqual(YoungFormatting.notificationDescription(unchanged), "A future digest format")
+        let organizers = "中国科学技术大学 · 学生吉他协会"
+        let exactActivity = notification(kind: "organizer_digest", body: organizers, youngId: "new-event")
+        XCTAssertEqual(YoungFormatting.notificationDescription(exactActivity),
+                       String(format: "New activity from %@".localized, organizers))
     }
 
     func testSourceUnavailableReminderStaysDistinctFromAnOrdinaryActivityChange() {
@@ -294,8 +298,8 @@ final class YoungPresentationTests: XCTestCase {
         ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: Double(minutes * 60)))
     }
 
-    private func notification(kind: String, body: String) -> ServerYoungNotification {
-        ServerYoungNotification(id: "notice", youngId: nil, organizerId: nil, kind: kind, title: "Reminder",
+    private func notification(kind: String, body: String, youngId: String? = nil) -> ServerYoungNotification {
+        ServerYoungNotification(id: "notice", youngId: youngId, organizerId: nil, kind: kind, title: "Reminder",
                                 body: body, createdAt: .distantPast, readAt: nil, expiresAt: nil)
     }
 

@@ -548,6 +548,7 @@
 "This activity starts within an hour. Check the time and venue." = "This activity starts within an hour. Check the time and venue.";
 "Activity details or source availability changed. Check the latest time, venue and registration status." = "Activity details or source availability changed. Check the latest time, venue and registration status.";
 "Reminders from your favorite activities and organizers." = "Reminders from your favorite activities and organizers.";
+"New activity from %@" = "New activity from %@";
 
 "Messages" = "Messages";
 "Filter messages" = "Filter messages";
