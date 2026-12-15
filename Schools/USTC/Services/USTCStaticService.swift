@@ -9,16 +9,15 @@
 import Foundation
 import LifeClientCore
 
-private let logger = AppLogger.logger(for: "USTCStatic")
-
-/// Provides typed access to the static curriculum data server.
+/// Compatibility reader for the retired static files and their parser fixtures.
+/// Live course selection and timetable imports use USTCCurriculumCatalog.
 struct USTCStaticService {
     let session: URLSession
     let baseURL: URL
     private var connection: ClientCoreSchool { ClientCoreSchool(session: session) }
 
     init(
-        session: URLSession = .shared,
+        session: URLSession,
         baseURL: URL = URL(string: "https://static.life-ustc.tiankaima.dev")!
     ) {
         self.session = session

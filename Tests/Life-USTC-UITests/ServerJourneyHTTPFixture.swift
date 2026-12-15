@@ -248,6 +248,13 @@ final class ServerJourneyHTTPFixture {
             return (200, Self.semester)
         case ("GET", "/api/catalog/semesters"):
             return (200, Self.page(catalogHistory ? [Self.semester, Self.springSemester] : [Self.semester], pageSize: 100))
+        case ("GET", "/api/catalog/semesters/101/section-index"):
+            let section: [String: Any] = [
+                "jwId": 42, "code": "DEMO.42",
+                "course": ["code": "DEMO", "nameCn": "Geometry workshop"],
+                "teachers": [["nameCn": "Example instructor"]],
+            ]
+            return (200, ["semesterJwId": 101, "sections": [section]])
         case ("GET", "/api/catalog/metadata"):
             return (200, ["educationLevels": [
                 ["id": 1, "nameCn": "本科生", "nameEn": "Undergraduate"],

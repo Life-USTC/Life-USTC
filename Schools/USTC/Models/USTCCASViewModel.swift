@@ -31,8 +31,11 @@ class UstcCasViewModel: ObservableObject {
             return false
         }
 
-        // A pending Blackboard response belongs to the previous university selection.
+        // In-flight reads and cached AAS login state belong to the previous account.
         BlackboardHomeworkRefresh.shared.invalidate()
+        USTCCurriculumRefresh.shared.invalidate()
+        USTCExtraCourseOwner.forgetSession(in: .standard)
+        LoginClient(USTCAASClient.ustcAAS).clearLoginStatus()
         if inputUsername == Constants.demoUserName && inputPassword == Constants.demoPassword {
             appShouldPresentDemo = true
             return true

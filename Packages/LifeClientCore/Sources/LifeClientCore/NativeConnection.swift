@@ -202,6 +202,12 @@ public struct ClientCoreSchool: Sendable {
         }
     }
 
+    public func fetchGraduateAppCourses() async throws -> Data {
+        try await run { school in
+            try bindingResult { LifeCoreMobileNativeSchoolFetchGraduateAppCourses(school, $0) }
+        }
+    }
+
     public func fetchStaticSemesters(baseURL: URL) async throws -> Data {
         try await run { school in
             try bindingResult { LifeCoreMobileNativeSchoolFetchStaticSemesters(school, baseURL.absoluteString, $0) }

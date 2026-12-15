@@ -171,6 +171,59 @@ final class E2ETests: XCTestCase {
     }
 
     @MainActor
+    func testAdditionalCoursesRetriesPublicCatalogAndPreservesSelection() throws {
+        let fixture = ServerJourneyHTTPFixture()
+        app.launchEnvironment["UI_TEST_SERVER_URL"] = try fixture.start().absoluteString
+        defer { fixture.stop() }
+        let index = "/api/catalog/semesters/101/section-index"
+        fixture.failNextRequest(method: "GET", path: index)
+        app.launch()
+        performDemoLogin()
+
+        func ready(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+            let button = app.buttons.matching(identifier: id).element
+            requireJourneyCondition("Missing or unavailable \(id)", timeout: 10, condition: {
+                button.exists && button.isEnabled && button.isHittable
+            }, file: file, line: line)
+            return button
+        }
+
+        ready("onboarding_add_button").tap()
+        ready("additional_term_101").tap()
+        let retry = ready("additional_courses_retry")
+        XCTAssertEqual(fixture.requests.filter { $0.path == index }.count, 1)
+        retry.tap()
+        let row = ready("additional_section_42")
+        XCTAssertTrue(row.label.contains("Geometry workshop"))
+        XCTAssertTrue(row.label.contains("DEMO.42"))
+        let original = row.isSelected
+        row.tap()
+        requireJourneyCondition("Course choice did not change", timeout: 5) { row.isSelected != original }
+        let proof = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        proof.name = "additional-course-options"
+        proof.lifetime = .keepAlways
+        add(proof)
+
+        PrimaryNavigation.back(through: ["2026 Fall"], in: app, timeout: 5)
+        ready("additional_term_101").tap()
+        let restored = ready("additional_section_42")
+        XCTAssertNotEqual(restored.isSelected, original)
+        restored.tap()
+        requireJourneyCondition("Could not restore course choice", timeout: 5) { restored.isSelected == original }
+        PrimaryNavigation.back(through: ["2026 Fall"], in: app, timeout: 5)
+        ready("additional_course_done").tap()
+        _ = ready("onboarding_done_button")
+
+        let requests = fixture.requests.filter { $0.path == index }
+        XCTAssertEqual(requests.map(\.method), ["GET", "GET", "GET"])
+        for request in requests {
+            XCTAssertTrue(request.query.isEmpty && request.body.isEmpty)
+            XCTAssertNil(request.headers["authorization"])
+            XCTAssertNil(request.headers["cookie"])
+        }
+    }
+
+    @MainActor
     func testOnboardingCompletesToMainScreen() {
         launchAndLogin()
 

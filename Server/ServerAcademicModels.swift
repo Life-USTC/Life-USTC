@@ -87,6 +87,7 @@ struct ServerSectionDetail: Codable, Identifiable {
     let jwId: Int
     let code: String
     let retiredAt: Date?
+    let dateTimePlacePersonText: [String]?
     let credits: Double?
     let period: Int?
     let stdCount: Int?

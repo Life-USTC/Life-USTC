@@ -1,6 +1,6 @@
 # Life@USTC iOS capabilities
 
-The [server specifications](https://github.com/Life-USTC/server/tree/a014bb4f299629a90f4974ede2f7dd70691b6751/docs/features)
+The [server specifications](https://github.com/Life-USTC/server/tree/8ad95c96289a535ac5fa119dc58af978beedbcb9/docs/features)
 define business behavior and permissions. [The client inventory](server-capabilities.json)
 maps each capability at that revision to its native, website or service entry
 point. It records where to find the code. Verification is tracked separately.
@@ -71,13 +71,31 @@ PATCH/DELETE `/api/workspace/subscriptions`, and PATCH
 with POST `/api/workspace/subscriptions/batch`. Catalog identities and permissions
 follow the pinned OpenAPI contract.
 
-When signed out of the Life@USTC server, the app can read a timetable through
-the university login. The import stays on this device. A change of server
-account or a switch to demo mode interrupts the import so courses cannot be
-added to another account. Each course and its lectures are saved together.
-If a save fails, the last saved version remains available and courses already
-refreshed in the same import keep their updates. Adding server subscriptions
-requires the separate preview and confirmation flow.
+### Local university timetable
+
+When signed out of Life@USTC, students can import a timetable through their
+university login. The app checks the public semester list before sign-in.
+Undergraduate timetables use the school's section IDs. Graduate timetables
+cover the current semester in Shanghai. The app matches graduate course codes
+on the device using the complete public list for that semester.
+
+The catalog client reads the public terms, the section index at
+`GET /api/catalog/semesters/{jwId}/section-index` and individual section
+details by school ID. It sends no cookies, authorization headers or private
+enrollment lists. Adding Life@USTC subscriptions requires the separate preview
+and confirmation flow.
+
+Choose **Add** during setup or **Extra Courses** in Settings. Search by title,
+teacher or code, then refresh the local timetable to apply selections. Retry
+keeps saved choices. After a successful refresh with confirmed enrollment,
+the app can remove an unchanged extra course that the same university sign-in
+added and the student deselected. It keeps older copies, edited courses and
+entries whose ownership is uncertain.
+
+The app saves the timetable once all selected courses and lectures finish
+loading. A failed or incomplete read, a failed save, a change of account or
+entering demo mode keeps the last saved timetable available. Retry starts the
+full import again.
 
 ## Learning workspace
 

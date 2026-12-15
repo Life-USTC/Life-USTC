@@ -237,8 +237,14 @@ final class ServerClient: @unchecked Sendable {
         self.session = configuration.session
         self.tokenStore = configuration.tokenStore
 
-        self.decoder = JSONDecoder()
-        self.decoder.dateDecodingStrategy = .custom { decoder in
+        self.decoder = Self.makeDecoder()
+        self.encoder = JSONEncoder()
+        self.encoder.dateEncodingStrategy = .iso8601
+    }
+
+    static func makeDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
             let dateString = try container.decode(String.self)
 
@@ -261,8 +267,7 @@ final class ServerClient: @unchecked Sendable {
             )
         }
 
-        self.encoder = JSONEncoder()
-        self.encoder.dateEncodingStrategy = .iso8601
+        return decoder
     }
 
     // MARK: - Public API

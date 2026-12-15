@@ -59,6 +59,8 @@ class USTCCASClient: LoginClientProtocol {
         username: String? = nil,
         password: String? = nil
     ) {
+        // The browser can complete with a different university account.
+        USTCExtraCourseOwner.forgetSession(in: .standard)
         let hosting = UIHostingController(
             rootView: Browser(
                 useReeed: false,
