@@ -48,6 +48,7 @@ class USTCCASClient: LoginClientProtocol {
     private func presentLoginWebView(_ id: UUID) -> Bool {
         // The browser can complete with a different university account.
         USTCExtraCourseOwner.forgetSession(in: .standard)
+        USTCScoreRefresh.shared.invalidate()
         let hosting = UIHostingController(
             rootView: Browser(
                 useReeed: false,

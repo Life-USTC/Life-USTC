@@ -151,6 +151,8 @@
 "Browse without signing in" = "Browse without signing in";
 "Connect university services" = "Connect university services";
 "University access is optional and provides grades and Blackboard assignments." = "University access is optional and provides grades and Blackboard assignments.";
+"Couldn’t load a complete grade report." = "Couldn’t load a complete grade report.";
+"Refresh to load grades for this sign-in." = "Refresh to load grades for this sign-in.";
 "Learning workspace" = "Learning workspace";
 "Section subscriptions" = "Section subscriptions";
 "Explore" = "Explore";

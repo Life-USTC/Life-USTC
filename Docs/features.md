@@ -26,6 +26,20 @@ Production registration and a real native grant are tracked separately in
 [#100](https://github.com/Life-USTC/Life-USTC/issues/100). Fixture tests do not
 establish production authentication.
 
+## University grades
+
+The app reads all terms directly from the university and saves one local
+report. While signed in, a failed refresh keeps the previous report visible
+with a retry action. Starting a new university sign-in or opening the
+interactive login browser hides the old report until a fresh request succeeds.
+
+The importer rejects errors, marked partial results, malformed rows, duplicate
+lesson codes and omissions of previously saved terms in the same session.
+An empty list of semesters can clear the report. An explicitly empty semester
+can clear that term. The university response has no guaranteed course count
+for a term. If an otherwise valid response silently omits just one course from
+a listed term, the app treats that change as a correction.
+
 ## Catalog and subscriptions
 
 - Courses, teaching sections and teachers have public searchable, paginated
