@@ -47,6 +47,7 @@ struct USTCCASLoginView: View {
     @State var showFailedAlert = false
     @State var showSuccessAlert = false
     @State private var confirmation = LoginConfirmation()
+    @State private var loginTask: Task<Void, Never>?
     @State var failedMessage: LocalizedStringKey = "Double check your username and password"
     enum Field: Int, Hashable {
         case username
@@ -192,6 +193,8 @@ struct USTCCASLoginView: View {
         .onDisappear {
             confirmation.leave(presentingLoginBrowser: ustcCasClient.loginWebViewController != nil)
             guard confirmation.id == nil else { return }
+            loginTask?.cancel()
+            loginTask = nil
             showSuccessAlert = false
             showFailedAlert = false
         }
@@ -211,9 +214,11 @@ struct USTCCASLoginView: View {
         guard let id = confirmation.begin() else { return }
         focusField = nil
 
-        Task {
+        loginTask = Task {
+            defer { if !Task.isCancelled { loginTask = nil } }
             do {
                 let result = try await ustcCASViewModel.checkAndLogin()
+                guard !Task.isCancelled else { return }
                 if result {
                     guard confirmation.id == id else { return }
                     showSuccessAlert = true
@@ -227,8 +232,10 @@ struct USTCCASLoginView: View {
                 guard confirmation.finish(id) else { return }
                 failedMessage = "Double check your username and password"
                 showFailedAlert = true
+            } catch is CancellationError {
+                _ = confirmation.finish(id)
             } catch {
-                guard confirmation.finish(id) else { return }
+                guard !Task.isCancelled, confirmation.finish(id) else { return }
                 failedMessage = LocalizedStringKey(error.localizedDescription)
                 showFailedAlert = true
             }

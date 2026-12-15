@@ -31,6 +31,8 @@ class UstcCasViewModel: ObservableObject {
             return false
         }
 
+        try Task.checkCancellation()
+        casClient.cancelLogin()
         // In-flight reads and cached service logins belong to the previous account.
         BlackboardHomeworkRefresh.shared.invalidate()
         USTCCurriculumRefresh.shared.invalidate()
@@ -47,10 +49,6 @@ class UstcCasViewModel: ObservableObject {
         username = inputUsername
         password = inputPassword
 
-        return try await casClient.login(
-            shouldAutoLogin: true,
-            username: inputUsername,
-            password: inputPassword
-        )
+        return try await casClient.startLogin()
     }
 }
