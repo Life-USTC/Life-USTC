@@ -225,6 +225,46 @@ final class USTCStaticImportTests: XCTestCase {
     }
 
     @MainActor
+    func testHTTPFailureKeepsEarlierCommitAndCannotReplaceStoredLecturesWithValidJSON() async throws {
+        MockURLProtocol.reset()
+        defer { MockURLProtocol.reset() }
+        let writer = try makeContext()
+        let semester = Semester(jw_id: "301", name: "Fall", startDate: .distantPast, endDate: .distantFuture)
+        writer.insert(semester)
+        let service = makeService()
+        MockURLProtocol.stubData(Data(#"{"id":8,"name":"Stored","lectures":[{"name":"Stored lecture"}]}"#.utf8))
+        try await updateCourse(semester: semester, courseIDs: [8], service: service, context: writer)
+        let prior = try XCTUnwrap(try writer.fetch(FetchDescriptor<Lecture>()).first).persistentModelID
+
+        let rejected = Data(#"{"id":8,"name":"Replacement","lectures":[]}"#.utf8)
+        MockURLProtocol.stubData(rejected)
+        let control = try await service.fetchCourse(semesterId: "301", courseId: 8)
+        XCTAssertEqual(control.name, "Replacement")
+        MockURLProtocol.reset()
+        MockURLProtocol.requestHandler = { request in
+            let url = try XCTUnwrap(request.url)
+            let first = url.lastPathComponent == "7.json"
+            let data = first ? Data(#"{"id":7,"name":"Completed","lectures":[{"name":"New lecture"}]}"#.utf8) : rejected
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: first ? 200 : 503, httpVersion: nil, headerFields: nil))
+            return (response, data)
+        }
+        do {
+            try await updateCourse(semester: semester, courseIDs: [7, 8, 9], service: service, context: writer)
+            XCTFail("A 503 must stop the import even when the body is valid course JSON")
+        } catch {
+            XCTAssertFalse(error is CancellationError)
+        }
+
+        XCTAssertEqual(MockURLProtocol.capturedRequests.compactMap { $0.url?.lastPathComponent }, ["7.json", "8.json"])
+        XCTAssertFalse(writer.hasChanges)
+        let reader = ModelContext(writer.container)
+        let courses = try reader.fetch(FetchDescriptor<Course>(sortBy: [SortDescriptor(\Course.jw_id)]))
+        XCTAssertEqual(courses.map(\.name), ["Completed", "Stored"])
+        XCTAssertEqual(courses.first?.lectures.map(\.name), ["New lecture"])
+        XCTAssertEqual(courses.last?.lectures.map(\.persistentModelID), [prior])
+    }
+
+    @MainActor
     func testRejectedCourseSavePreservesCommittedLecturesAndUnrelatedEdits() async throws {
         enum Rejected: Error { case save }
         MockURLProtocol.reset()
