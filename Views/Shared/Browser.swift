@@ -107,6 +107,10 @@ final class Coordinator: NSObject, WKNavigationDelegate {
     }
 
     func injectCASCredentials(into webView: WKWebView) {
+        let username = self.username
+        let password = self.password
+        guard !username.isEmpty, !password.isEmpty else { return }
+
         let statusScript = """
             function showAutofillStatus(usernameInput) {
                 if (document.getElementById('life-ustc-autofill-banner')) return;
