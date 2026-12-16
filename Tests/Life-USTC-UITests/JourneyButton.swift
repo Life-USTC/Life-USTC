@@ -48,7 +48,9 @@ extension XCUIApplication {
         let deadline = ProcessInfo.processInfo.systemUptime + 10
         if !visible || !button.isEnabled {
             let ready = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "enabled == true AND hittable == true"),
+                predicate: NSPredicate { _, _ in
+                    button.exists && button.isEnabled && self.journeyButtonIsHittable(button)
+                },
                 object: button
             )
             let remaining = deadline - ProcessInfo.processInfo.systemUptime
@@ -68,15 +70,24 @@ extension XCUIApplication {
     @MainActor
     func revealJourneyButton(_ button: XCUIElement) -> Bool {
         let present = button.exists || button.waitForExistence(timeout: 2)
-        if present && button.isHittable { return true }
+        if present && journeyButtonIsHittable(button) { return true }
         for _ in 0..<8 {
             swipeUp()
-            if button.exists && button.isHittable { return true }
+            if button.exists && journeyButtonIsHittable(button) { return true }
         }
         for _ in 0..<8 {
             swipeDown()
-            if button.exists && button.isHittable { return true }
+            if button.exists && journeyButtonIsHittable(button) { return true }
         }
         return false
+    }
+
+    @MainActor
+    private func journeyButtonIsHittable(_ button: XCUIElement) -> Bool {
+        // An offscreen SwiftUI row can exist in accessibility before it has an activation point.
+        let buttonFrame = button.frame
+        return buttonFrame.midX.isFinite && buttonFrame.midY.isFinite
+            && buttonFrame.width > 0 && buttonFrame.height > 0 && frame.intersects(buttonFrame)
+            && button.isHittable
     }
 }

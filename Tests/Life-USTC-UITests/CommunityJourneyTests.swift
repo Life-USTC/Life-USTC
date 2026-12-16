@@ -172,7 +172,17 @@ final class CommunityJourneyTests: XCTestCase {
         assertText("Deleted")
         XCTAssertEqual(toggle.value as? String, "1")
         XCTAssertFalse(homeworkActions(id).exists)
-        open("section.homeworks.history")
+        // The row's activation point can fall in the gap after the title.
+        let history = app.buttons["section.homeworks.history"]
+        let titles = history.staticTexts.matching(NSPredicate(format: "label == %@", "Homework History"))
+        guard app.revealJourneyButton(history) || history.waitForExistence(timeout: 10) else {
+            XCTFail("Missing Homework History link")
+            return
+        }
+        guard requireJourneyCondition("Expected a tappable Homework History title", timeout: 10, condition: {
+            history.isEnabled && history.isHittable && titles.count == 1 && titles.element.isHittable
+        }) else { return }
+        titles.element.press(forDuration: 0.2)
         waitForRequest("GET", "/api/community/section-homeworks/audit", query: ["sectionJwId": "42"])
         assertText("Present two worked examples")
         capture("HomeworkHistory")
