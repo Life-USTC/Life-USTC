@@ -42,17 +42,19 @@ extension XCUIApplication {
         _ button: XCUIElement, named name: String,
         file: StaticString = #filePath, line: UInt = #line
     ) -> Bool {
-        let visible = revealedJourneyButtonState(button)
+        let visible = revealedJourneyButton(button)
         guard visible != nil || button.waitForExistence(timeout: 10) else {
             XCTFail("Missing control: \(name)", file: file, line: line)
             return false
         }
 
-        let deadline = visible?.deadline ?? (ProcessInfo.processInfo.systemUptime + 10)
-        if visible?.enabled != true {
+        // As before, the ten seconds start after scrolling and the live hit test.
+        let deadline = ProcessInfo.processInfo.systemUptime + 10
+        let enabled = visible.map { journeyButtonIsEnabled(button, matching: $0) } ?? false
+        if !enabled {
             let ready = XCTNSPredicateExpectation(
                 predicate: NSPredicate { _, _ in
-                    button.exists && self.hittableJourneyButtonState(button)?.enabled == true
+                    button.exists && self.hittableJourneyButton(button)?.isEnabled == true
                 },
                 object: button
             )
@@ -72,36 +74,50 @@ extension XCUIApplication {
 
     @MainActor
     func revealJourneyButton(_ button: XCUIElement) -> Bool {
-        revealedJourneyButtonState(button) != nil
+        revealedJourneyButton(button) != nil
     }
 
-    private typealias JourneyButtonState = (enabled: Bool, deadline: TimeInterval)
-
     @MainActor
-    private func revealedJourneyButtonState(_ button: XCUIElement) -> JourneyButtonState? {
+    private func revealedJourneyButton(_ button: XCUIElement) -> XCUIElementSnapshot? {
         let present = button.exists || button.waitForExistence(timeout: 2)
-        if present, let state = hittableJourneyButtonState(button) { return state }
+        if present, let state = hittableJourneyButton(button) { return state }
         for _ in 0..<8 {
             swipeUp()
-            if button.exists, let state = hittableJourneyButtonState(button) { return state }
+            if button.exists, let state = hittableJourneyButton(button) { return state }
         }
         for _ in 0..<8 {
             swipeDown()
-            if button.exists, let state = hittableJourneyButtonState(button) { return state }
+            if button.exists, let state = hittableJourneyButton(button) { return state }
         }
         return nil
     }
 
     @MainActor
-    private func hittableJourneyButtonState(_ button: XCUIElement) -> JourneyButtonState? {
-        // Read geometry and enabled state together. A second live lookup can exhaust the budget.
-        let deadline = ProcessInfo.processInfo.systemUptime + 10
+    private func hittableJourneyButton(_ button: XCUIElement) -> XCUIElementSnapshot? {
         guard let state = try? button.snapshot() else { return nil }
         // An offscreen SwiftUI row can exist in accessibility before it has an activation point.
         let buttonFrame = state.frame
         guard buttonFrame.midX.isFinite, buttonFrame.midY.isFinite,
               buttonFrame.width > 0, buttonFrame.height > 0, frame.intersects(buttonFrame),
               button.isHittable else { return nil }
-        return (state.isEnabled, deadline)
+        return state
+    }
+
+    @MainActor
+    private func journeyButtonIsEnabled(_ button: XCUIElement, matching visible: XCUIElementSnapshot) -> Bool {
+        // Read fresh state after the hit test without resolving a slow filtered query again.
+        // Only use an unambiguous match to the original control. Otherwise ask the selector.
+        guard !visible.identifier.isEmpty, let application = try? snapshot() else { return button.isEnabled }
+        var pending = application.children
+        var match: XCUIElementSnapshot?
+        while let node = pending.popLast() {
+            if node.elementType == .button && node.identifier == visible.identifier {
+                guard match == nil else { return button.isEnabled }
+                match = node
+            }
+            pending.append(contentsOf: node.children)
+        }
+        guard let match, match.frame == visible.frame, match.label == visible.label else { return button.isEnabled }
+        return match.isEnabled
     }
 }
