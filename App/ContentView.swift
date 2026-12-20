@@ -41,6 +41,7 @@ struct ContentView: View {
         }
     }
     @State private var presentation: Presentation?
+    @Environment(\.openURL) private var openWebsite
 
     private var accountMenu: some View {
         AccountMenu { presentation = .account($0) }
@@ -49,6 +50,17 @@ struct ContentView: View {
     private func openContent(_ route: ServerContentRoute) {
         tabSelection = ContentViewTab(primaryDestination: route.primaryDestination)
         presentation = route.opensPrimaryRoot ? nil : .content(route)
+    }
+
+    private func openIncomingContent(_ url: URL) {
+        let backend = ServerClient.shared.baseURL
+        if let route = ServerContentRoute(url: url, baseURL: backend) {
+            openContent(route)
+        } else if let website = ServerContentRoute.websiteURL(for: url, baseURL: backend) {
+            // Preserve the exact search, selection and fragment for web-only views.
+            presentation = nil
+            openWebsite(website)
+        }
     }
 
     var iPhoneView: some View {
@@ -151,21 +163,9 @@ struct ContentView: View {
             openContent(route)
             return .handled
         })
-        .onOpenURL { url in
-            if let route = ServerContentRoute(url: url, baseURL: ServerClient.shared.baseURL) {
-                openContent(route)
-            } else {
-                presentation = nil
-            }
-        }
+        .onOpenURL { url in openIncomingContent(url) }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-            if let url = activity.webpageURL {
-                if let route = ServerContentRoute(url: url, baseURL: ServerClient.shared.baseURL) {
-                    openContent(route)
-                } else {
-                    presentation = nil
-                }
-            }
+            if let url = activity.webpageURL { openIncomingContent(url) }
         }
         .onChange(of: account.sessionRevision) { _, _ in presentation = nil }
         .sheet(item: $presentation) { destination in
