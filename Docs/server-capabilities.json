@@ -40,15 +40,6 @@
       ]
     },
     {
-      "feature": "admin",
-      "capability": "bus-management",
-      "surface": "authenticated_web",
-      "implementation": "web_entry_partial",
-      "entrypoints": [
-        "Views/Settings/ServerAccountManagementView.swift"
-      ]
-    },
-    {
       "feature": "bus",
       "capability": "bus-timetable",
       "surface": "native",

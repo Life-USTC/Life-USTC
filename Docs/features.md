@@ -2,8 +2,10 @@
 
 The [server specifications](https://github.com/Life-USTC/server/tree/a014bb4f299629a90f4974ede2f7dd70691b6751/docs/features)
 define business behavior and permissions. [The client inventory](server-capabilities.json)
-maps each capability at that revision to its native, website or service entry
-point. It records where to find the code. Verification is tracked separately.
+maps capabilities at that revision to their native, website or service entry
+points, excluding the retired shuttle administration page. The public shuttle
+calendar follows published timetables automatically. Verification is tracked
+separately.
 The complete delivery outcome and remaining work live in
 [Task #101](https://github.com/Life-USTC/Life-USTC/issues/101).
 
