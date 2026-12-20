@@ -39,6 +39,16 @@ final class YoungCampusHTTPState {
             return (200, payload)
         }
         switch (request.method, path) {
+        case ("GET", "/api/search"):
+            let query = request.query["q"] ?? ""
+            guard request.query["scope"] == "catalog", request.query["limit"] == "25" else {
+                return (400, ["error": "Expected public search"])
+            }
+            guard query == "Science Festival news" else { return (200, ["query": query, "groups": []]) }
+            let hit = ["id": "publication:\(Self.publicationID)", "title": "Autumn Science Festival",
+                       "description": "News · 2026-10-22 · USTC News",
+                       "href": "/news/\(Self.publicationID)?from=%2Fnews%3Fquery%3DScience%2BFestival%2Bnews%26fold%3D1"]
+            return (200, ["query": query, "groups": [["type": "publications", "items": [hit]]]])
         case ("GET", "/api/catalog/young-events"):
             var response = fixtures["GET \(path)"] as! [String: Any]
             var event = eventRecord

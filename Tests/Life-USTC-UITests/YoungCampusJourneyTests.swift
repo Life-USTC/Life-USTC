@@ -338,6 +338,31 @@ final class YoungCampusJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testCampusSearchOpensPublicArticleAndFilteredNewsList() throws {
+        app.launch()
+        selectDiscover()
+        open("discover_search")
+        let field = app.searchFields.firstMatch
+        if !field.exists { app.swipeDown() }
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        let query = "Science Festival news"
+        field.typeText(query)
+        waitForRequest("GET", "/api/search", query: ["q": query, "scope": "catalog"])
+        let rowID = "campus_search_publication:\(YoungCampusHTTPState.publicationID)"
+        let row = app.buttons.containing(.staticText, identifier: rowID).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        capture("PublicationSearch")
+        row.tap()
+        waitForRequest("GET", "/api/publications/\(YoungCampusHTTPState.publicationID)")
+        assertText("open laboratories")
+        back()
+        open("campus_search_publications")
+        waitForRequest("GET", "/api/publications", query: ["query": query, "fold": "1"])
+        assertText("Autumn Science Festival")
+    }
+
+    @MainActor
     func testPublicationReadRetrySiblingAndSourceFilters() throws {
         app.launch()
         selectDiscover()
