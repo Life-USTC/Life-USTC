@@ -550,7 +550,7 @@
       "entrypoints": [
         "Views/Campus/ServerCampusSearchView.swift"
       ],
-      "remaining": "Workspace search opens the website and uses its session; native OAuth search covers the catalog."
+      "remaining": "Native search covers the public catalog, links, news and notices. Workspace search opens the website and uses its session."
     },
     {
       "feature": "section",

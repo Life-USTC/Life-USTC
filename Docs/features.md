@@ -150,8 +150,11 @@ Markdown because its API does not provide historical rendered HTML.
 
 Campus includes server publications and source filters, searchable campus links,
 account pins, bus routes and saved boarding preferences, weather provenance and
-forecasts, and room-map lookup. Campus search opens native catalog details. The
-legacy feed reader remains under University services.
+forecasts, and room-map lookup. Campus search opens native catalog and article
+details. The News and Notices group shows the type, publication date when
+available and source. Filter news and notices opens the native list with the
+original question and folded reprints. The legacy feed reader remains under
+University services.
 
 Public activity filters retain search, category, module, activity level,
 organizer, source signup-list membership and time context across pagination and

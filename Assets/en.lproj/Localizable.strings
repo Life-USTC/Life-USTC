@@ -362,7 +362,7 @@
 "Campus Weather" = "Campus Weather";
 "Choose different departure and arrival campuses." = "Choose different departure and arrival campuses.";
 "Community" = "Community";
-"Courses, teachers, and campus links" = "Courses, teachers, and campus links";
+"Courses, teachers, links, and news" = "Courses, teachers, links, and news";
 "Current Weather" = "Current Weather";
 "Current timetable" = "Current timetable";
 "Current weather source: %@" = "Current weather source: %@";
@@ -371,7 +371,8 @@
 "Done" = "Done";
 "Enter a room code of up to 64 letters, numbers, and separating hyphens." = "Enter a room code of up to 64 letters, numbers, and separating hyphens.";
 "Enter a room code or choose an example to see its map." = "Enter a room code or choose an example to see its map.";
-"Enter at least two characters to search courses, sections, teachers, and campus links." = "Enter at least two characters to search courses, sections, teachers, and campus links.";
+"Enter at least two characters to search courses, sections, teachers, campus links, news, and notices." = "Enter at least two characters to search courses, sections, teachers, campus links, news, and notices.";
+"Filter news and notices" = "Filter news and notices";
 "Example Rooms" = "Example Rooms";
 "Expand Map" = "Expand Map";
 "Feed" = "Feed";
