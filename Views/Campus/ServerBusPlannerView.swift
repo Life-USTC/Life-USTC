@@ -19,9 +19,16 @@ struct ServerBusPlannerView: View {
                     }
                     if model.origin == model.destination { Text("Choose different departure and arrival campuses.").foregroundStyle(.secondary) }
                 } header: {
-                    Text("Next Departure")
+                    if model.dayType != "auto" {
+                        Text("Regular service preview", tableName: "BusCalendar")
+                    } else if ServerBusCalendar.startTime(for: model.travelDate) != nil {
+                        Text("First available departure", tableName: "BusCalendar")
+                    } else {
+                        Text("Next Departure")
+                    }
                 } footer: {
-                    if let updated = model.next?.atTime {
+                    if model.dayType == "auto", ServerBusCalendar.startTime(for: model.travelDate) == nil,
+                       let updated = model.next?.atTime {
                         Text(String(format: "Updated at %@ (Shanghai)".localized, campusClock(updated, locale: locale)))
                     }
                 }
@@ -41,6 +48,9 @@ struct ServerBusPlannerView: View {
                     Picker("Day", selection: $model.dayType) {
                         ForEach(["auto", "weekday", "saturday", "sunday"], id: \.self) { day in Text(dayTitle(day)).tag(day) }
                     }
+                    if model.dayType == "auto" {
+                        ServerBusTravelDatePicker(model: model)
+                    }
                     Toggle("Show Departed Trips", isOn: Binding(get: { model.showDeparted }, set: { model.setShowDeparted($0) }))
                     if account.isAuthenticated {
                         Button("Save Bus Preferences") { Task { await model.savePreference() } }
@@ -54,7 +64,7 @@ struct ServerBusPlannerView: View {
                             }
                         }
                     }
-                    NavigationLink { ServerBusMapView(timetable: timetable) } label: { Label("Shuttle Map", systemImage: "map") }
+                    NavigationLink { ServerBusCalendarMap(model: model) } label: { Label("Shuttle Map", systemImage: "map") }
                 }
                 .disabled(model.isSavingPreference)
                 Section {
@@ -70,31 +80,10 @@ struct ServerBusPlannerView: View {
                     }
                 }
                 if !model.isLoading {
-                    ForEach(model.orderedRoutes) { route in
-                        Section {
-                            let trips = model.trips(for: route.id)
-                            if trips.isEmpty { Text("No trips for this selection.").foregroundStyle(.secondary) }
-                            ForEach(trips) { trip in
-                                VStack(alignment: .leading, spacing: 8) {
-                                    ForEach(route.stops.sorted { $0.stopOrder < $1.stopOrder }, id: \.stopOrder) { stop in
-                                        HStack {
-                                            Text(campusName(stop.campus, locale: locale))
-                                            Spacer()
-                                            Text(stopClock(campusID: stop.campus.id, trip: trip)).monospacedDigit()
-                                        }
-                                        .font(stop.campus.id == model.origin || stop.campus.id == model.destination ? .body : .caption)
-                                        .foregroundStyle(stop.campus.id == model.origin || stop.campus.id == model.destination ? .primary : .secondary)
-                                    }
-                                }
-                                .padding(.vertical, 4)
-                            }
-                        } header: {
-                            Text(route.descriptionPrimary)
-                        }
-                    }
-                    Section {
-                        Text("~ marks a timetable estimate between two known stop times. Unknown times cannot identify a next departure.")
-                            .font(.caption).foregroundStyle(.secondary)
+                    if model.dayType == "auto" {
+                        ServerBusCalendarSections(model: model)
+                    } else {
+                        ServerBusRecurringPreview(model: model)
                     }
                 }
             }
@@ -117,6 +106,9 @@ struct ServerBusPlannerView: View {
     @ViewBuilder
     private func departureRows(_ response: ServerBusNextResponse) -> some View {
         let options = response.boardingOptions
+        if model.dayType == "auto", let service = response.service {
+            ServerBusServiceLabel(service: service)
+        }
         if let first = options.first {
             VStack(alignment: .leading, spacing: 6) {
                 if let date = first.serviceDayTitle(locale: locale) {
@@ -127,11 +119,13 @@ struct ServerBusPlannerView: View {
                 }
                 clocks(first, prominent: true)
                 routeDescription(first)
+                if let info = first.serviceInfo { ServerBusTripNotes(info: info, includeBoarding: true) }
             }
             .accessibilityElement(children: .combine)
             ForEach(Array(options.dropFirst())) { trip in
                 VStack(alignment: .leading, spacing: 4) {
                     clocks(trip, prominent: false)
+                    if let info = trip.serviceInfo { ServerBusTripNotes(info: info, includeBoarding: info.boarding != first.serviceInfo?.boarding) }
                     if trip.routeId == first.routeId {
                         Text("Also on this route").font(.caption).foregroundStyle(.secondary)
                     } else {
@@ -140,7 +134,7 @@ struct ServerBusPlannerView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-        } else {
+        } else if response.service?.status != "unpublished" && response.service?.status != "suspended" {
             Text(response.message ?? "No upcoming departures".localized).foregroundStyle(.secondary)
         }
     }
@@ -176,17 +170,12 @@ struct ServerBusPlannerView: View {
         .monospacedDigit()
     }
 
-    private func stopClock(campusID: Int, trip: ServerBusTrip) -> String {
-        guard let clock = ServerBusStopClock.at(campusID: campusID, trip: trip) else { return "Unknown time".localized }
-        return (clock.estimated ? "~" : "") + clock.text
-    }
-
     private func dayTitle(_ day: String) -> String {
         switch day {
         case "weekday": "Weekday".localized
         case "saturday": "Saturday".localized
         case "sunday": "Sunday".localized
-        default: "Today".localized
+        default: String(localized: "By date", table: "BusCalendar")
         }
     }
 
