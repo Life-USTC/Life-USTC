@@ -40,22 +40,16 @@
       ]
     },
     {
-      "feature": "admin",
-      "capability": "bus-management",
-      "surface": "authenticated_web",
-      "implementation": "web_entry_partial",
-      "entrypoints": [
-        "Views/Settings/ServerAccountManagementView.swift"
-      ]
-    },
-    {
       "feature": "bus",
       "capability": "bus-timetable",
       "surface": "native",
       "implementation": "native_entry_partial",
       "entrypoints": [
         "Views/Campus/ServerBusPlannerView.swift",
-        "Views/Campus/ServerBusPlannerModel.swift"
+        "Views/Campus/ServerBusPlannerModel.swift",
+        "Views/Campus/ServerBusCalendarSections.swift",
+        "Views/Campus/ServerBusCalendarViews.swift",
+        "Server/ServerBusCalendar.swift"
       ]
     },
     {
@@ -75,7 +69,8 @@
       "implementation": "native_entry_partial",
       "entrypoints": [
         "Views/Campus/ServerBusPlannerView.swift",
-        "Server/ServerCampusClient.swift"
+        "Server/ServerCampusClient.swift",
+        "Server/ServerBusCalendar.swift"
       ]
     },
     {
@@ -85,7 +80,8 @@
       "implementation": "native_entry_partial",
       "entrypoints": [
         "Views/Campus/ServerBusPlannerView.swift",
-        "Views/Campus/ServerBusMapTrips.swift"
+        "Views/Campus/ServerBusMapTrips.swift",
+        "Views/Campus/ServerBusCalendarDay.swift"
       ]
     },
     {

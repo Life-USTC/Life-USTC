@@ -647,6 +647,7 @@ struct ServerBusStopTime: Codable {
     let time: String?
     let minutesSinceMidnight: Int?
     let isPassThrough: Bool?
+    var estimated: Bool? = nil
 }
 
 struct ServerBusTrip: Codable, Identifiable {
@@ -659,6 +660,7 @@ struct ServerBusTrip: Codable, Identifiable {
     let departureMinutes: Int?
     let arrivalTime: String?
     let arrivalMinutes: Int?
+    var serviceInfo: ServerBusTripInfo? = nil
 }
 
 enum ServerBusDayType: String, Codable, CaseIterable {
