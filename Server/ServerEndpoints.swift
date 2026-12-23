@@ -35,7 +35,6 @@ enum ServerEndpoint {
     case listSections(query: String?, semesterId: Int?, courseId: Int?, teacherId: Int? = nil, page: Int?, pageSize: Int?)
     case getSection(jwId: String)
     case getSectionSchedules(jwId: String, page: Int? = nil, pageSize: Int? = nil)
-    case matchCodes(MatchCodesRequest)
 
     // Teachers
     case listTeachers(query: String?, page: Int?, pageSize: Int?)
@@ -135,9 +134,6 @@ enum ServerEndpoint {
     case getPublication(id: String)
     case listPublicationSources
 
-    // Metadata
-    case metadata
-
     // Uploads
     case listUploads(page: Int?, pageSize: Int?)
     case createUpload(CreateUploadRequest)
@@ -180,8 +176,6 @@ enum ServerEndpoint {
             return ("getSection", ["jwId": jwId])
         case .getSectionSchedules(let jwId, _, _):
             return ("getSectionSchedules", ["jwId": jwId])
-        case .matchCodes:
-            return ("matchSectionCodes", [:])
         case .listTeachers:
             return ("listTeachers", [:])
         case .getTeacher(let id):
@@ -305,8 +299,6 @@ enum ServerEndpoint {
             return ("get-api-publications-id", ["id": id])
         case .listPublicationSources:
             return ("get-api-publications-sources", [:])
-        case .metadata:
-            return ("getMetadata", [:])
         case .listUploads:
             return ("listUploads", [:])
         case .createUpload:
@@ -506,7 +498,6 @@ enum ServerEndpoint {
 
     var body: (any Encodable)? {
         switch self {
-        case .matchCodes(let req): return req
         case .importSubscriptions(let req): return req
         case .querySubscriptionCodes(let req, _): return req
         case .appendMatchedSubscriptions(let req, _): return req
