@@ -86,14 +86,6 @@ struct MatchCodesRequest: Encodable {
     let semesterId: Int?
 }
 
-struct MatchCodesResponse: Codable {
-    let semester: MatchedSemester
-    let matchedCodes: [String]
-    let unmatchedCodes: [String]
-    let sections: [ServerSection]
-    let total: Int
-}
-
 struct MatchedSemester: Codable {
     let id: Int
     let nameCn: String?
@@ -678,27 +670,6 @@ struct ServerBusResponse: Codable {
     let routes: [ServerBusRoute]
     let trips: [ServerBusTrip]
     let notice: ServerBusNotice?
-}
-
-// MARK: - Metadata
-
-struct ServerMetadataResponse: Codable {
-    let educationLevels: [MetadataItem]?
-    let courseCategories: [MetadataItem]?
-    let classTypes: [MetadataItem]?
-    let campuses: [ServerCampus]?
-}
-
-struct MetadataItem: Codable, Identifiable {
-    let id: Int
-    let nameCn: String
-    let nameEn: String?
-}
-
-struct ServerCampus: Codable, Identifiable {
-    let id: Int
-    let nameCn: String
-    let nameEn: String?
 }
 
 // MARK: - Upload
