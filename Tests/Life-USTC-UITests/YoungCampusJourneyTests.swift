@@ -401,18 +401,15 @@ final class YoungCampusJourneyTests: XCTestCase {
                           "Missing filter option: \(value)", file: file, line: line)
         // Readiness and the selected value share the original actionability budget.
         let deadline = ProcessInfo.processInfo.systemUptime + 10
-        let ready = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: option)
-        _ = try XCTUnwrap(XCTWaiter.wait(for: [ready],
-                                       timeout: max(0, deadline - ProcessInfo.processInfo.systemUptime)) == .completed ? option : nil,
+        let ready = journeyCondition(before: deadline) { option.isEnabled && option.isHittable }
+        _ = try XCTUnwrap(ready ? option : nil,
                           "Unavailable filter option: \(value)", file: file, line: line)
         option.tap()
-        let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            picker.exists && (picker.label.contains(value)
-                || (picker.value as? String)?.contains(value) == true)
-        }, object: nil)
-        _ = try XCTUnwrap(XCTWaiter.wait(for: [selected],
-                                       timeout: max(0, deadline - ProcessInfo.processInfo.systemUptime)) == .completed ? picker : nil,
+        let selected = journeyCondition(before: deadline) {
+            guard let state = try? picker.snapshot() else { return false }
+            return state.label.contains(value) || (state.value as? String)?.contains(value) == true
+        }
+        _ = try XCTUnwrap(selected ? picker : nil,
                           "Filter \(field) did not select \(value)", file: file, line: line)
     }
 

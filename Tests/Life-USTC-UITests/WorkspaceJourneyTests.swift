@@ -106,15 +106,25 @@ final class WorkspaceJourneyTests: XCTestCase {
         let event = app.buttons["workspace_event_todo_due:\(id)"]
         let titles = event.staticTexts.matching(NSPredicate(format: "label == %@", title))
         let screen = app.frame
-        let navigation = app.navigationBars["Workspace"]
-        let tabs = app.tabBars.firstMatch
         func encloses(_ outer: CGRect, _ inner: CGRect) -> Bool {
-            !inner.isEmpty && outer.minX <= inner.minX && inner.maxX <= outer.maxX
+            !outer.isEmpty && !inner.isEmpty && outer.minX <= inner.minX && inner.maxX <= outer.maxX
                 && outer.minY <= inner.minY && inner.maxY <= outer.maxY
         }
         func viewport() -> CGRect {
-            let top = navigation.exists ? navigation.frame.maxY : screen.minY
-            let bottom = tabs.exists ? tabs.frame.minY : screen.maxY
+            // The iPad layout can omit the tab bar. Inspect both bars in one hierarchy
+            // so an absent tab bar doesn't trigger a separate live lookup on every poll.
+            guard let snapshot = try? app.snapshot() else { return .null }
+            var pending = snapshot.children
+            var top = screen.minY
+            var bottom = screen.maxY
+            while let node = pending.popLast() {
+                if node.elementType == .navigationBar && (node.identifier == "Workspace" || node.label == "Workspace") {
+                    top = max(top, node.frame.maxY)
+                } else if node.elementType == .tabBar {
+                    bottom = min(bottom, node.frame.minY)
+                }
+                pending.append(contentsOf: node.children)
+            }
             return screen.intersection(CGRect(x: screen.minX, y: top, width: screen.width, height: max(0, bottom - top)))
         }
         func titleIsVisible() -> Bool {

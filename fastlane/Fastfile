@@ -9,7 +9,7 @@ platform :ios do
     match(type: "appstore", readonly: true)
     gym(
       scheme: "Life-USTC",
-      export_method: "app-store",
+      export_method: "app-store-connect",
       cloned_source_packages_path: "SourcePackages",
       skip_package_dependencies_resolution: is_ci,
       disable_package_automatic_updates: is_ci,

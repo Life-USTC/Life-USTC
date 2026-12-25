@@ -149,12 +149,12 @@ final class ParityNavigationJourneyTests: XCTestCase {
         selectAccount()
         try await open("Help and Guides")
         for path in ["usage/mobile", "usage/bot", "usage/mcp", "usage/cli", "guides/markdown-support", "community/comments/guide"] {
-            let link = app.descendants(matching: .any).matching(identifier: "guide_\(path)").firstMatch
-            reveal(link)
-            XCTAssertTrue(link.exists)
+            let link = app.buttons.matching(identifier: "guide_\(path)").firstMatch
+            // Reuse the live existence and hit test instead of requesting another snapshot.
+            XCTAssertTrue(reveal(link), "Expected a tappable guide for \(path)")
         }
         capture("HelpGuides")
-        try await open(app.descendants(matching: .any).matching(identifier: "guide_usage/mobile").firstMatch)
+        try await open("guide_usage/mobile")
         waitUntil(timeout: 30) { self.fixture.requests.contains { $0.path == "/usage/mobile" } }
         let request = try XCTUnwrap(fixture.requests.last { $0.path == "/usage/mobile" })
         XCTAssertNil(request.headers["authorization"])
@@ -188,15 +188,18 @@ final class ParityNavigationJourneyTests: XCTestCase {
     }
 
     @MainActor
-    private func reveal(_ element: XCUIElement) {
+    @discardableResult
+    private func reveal(_ element: XCUIElement) -> Bool {
+        if element.exists && element.isHittable { return true }
         for _ in 0..<8 {
-            if element.exists && element.isHittable { return }
             app.swipeUp()
+            if element.exists && element.isHittable { return true }
         }
         for _ in 0..<8 {
-            if element.exists && element.isHittable { return }
             app.swipeDown()
+            if element.exists && element.isHittable { return true }
         }
+        return false
     }
 
     @MainActor

@@ -1,7 +1,6 @@
 import XCTest
 
 extension XCTestCase {
-    /// Start the first live query now and count its cost against the same deadline as later polls.
     @MainActor
     @discardableResult
     func requireJourneyCondition(
@@ -9,6 +8,16 @@ extension XCTestCase {
         file: StaticString = #filePath, line: UInt = #line
     ) -> Bool {
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        guard journeyCondition(before: deadline, condition) else {
+            XCTFail(message, file: file, line: line)
+            return false
+        }
+        return true
+    }
+
+    /// Start the first live query now and count its cost against the same deadline as later polls.
+    @MainActor
+    func journeyCondition(before deadline: TimeInterval, _ condition: @escaping () -> Bool) -> Bool {
         let withinBudget = {
             guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
             let satisfied = condition()
@@ -20,12 +29,8 @@ extension XCTestCase {
             predicate: NSPredicate { _, _ in withinBudget() }, object: nil
         )
         let remaining = deadline - ProcessInfo.processInfo.systemUptime
-        guard remaining > 0, XCTWaiter.wait(for: [ready], timeout: remaining) == .completed,
-              ProcessInfo.processInfo.systemUptime <= deadline else {
-            XCTFail(message, file: file, line: line)
-            return false
-        }
-        return true
+        return remaining > 0 && XCTWaiter.wait(for: [ready], timeout: remaining) == .completed
+            && ProcessInfo.processInfo.systemUptime <= deadline
     }
 }
 
@@ -37,18 +42,20 @@ extension XCUIApplication {
         _ button: XCUIElement, named name: String,
         file: StaticString = #filePath, line: UInt = #line
     ) -> Bool {
-        // A visible button already passed the live existence and hit tests.
-        // Resolving a second filtered query can consume the entire wait budget.
-        let visible = revealJourneyButton(button)
-        guard visible || button.waitForExistence(timeout: 10) else {
+        let visible = revealedJourneyButton(button)
+        guard visible != nil || button.waitForExistence(timeout: 10) else {
             XCTFail("Missing control: \(name)", file: file, line: line)
             return false
         }
 
+        // As before, the ten seconds start after scrolling and the live hit test.
         let deadline = ProcessInfo.processInfo.systemUptime + 10
-        if !visible || !button.isEnabled {
+        let enabled = visible.map { journeyButtonIsEnabled(button, matching: $0) } ?? false
+        if !enabled {
             let ready = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "enabled == true AND hittable == true"),
+                predicate: NSPredicate { _, _ in
+                    button.exists && self.hittableJourneyButton(button)?.isEnabled == true
+                },
                 object: button
             )
             let remaining = deadline - ProcessInfo.processInfo.systemUptime
@@ -67,16 +74,50 @@ extension XCUIApplication {
 
     @MainActor
     func revealJourneyButton(_ button: XCUIElement) -> Bool {
+        revealedJourneyButton(button) != nil
+    }
+
+    @MainActor
+    private func revealedJourneyButton(_ button: XCUIElement) -> XCUIElementSnapshot? {
         let present = button.exists || button.waitForExistence(timeout: 2)
-        if present && button.isHittable { return true }
+        if present, let state = hittableJourneyButton(button) { return state }
         for _ in 0..<8 {
             swipeUp()
-            if button.exists && button.isHittable { return true }
+            if button.exists, let state = hittableJourneyButton(button) { return state }
         }
         for _ in 0..<8 {
             swipeDown()
-            if button.exists && button.isHittable { return true }
+            if button.exists, let state = hittableJourneyButton(button) { return state }
         }
-        return false
+        return nil
+    }
+
+    @MainActor
+    private func hittableJourneyButton(_ button: XCUIElement) -> XCUIElementSnapshot? {
+        guard let state = try? button.snapshot() else { return nil }
+        // An offscreen SwiftUI row can exist in accessibility before it has an activation point.
+        let buttonFrame = state.frame
+        guard buttonFrame.midX.isFinite, buttonFrame.midY.isFinite,
+              buttonFrame.width > 0, buttonFrame.height > 0, frame.intersects(buttonFrame),
+              button.isHittable else { return nil }
+        return state
+    }
+
+    @MainActor
+    private func journeyButtonIsEnabled(_ button: XCUIElement, matching visible: XCUIElementSnapshot) -> Bool {
+        // Read fresh state after the hit test without resolving a slow filtered query again.
+        // Only use an unambiguous match to the original control. Otherwise ask the selector.
+        guard !visible.identifier.isEmpty, let application = try? snapshot() else { return button.isEnabled }
+        var pending = application.children
+        var match: XCUIElementSnapshot?
+        while let node = pending.popLast() {
+            if node.elementType == .button && node.identifier == visible.identifier {
+                guard match == nil else { return button.isEnabled }
+                match = node
+            }
+            pending.append(contentsOf: node.children)
+        }
+        guard let match, match.frame == visible.frame, match.label == visible.label else { return button.isEnabled }
+        return match.isEnabled
     }
 }
