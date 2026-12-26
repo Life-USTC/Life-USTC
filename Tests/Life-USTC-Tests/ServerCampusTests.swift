@@ -392,6 +392,25 @@ final class ServerCampusTests: XCTestCase {
         XCTAssertFalse(model.isLoading)
     }
 
+    func testSearchOpensOnlyValidArticleIdentifiersInThePublicationsGroup() throws {
+        for (group, id, expected) in [
+            ("publications", "publication:fixture-m4", ServerCampusSearchDestination.publication("fixture-m4")),
+            ("publications", "publication:456", .publication("456")),
+            ("publications", "course:123", nil),
+            ("courses", "publication:456", nil),
+            ("publications", "publication:", nil),
+            ("publications", "publication:sources", nil),
+            ("publications", "publication:../other", nil),
+            ("publications", "publication:foo?from=bar", nil),
+        ] as [(String, String, ServerCampusSearchDestination?)] {
+            let item = try decode(ServerGlobalSearchResponse.Item.self, [
+                "id": id, "title": "Autumn Science Festival", "description": "News · 2026-10-22 · USTC News",
+                "href": "/news/fixture-m4?from=%2Fnews%3Fquery%3DFestival%26fold%3D1",
+            ])
+            XCTAssertEqual(ServerCampusSearchDestination(item: item, group: group), expected, id)
+        }
+    }
+
     func testSearchUsesNativeCourseSectionAndTeacherIdentifiers() throws {
         let cases: [(String, String, ServerCampusSearchDestination)] = [
             ("courses", "course:123", .course(123)), ("sections", "section:456", .section(456)),

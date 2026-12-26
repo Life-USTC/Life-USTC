@@ -1,15 +1,25 @@
 import SwiftUI
 
 enum ServerCampusSearchDestination: Equatable {
-    case course(Int), section(Int), teacher(Int), external(URL)
+    case course(Int), section(Int), teacher(Int), publication(String), external(URL)
 
     init?(item: ServerGlobalSearchResponse.Item, group: String) {
         if group == "links", let url = URL(string: item.href) {
             self = .external(url)
             return
         }
-        let parts = item.id.split(separator: ":", maxSplits: 1)
-        guard parts.count == 2, let id = Int(parts[1]) else { return nil }
+        let parts = item.id.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return nil }
+        if group == "publications", parts[0] == "publication" {
+            // The article ID is opaque. The web href also contains a return
+            // query that should never become part of the native detail ID.
+            let id = parts[1]
+            guard !id.isEmpty, id.utf16.count <= 128, id != "sources",
+                  id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) else { return nil }
+            self = .publication(String(id))
+            return
+        }
+        guard let id = Int(parts[1]) else { return nil }
         switch (group, parts[0]) {
         case ("courses", "course"): self = .course(id)
         case ("sections", "section"): self = .section(id)
@@ -57,7 +67,7 @@ struct ServerCampusSearchView: View {
         List {
             if trimmedQuery.utf16.count < 2 {
                 ContentUnavailableView("Search Campus", systemImage: "magnifyingglass",
-                                       description: Text("Enter at least two characters to search courses, sections, teachers, and campus links."))
+                                       description: Text("Enter at least two characters to search courses, sections, teachers, campus links, news, and notices."))
             } else if trimmedQuery.utf16.count > 200 {
                 Text("Use a search query of at most 200 characters.").foregroundStyle(.secondary)
             } else {
@@ -67,6 +77,12 @@ struct ServerCampusSearchView: View {
                     ForEach(result.groups.filter { !$0.items.isEmpty }) { group in
                         Section {
                             ForEach(group.items) { item in resultRow(item, group: group.type) }
+                            if group.type == "publications" {
+                                NavigationLink("Filter news and notices") {
+                                    ServerPublicationsView(filters: .init(query: result.query, fold: true))
+                                }
+                                .accessibilityIdentifier("campus_search_publications")
+                            }
                         } header: {
                             Text(groupTitle(group.type))
                         }
@@ -93,7 +109,7 @@ struct ServerCampusSearchView: View {
         }
         .navigationTitle("Search Campus")
         .accountToolbar()
-        .searchable(text: $query, prompt: "Courses, teachers, and campus links")
+        .searchable(text: $query, prompt: "Courses, teachers, links, and news")
         .task(id: "\(query):\(locale.identifier)") {
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             await model.search(query, locale: campusAPILocale(locale))
@@ -106,6 +122,7 @@ struct ServerCampusSearchView: View {
         case .course(let id): NavigationLink { ServerCourseDetailView(jwId: id) } label: { resultLabel(item) }
         case .section(let id): NavigationLink { ServerSectionDetailView(jwId: id) } label: { resultLabel(item) }
         case .teacher(let id): NavigationLink { ServerTeacherDetailView(id: id) } label: { resultLabel(item) }
+        case .publication(let id): NavigationLink { ServerPublicationDetailView(id: id) } label: { resultLabel(item) }
         case .external(let url): Link(destination: url) { resultLabel(item) }
         case nil: resultLabel(item)
         }
@@ -127,6 +144,7 @@ struct ServerCampusSearchView: View {
         case "courses": "Courses".localized
         case "sections": "Sections".localized
         case "teachers": "Teachers".localized
+        case "publications": "News and Notices".localized
         default: "Campus Links".localized
         }
     }

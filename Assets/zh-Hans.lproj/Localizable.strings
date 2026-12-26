@@ -749,14 +749,15 @@
 "Campus Weather" = "校园天气";
 "Choose different departure and arrival campuses." = "请选择不同的出发和到达校区。";
 "Community" = "社区";
-"Courses, teachers, and campus links" = "课程、教师和校园链接";
+"Courses, teachers, links, and news" = "课程、教师、链接和新闻";
 "Current Weather" = "当前天气";
 "Current timetable" = "当前时刻表";
 "Current weather source: %@" = "当前天气来源：%@";
 "Daily Forecast" = "逐日预报";
 "Enter a room code of up to 64 letters, numbers, and separating hyphens." = "请输入不超过 64 个字符的教室编号，仅支持字母、数字和分隔连字符。";
 "Enter a room code or choose an example to see its map." = "输入教室编号或选择示例以查看地图。";
-"Enter at least two characters to search courses, sections, teachers, and campus links." = "输入至少两个字符，搜索课程、教学班、教师和校园链接。";
+"Enter at least two characters to search courses, sections, teachers, campus links, news, and notices." = "输入至少两个字符，搜索课程、教学班、教师、校园链接、新闻与通知。";
+"Filter news and notices" = "在新闻页筛选";
 "Example Rooms" = "教室示例";
 "Expand Map" = "展开地图";
 "Feels Like" = "体感温度";
