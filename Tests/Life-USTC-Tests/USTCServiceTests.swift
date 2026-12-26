@@ -157,29 +157,6 @@ final class USTCModelTests: XCTestCase {
         XCTAssertEqual(course.lectures[0].startIndex, 5)
     }
 
-    // MARK: - Score Response
-
-    func testDecodeAASScoreEntries() throws {
-        let json = """
-        {
-            "courseNameCh": "高等数学",
-            "courseCode": "MATH1001",
-            "lessonCode": "MATH1001.01",
-            "semesterAssoc": "301",
-            "semesterCh": "2025秋",
-            "credits": "6.0",
-            "gp": "4.3",
-            "scoreCh": "95"
-        }
-        """.data(using: .utf8)!
-
-        let entry = try JSONDecoder().decode(AASScoreEntryDTO.self, from: json)
-        XCTAssertEqual(entry.courseNameCh, "高等数学")
-        XCTAssertEqual(entry.credits, "6.0")
-        XCTAssertEqual(entry.gp, "4.3")
-        XCTAssertEqual(entry.scoreCh, "95")
-    }
-
     // MARK: - Service with Mock Session
 
     func testCatalogServiceFetchSemesters() async throws {

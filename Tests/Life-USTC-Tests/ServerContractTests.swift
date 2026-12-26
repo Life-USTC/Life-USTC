@@ -28,7 +28,7 @@ final class ServerContractTests: XCTestCase {
             (.getCourse(jwId: "42"), "/api/catalog/courses/42"),
             (.getSubscriptions, "/api/workspace/subscriptions/current"),
             (.listTodos, "/api/workspace/todos"),
-            (.metadata, "/api/catalog/metadata"),
+            (.catalogMetadata, "/api/catalog/metadata"),
         ]
         for (endpoint, expectedPath) in endpoints {
             let request = try endpoint.buildURLRequest(baseURL: client.baseURL)
