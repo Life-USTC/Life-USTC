@@ -78,9 +78,6 @@ final class ServerContentRouteTests: XCTestCase {
         }
         XCTAssertEqual(Set(routes.map(\.id)).count, routes.count)
         XCTAssertEqual(ServerContentRoute(url: base, baseURL: base), .workspace)
-        // Existing personal-calendar query parsing is unchanged; this does not
-        // claim that native calendar state now consumes these parameters.
-        XCTAssertEqual(ServerContentRoute(url: URL(string: "https://life.example/workspace/calendar?view=week#today")!, baseURL: base), .calendar)
         for route in [ServerContentRoute.workspace, .campus, .activities, .calendar] {
             XCTAssertTrue(route.opensPrimaryRoot)
         }
@@ -101,4 +98,45 @@ final class ServerContentRouteTests: XCTestCase {
         XCTAssertNil(ServerContentRoute(url: URL(string: "dev.tiankaima.life-ustc://auth/campus")!, baseURL: base))
     }
 
+    func testScopedDirectoriesAndLegacyBookmarksResolveToOneCanonicalAddress() {
+        let cases: [(ServerContentRoute, String, [String])] = [
+            (.workspace, "/", ["/workspace", "/workspace/overview"]),
+            (.subscriptions, "/catalog/sections?list=joined", ["/workspace/subscriptions", "/workspace/subscriptions/sections"]),
+            (.activitySubscriptions, "/catalog/young-events?list=tracked", ["/workspace/subscriptions/activities", "/workspace/subscriptions/activities?view=events"]),
+            (.organizerFollows, "/catalog/young-organizers?list=following", ["/workspace/subscriptions/activities?manage=organizers", "/workspace/subscriptions/activities?view=organizers"]),
+            (.notifications, "/workspace/notifications", ["/workspace/subscriptions/activities?view=notifications"]),
+            (.organizers, "/catalog/young-organizers", ["/catalog/young-events/organizers"]),
+            (.organizer("school:a+b"), "/catalog/young-organizers/school%3Aa%2Bb", ["/catalog/young-events/organizers/school:a+b"]),
+            (.organizer("01%社"), "/catalog/young-organizers/01%25%E7%A4%BE", ["/catalog/young-events/organizers/01%25%E7%A4%BE"]),
+        ]
+        for (route, canonical, previous) in cases {
+            XCTAssertEqual(route.url(baseURL: base).absoluteString, base.absoluteString + canonical)
+            for path in [canonical] + previous {
+                let url = URL(string: base.absoluteString + path)!
+                XCTAssertEqual(ServerContentRoute(url: url, baseURL: base), route, path)
+            }
+        }
+    }
+
+    func testUnsupportedSelectionOrDetailContextRemainsInBrowser() {
+        for path in [
+            "/search?list=saved&q=A%2BB", "/news?list=saved", "/catalog/young-events?list=saved",
+            "/catalog/sections?list=joined&groupBy=teacher", "/catalog/teachers?sections.list=saved",
+            "/catalog/young-organizers?list=following&page=2", "/catalog/sections?list=joined&list=joined",
+            "/catalog/sections/42#exams", "/workspace/calendar?view=week#today", "/workspace/notifications?unread=true",
+            "/catalog/young-organizers/club?search=art", "/news/abc?from=%2Fnews%3Fquery%3Dx",
+            "/catalog/young-organizers/org%2Fabc", "/catalog/sections/2147483648",
+        ] {
+            let link = URL(string: base.absoluteString + path)!
+            XCTAssertNil(ServerContentRoute(url: link, baseURL: base), path)
+            XCTAssertEqual(ServerContentRoute.websiteURL(for: link, baseURL: base), link)
+        }
+        let custom = URL(string: "dev.tiankaima.life-ustc://catalog/sections?list=saved&search=%E8%AF%BE#items")!
+        XCTAssertEqual(ServerContentRoute.websiteURL(for: custom, baseURL: base)?.absoluteString,
+                       "https://life.example/catalog/sections?list=saved&search=%E8%AF%BE#items")
+        for raw in ["dev.tiankaima.life-ustc://auth/callback?code=private", "https://another.example/catalog/sections",
+                    "https://user@life.example/catalog/sections", "https://life.example/api/workspace/saved-items"] {
+            XCTAssertNil(ServerContentRoute.websiteURL(for: URL(string: raw)!, baseURL: base))
+        }
+    }
 }
