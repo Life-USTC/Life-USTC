@@ -223,11 +223,19 @@ enum YoungFormatting {
             time: .shortened, locale: locale, calendar: YoungCalendarDate.calendar, timeZone: YoungCalendarDate.shanghai
         )
         let day = time.month(.abbreviated).day()
-        let full = includeYear ? day.year() : day
+        let calendar = YoungCalendarDate.calendar
+        let currentYear = calendar.component(.year, from: Date())
+        let outsideCurrentYear = [start, end].compactMap { $0 }.contains {
+            calendar.component(.year, from: $0) != currentYear
+        }
+        let full = includeYear || outsideCurrentYear ? day.year() : day
         switch (start, end) {
         case let (start?, end?):
-            let sameDay = YoungCalendarDate.calendar.isDate(start, inSameDayAs: end)
-            return "\(start.formatted(full)) – \(end.formatted(sameDay ? time : full))"
+            if calendar.isDate(start, inSameDayAs: end) {
+                return "\(start.formatted(full))–\(end.formatted(time))"
+            }
+            let sameYear = calendar.isDate(start, equalTo: end, toGranularity: .year)
+            return "\(start.formatted(full)) – \(end.formatted(sameYear ? day : full))"
         case let (start?, nil):
             return start.formatted(full)
         case let (nil, end?):
@@ -281,7 +289,8 @@ struct YoungEventRow: View {
             }
 
             let range = event.dateRange(for: basis)
-            Text(YoungFormatting.dateRange(range.0, range.1))
+            let timeLabel = basis == .registration ? "Signup window".localized : "Activity time".localized
+            Text("\(timeLabel) · \(YoungFormatting.dateRange(range.0, range.1))")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
