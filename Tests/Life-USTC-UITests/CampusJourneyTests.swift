@@ -112,9 +112,10 @@ final class CampusJourneyTests: XCTestCase {
     func testBusUsesExplicitRouteAndSavesPreferenceOnlyAfterUserRequest() throws {
         launchDiscover()
         open("discover_bus")
-        waitForRequest("GET", "/api/catalog/bus/next", query: ["originCampusId": "1", "destinationCampusId": "2"])
+        waitForRequest("GET", "/api/catalog/bus/calendar/next", query: ["originCampusId": "1", "destinationCampusId": "2"])
         assertText("23:00")
         assertText("23:30")
+        assertText("In term")
         capture("Bus")
         XCTAssertEqual(requestCount("POST", "/api/workspace/bus-preferences"), 0)
         let toggle = app.switches["Show Departed Trips"]
@@ -249,12 +250,12 @@ final class CampusJourneyTests: XCTestCase {
         selectBusCampus("bus_destination", field: "To", campus: "Gaoxin Campus")
         assertText("23:00")
         open("bus_reverse")
-        waitForRequest("GET", "/api/catalog/bus/next", query: ["originCampusId": "2", "destinationCampusId": "1"])
+        waitForRequest("GET", "/api/catalog/bus/calendar/next", query: ["originCampusId": "2", "destinationCampusId": "1"])
         back()
         open("discover_bus")
         waitUntil {
             self.fixture.requests.filter {
-                $0.path == "/api/catalog/bus/next" && $0.query["originCampusId"] == "2" && $0.query["destinationCampusId"] == "1"
+                $0.path == "/api/catalog/bus/calendar/next" && $0.query["originCampusId"] == "2" && $0.query["destinationCampusId"] == "1"
             }.count >= 2
         }
         XCTAssertFalse(fixture.requests.contains { $0.path.hasPrefix("/api/workspace/") })
@@ -271,6 +272,9 @@ final class CampusJourneyTests: XCTestCase {
         assertText("Bus positions are timetable estimates, not GPS locations.")
         let estimate = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Estimated bus location")).firstMatch
         XCTAssertTrue(estimate.waitForExistence(timeout: 10))
+        let day = Date.ISO8601FormatStyle(timeZone: TimeZone(identifier: "Asia/Shanghai")!).year().month().day()
+        waitForRequest("GET", "/api/catalog/bus/calendar", query: ["serviceDate": Date().formatted(day)])
+        assertText("Today's routes (Shanghai)")
         captureM6("BusMap")
     }
 

@@ -119,6 +119,8 @@ enum ServerEndpoint {
 
     // Bus
     case busSchedule(versionKey: String?)
+    case busCalendar(serviceDate: String?, versionKey: String?)
+    case busCalendarNext(ServerBusNextQuery)
     case busRoutes(origin: Int?, destination: Int?, versionKey: String?, locale: String)
     case busNext(ServerBusNextQuery)
     case busPreferences
@@ -279,6 +281,10 @@ enum ServerEndpoint {
             return ("removeCommentReaction", ["id": id])
         case .busSchedule:
             return ("catalog_bus_timetable_get", [:])
+        case .busCalendar:
+            return ("catalog_bus_calendar_get", [:])
+        case .busCalendarNext:
+            return ("catalog_bus_calendar_next", [:])
         case .busRoutes:
             return ("catalog_bus_route_search", [:])
         case .busNext:
@@ -472,13 +478,18 @@ enum ServerEndpoint {
             return [.init(name: "type", value: type)]
         case .busSchedule(let versionKey):
             return versionKey.map { [.init(name: "versionKey", value: $0)] }
+        case .busCalendar(let date, let versionKey):
+            var items: [URLQueryItem] = []
+            if let date { items.append(.init(name: "serviceDate", value: date)) }
+            if let versionKey { items.append(.init(name: "versionKey", value: versionKey)) }
+            return items
         case .busRoutes(let origin, let destination, let versionKey, let locale):
             var items = [URLQueryItem(name: "locale", value: locale)]
             if let origin { items.append(.init(name: "originCampusId", value: String(origin))) }
             if let destination { items.append(.init(name: "destinationCampusId", value: String(destination))) }
             if let versionKey { items.append(.init(name: "versionKey", value: versionKey)) }
             return items
-        case .busNext(let query):
+        case .busNext(let query), .busCalendarNext(let query):
             var items = [
                 URLQueryItem(name: "originCampusId", value: String(query.originCampusId)),
                 .init(name: "destinationCampusId", value: String(query.destinationCampusId)),

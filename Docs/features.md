@@ -2,8 +2,10 @@
 
 The [server specifications](https://github.com/Life-USTC/server/tree/a014bb4f299629a90f4974ede2f7dd70691b6751/docs/features)
 define business behavior and permissions. [The client inventory](server-capabilities.json)
-maps each capability at that revision to its native, website or service entry
-point. It records where to find the code. Verification is tracked separately.
+maps capabilities at that revision to their native, website or service entry
+points, excluding the retired shuttle administration page. The public shuttle
+calendar follows published timetables automatically. Verification is tracked
+separately.
 The complete delivery outcome and remaining work live in
 [Task #101](https://github.com/Life-USTC/Life-USTC/issues/101).
 
@@ -177,10 +179,14 @@ delivery organizations separately. Each organization opens its own activity
 page. Series and individual sessions link to each other using public activity
 IDs. Existing organizer follows remain attached to their original records.
 
-The shuttle planner uses the server's next trip, including service after a gap
-in the timetable. It labels service dates and overnight arrivals in Shanghai
-time. Older responses retain the published clocks and day type. Bus maps show
-timetable estimates and refresh each minute without reporting GPS positions.
+The Campus shuttle planner requests the selected Shanghai service date and
+shows the applicable school notices, boarding changes, extra trips, and
+estimated clocks. A date without a published timetable and an explicitly
+suspended line have separate messages. Today follows the current time.
+Another date starts at midnight, including the first available trip after a
+gap. The weekday and weekend selectors offer recurring previews. The map
+shows today's operating routes and updates estimated locations each minute.
+Servers without a calendar return a labeled recurring preview.
 Valid recent local routes are restored, while authenticated bus preferences
 take priority. Version selection uses localized effective dates.
 

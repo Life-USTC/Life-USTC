@@ -5,11 +5,14 @@ struct ServerBusStopClock: Equatable {
     let estimated: Bool
     var text: String { String(format: "%02d:%02d", minutes / 60, minutes % 60) }
 
-    /// The server permits estimates only between two known, same-day stop times.
+    /// Preserve the published estimate flag. Only interpolate an untimed intermediate stop.
     static func at(campusID: Int, trip: ServerBusTrip) -> Self? {
         let stops = trip.stopTimes.sorted { $0.stopOrder < $1.stopOrder }
         guard let index = stops.firstIndex(where: { $0.campusId == campusID }) else { return nil }
-        if let minutes = stops[index].minutesSinceMidnight { return .init(minutes: minutes, estimated: false) }
+        if let minutes = stops[index].minutesSinceMidnight {
+            return .init(minutes: minutes, estimated: stops[index].estimated == true)
+        }
+        guard stops[index].isPassThrough != false else { return nil }
         let before = stops[..<index].reversed().compactMap(\.minutesSinceMidnight).first
         let after = stops.dropFirst(index + 1).compactMap(\.minutesSinceMidnight).first
         guard let before, let after, before <= after else { return nil }
@@ -49,6 +52,14 @@ final class ServerBusPlannerModel {
 
     var canSavePreference: Bool { client.isAuthenticated && revision == client.sessionRevision && preferencesLoaded && selectionChanged && !isSavingPreference }
 
+    // A nil selection follows the current Shanghai date, including across midnight.
+    var travelDate: Date?
+    private(set) var now = Date()
+
+    func fetchDay(_ date: String?, versionKey: String?) async throws -> ServerCampusBusTimetable {
+        try await client.fetchBusService(date: date, versionKey: versionKey)
+    }
+
     struct DepartureRequest: Equatable {
         let revision: UUID
         let query: ServerBusNextQuery
@@ -58,7 +69,8 @@ final class ServerBusPlannerModel {
         guard let origin, let destination, origin != destination else { return nil }
         return DepartureRequest(revision: client.sessionRevision, query: .init(
             originCampusId: origin, destinationCampusId: destination, dayType: dayType,
-            includeDeparted: showDeparted, versionKey: versionKey, locale: locale
+            includeDeparted: showDeparted, versionKey: versionKey,
+            atTime: dayType == "auto" ? ServerBusCalendar.startTime(for: travelDate) : nil, locale: locale
         ))
     }
 
@@ -165,10 +177,11 @@ final class ServerBusPlannerModel {
             latestRefresh == refresh && !Task.isCancelled && request == departureRequest(locale: locale)
         }
         do {
+            now = Date()
             let query = request.query
             async let routes = client.searchBusRoutes(origin: query.originCampusId, destination: query.destinationCampusId,
                                                       versionKey: query.versionKey, locale: query.locale)
-            async let departures = client.fetchNextBuses(query)
+            async let departures = client.fetchCalendarDepartures(query)
             let response = try await (routes, departures)
             guard isCurrent() else { return }
             routeResult = response.0
@@ -182,10 +195,10 @@ final class ServerBusPlannerModel {
         }
     }
 
-    func trips(for routeID: Int) -> [ServerBusTrip] {
+    func trips(for routeID: Int, preview: ServerCampusBusTimetable? = nil) -> [ServerBusTrip] {
         guard let origin else { return [] }
         let now = referenceMinutes
-        return (timetable?.trips ?? []).filter {
+        return (preview?.trips ?? timetable?.trips ?? []).filter {
             guard $0.routeId == routeID, $0.dayType == selectedDayType else { return false }
             guard !showDeparted, let clock = ServerBusStopClock.at(campusID: origin, trip: $0) else { return true }
             return clock.minutes >= now

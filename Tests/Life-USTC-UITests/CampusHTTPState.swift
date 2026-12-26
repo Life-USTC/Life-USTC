@@ -43,6 +43,20 @@ final class CampusHTTPState {
             return (200, pins)
         case ("GET", "/api/catalog/bus"):
             return (200, busParity ? parityTimetable : Self.timetable)
+        case ("GET", "/api/catalog/bus/calendar"):
+            guard let date = request.query["serviceDate"] else {
+                return (200, busParity ? parityTimetable : Self.timetable)
+            }
+            guard let service = Self.operatingDay(date),
+                  let pattern = service["dayType"] as? String else { return (400, ["error": "Expected a service date"]) }
+            var timetable = busParity ? parityTimetable : Self.timetable
+            timetable["service"] = service
+            timetable["trips"] = (timetable["trips"] as! [[String: Any]]).map { trip in
+                var value = trip
+                value["dayType"] = pattern
+                return value
+            }
+            return (200, timetable)
         case ("GET", "/api/catalog/bus/routes"):
             if busParity, request.query["originCampusId"] == "2", request.query["destinationCampusId"] == "1" {
                 var response = Self.routes
@@ -63,9 +77,12 @@ final class CampusHTTPState {
                 return (400, ["error": "Expected East to Gaoxin route"])
             }
             return (200, Self.routes)
-        case ("GET", "/api/catalog/bus/next"):
+        case ("GET", "/api/catalog/bus/calendar/next"):
+            var next = Self.next
+            let format = Date.ISO8601FormatStyle(timeZone: TimeZone(identifier: "Asia/Shanghai")!).year().month().day()
+            next["service"] = Self.operatingDay(Date().formatted(format))
             if busParity, request.query["originCampusId"] == "2", request.query["destinationCampusId"] == "1" {
-                var response = Self.next
+                var response = next
                 let origin = response["originCampus"]
                 response["originCampus"] = response["destinationCampus"]
                 response["destinationCampus"] = origin
@@ -77,7 +94,7 @@ final class CampusHTTPState {
             guard request.query["originCampusId"] == "1", request.query["destinationCampusId"] == "2" else {
                 return (400, ["error": "Expected explicit boarding campuses"])
             }
-            return (200, Self.next)
+            return (200, next)
         case ("GET", "/api/workspace/bus-preferences"):
             return (200, ["preference": busPreference])
         case ("POST", "/api/workspace/bus-preferences"):
@@ -114,6 +131,19 @@ final class CampusHTTPState {
             return stop
         }
         return route
+    }
+
+    private static func operatingDay(_ day: String) -> [String: Any]? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let format = Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day()
+        guard let date = try? format.parse(day), date.formatted(format) == day else { return nil }
+        let weekday = calendar.component(.weekday, from: date)
+        let pattern = weekday == 1 ? "sunday" : weekday == 7 ? "saturday" : "weekday"
+        let table: [String: Any] = ["title": "Campus shuttle", "from": "2026-08-30", "until": "2027-01-15",
+                                    "url": "https://www.ustc.edu.cn/info/1029/25470.htm", "extra": false,
+                                    "pattern": pattern, "routeIds": [101]]
+        return ["date": day, "dayType": pattern, "status": "scheduled", "season": "term", "kind": "regular", "tables": [table]]
     }
 
     private var parityTimetable: [String: Any] {

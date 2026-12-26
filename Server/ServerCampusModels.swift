@@ -71,6 +71,7 @@ struct ServerCampusBusTimetable: Decodable {
     let routes: [ServerBusRoute]
     let trips: [ServerBusTrip]
     let notice: ServerBusNotice?
+    var service: ServerBusOperatingService? = nil
 }
 
 struct ServerBusRouteSummary: Decodable, Identifiable {
@@ -118,6 +119,7 @@ struct ServerBusDeparture: Decodable, Identifiable {
     let minutesUntilDeparture: Int?
     let dayType: ServerBusDayType
     let status: String
+    var serviceInfo: ServerBusTripInfo? = nil
     var id: Int { tripId }
     var canBoard: Bool { status == "upcoming" && departureTime?.isEmpty == false }
 }
@@ -132,11 +134,13 @@ struct ServerBusNextResponse: Decodable {
     let departures: [ServerBusDeparture]
     let nextDeparture: ServerBusDeparture?
     let nextAvailableDeparture: ServerBusDeparture?
+    let service: ServerBusOperatingService?
+    let nextService: ServerBusOperatingService?
     let message: String?
 
     private enum CodingKeys: String, CodingKey {
         case originCampus, destinationCampus, atTime, dayType, totalRoutes, timeZone
-        case departures, nextDeparture, nextAvailableDeparture, message
+        case departures, nextDeparture, nextAvailableDeparture, message, service, nextService
     }
 
     init(from decoder: Decoder) throws {
@@ -150,6 +154,8 @@ struct ServerBusNextResponse: Decodable {
         departures = try values.decode([ServerBusDeparture].self, forKey: .departures)
         nextAvailableDeparture = try values.decodeIfPresent(ServerBusDeparture.self, forKey: .nextAvailableDeparture)
         message = try values.decodeIfPresent(String.self, forKey: .message)
+        service = try values.decodeIfPresent(ServerBusOperatingService.self, forKey: .service)
+        nextService = try values.decodeIfPresent(ServerBusOperatingService.self, forKey: .nextService)
         // An explicit null means no service. Only legacy responses omit the key.
         if values.contains(.nextDeparture) {
             nextDeparture = try values.decodeIfPresent(ServerBusDeparture.self, forKey: .nextDeparture)
