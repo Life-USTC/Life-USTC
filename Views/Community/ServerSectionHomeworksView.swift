@@ -112,7 +112,9 @@ struct ServerSectionHomeworksView: View {
         .task(id: account.sessionRevision) { await model.load() }
         .refreshable { await model.load() }
         .onReceive(NotificationCenter.default.publisher(for: .serverCommunityDidChange)) { _ in
-            if model.mutatingID == nil { Task { await model.load() } }
+            if model.mutatingID == nil {
+                Task { await ServerRequestActivity.backgroundRefresh { await model.load() } }
+            }
         }
         .onChange(of: account.sessionRevision) { _, _ in
             showingCreate = false

@@ -247,7 +247,7 @@ struct ServerSubscriptionsView: View {
         .refreshable { await model.load() }
         .onReceive(NotificationCenter.default.publisher(for: .serverSubscriptionsDidChange)) { _ in
             guard !model.isSaving else { return }
-            Task { await model.load() }
+            Task { await ServerRequestActivity.backgroundRefresh { await model.load() } }
         }
     }
 }

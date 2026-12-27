@@ -40,6 +40,41 @@ final class WorkspaceHomeModelTests: XCTestCase {
     }
 
     @MainActor
+    func testAutomaticAndInteractiveOverviewRequestsHaveDistinctActivity() async {
+        let model = WorkspaceHomeModel(client: client)
+        MockURLProtocol.stubJSON(overview(subscriptions: 3))
+
+        await ServerRequestActivity.backgroundRefresh { await model.load() }
+        await model.load()
+
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map { $0.url?.path }, [
+            "/api/workspace/overview/actionable", "/api/workspace/overview/actionable",
+        ])
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map { $0.value(forHTTPHeaderField: "X-Life-Activity") }, [
+            "background", "interactive",
+        ])
+    }
+
+    @MainActor
+    func testDevelopmentClassificationAppliesToAutomaticAndInteractiveRequests() async {
+        let tokens = MockTokenStore()
+        tokens.accessToken = "workspace-owner"
+        let developmentClient = ServerClient(configuration: .init(
+            baseURL: URL(string: "https://workspace.example")!,
+            session: MockURLProtocol.mockSession(), tokenStore: tokens, isDevelopment: true
+        ))
+        let model = WorkspaceHomeModel(client: developmentClient)
+        MockURLProtocol.stubJSON(overview(subscriptions: 3))
+
+        await ServerRequestActivity.backgroundRefresh { await model.load() }
+        await model.load()
+
+        XCTAssertEqual(MockURLProtocol.capturedRequests.map { $0.value(forHTTPHeaderField: "X-Life-Activity") }, [
+            "development", "development",
+        ])
+    }
+
+    @MainActor
     func testSignOutClearsOverviewWithoutPrivateRequest() async {
         let model = WorkspaceHomeModel(client: client)
         MockURLProtocol.stubJSON(overview(subscriptions: 3))

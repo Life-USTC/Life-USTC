@@ -90,6 +90,7 @@ struct ServerClientConfiguration {
     let baseURL: URL
     let session: URLSession
     var tokenStore: TokenStore
+    var isDevelopment = false
 
     #if DEBUG
     static var uiTestBaseURL: URL? {
@@ -131,19 +132,24 @@ struct ServerClientConfiguration {
     /// Default configuration.
     static var `default`: ServerClientConfiguration {
         let baseURL = resolvedBaseURL
+        let redirectDelegate = ServerActivityRedirectDelegate()
 
         #if DEBUG
+        let isDevelopment = true
         if uiTestBaseURL != nil {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpCookieStorage = nil
             return ServerClientConfiguration(
                 baseURL: baseURL,
-                session: URLSession(configuration: configuration),
+                session: URLSession(configuration: configuration, delegate: redirectDelegate, delegateQueue: nil),
                 tokenStore: UITestTokenStore(
                     accessToken: ProcessInfo.processInfo.environment["UI_TEST_SERVER_ACCESS_TOKEN"] ?? ""
-                )
+                ),
+                isDevelopment: isDevelopment
             )
         }
+        #else
+        let isDevelopment = false
         #endif
 
         let config = URLSessionConfiguration.default
@@ -155,8 +161,9 @@ struct ServerClientConfiguration {
 
         return ServerClientConfiguration(
             baseURL: baseURL,
-            session: URLSession(configuration: config),
-            tokenStore: KeychainTokenStore()
+            session: URLSession(configuration: config, delegate: redirectDelegate, delegateQueue: nil),
+            tokenStore: KeychainTokenStore(),
+            isDevelopment: isDevelopment
         )
     }
 }
@@ -202,6 +209,7 @@ final class ServerClient: @unchecked Sendable {
     var tokenStore: TokenStore
     let decoder: JSONDecoder
     let encoder: JSONEncoder
+    private let isDevelopment: Bool
 
     /// Lock protecting baseURL + session mutations during reconfigure.
     private let configLock = NSLock()
@@ -236,6 +244,7 @@ final class ServerClient: @unchecked Sendable {
         self.baseURL = configuration.baseURL
         self.session = configuration.session
         self.tokenStore = configuration.tokenStore
+        self.isDevelopment = configuration.isDevelopment
 
         self.decoder = JSONDecoder()
         self.decoder.dateDecodingStrategy = .custom { decoder in
@@ -283,6 +292,7 @@ final class ServerClient: @unchecked Sendable {
             return (baseURL, session, revision, tokenStore.accessToken)
         }
         var urlRequest = try endpoint.buildURLRequest(baseURL: configuration.0)
+        setActivityHeader(on: &urlRequest)
 
         let authorization = ClientCoreServer.bearerAuthorization(configuration.3)
         if !authorization.isEmpty {
@@ -381,6 +391,7 @@ final class ServerClient: @unchecked Sendable {
         let authorization = ClientCoreServer.bearerAuthorization(configuration.2)
         guard !authorization.isEmpty else { throw ServerError.notAuthenticated }
         var authorized = request
+        setActivityHeader(on: &authorized)
         authorized.setValue(authorization, forHTTPHeaderField: "Authorization")
         authorized.setValue(nil, forHTTPHeaderField: "Cookie")
         authorized.httpShouldHandleCookies = false
@@ -420,6 +431,11 @@ final class ServerClient: @unchecked Sendable {
     /// Fire a request that returns no meaningful body (e.g. DELETE).
     func requestVoid(_ endpoint: ServerEndpoint) async throws {
         let _: SuccessResponse = try await request(endpoint)
+    }
+
+    private func setActivityHeader(on request: inout URLRequest) {
+        let activity = isDevelopment ? ServerRequestActivity.development : .current
+        request.setValue(activity.rawValue, forHTTPHeaderField: ServerRequestActivity.header)
     }
 
     // MARK: - Token Refresh
