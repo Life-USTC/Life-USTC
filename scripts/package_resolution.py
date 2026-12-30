@@ -125,11 +125,11 @@ def finish(lock, output, expected):
 
 def consume(inputs, lock, baseline, expected):
     inputs = Path(inputs)
-    names = {f"native-packages-{expected['run']}-{expected['attempt']}-{f}" for f in FAMILIES}
+    names = {f"native-packages-{expected['run']}-{f}" for f in FAMILIES}
     require({p.name for p in inputs.iterdir()} == names, "expected exactly both native artifacts")
     files = []
     for family in FAMILIES:
-        folder = inputs / f"native-packages-{expected['run']}-{expected['attempt']}-{family}"
+        folder = inputs / f"native-packages-{expected['run']}-{family}"
         require(folder.is_dir(), "native artifact is not a directory")
         metadata(folder, dict(expected, family=family), complete=True)
         files.append(folder / "Package.resolved")
