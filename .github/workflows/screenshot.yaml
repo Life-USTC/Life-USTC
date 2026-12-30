@@ -84,7 +84,6 @@ jobs:
             --stop_after_first_error true
 
       - name: Verify final official screenshot test results
-        if: always()
         run: |
           set -eo pipefail
           results="$RUNNER_TEMP/snapshot-results"
