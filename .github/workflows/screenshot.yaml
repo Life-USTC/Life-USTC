@@ -7,8 +7,6 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -22,10 +20,8 @@ jobs:
     permissions:
       contents: read
     env:
-      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       SNAPSHOT_LOCALE: ${{ matrix.locale }}
       SNAPSHOT_DEVICE: ${{ matrix.device.name }}
-      SNAPSHOT_EXPECTED_DEVICES: '["${{ matrix.device.name }}"]'
       GOCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-cache
       GOMODCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-mod-cache
     strategy:
@@ -71,9 +67,11 @@ jobs:
           ruby-version: "3.4"
           bundler-cache: true
 
-      - name: Setup Simulators
+      - name: Create the selected simulator if missing
         run: |
-          xcrun simctl create "iPhone 14 Pro Max" "iPhone 14 Pro Max"
+          if ! xcrun simctl list devices available --json | jq -e 'any(.devices[][]; .name == env.SNAPSHOT_DEVICE)' >/dev/null; then
+            xcrun simctl create "$SNAPSHOT_DEVICE" "$SNAPSHOT_DEVICE"
+          fi
 
       - name: Run Fastlane Snapshot
         env:
@@ -88,94 +86,21 @@ jobs:
       - name: Verify final official screenshot test results
         if: always()
         run: |
-          python3 <<'PY'
-          import hashlib
-          import json
-          import os
-          from pathlib import Path
-          import re
-          import resource
-          import subprocess
-          import tempfile
-
-          output = Path(os.environ['RUNNER_TEMP']) / 'snapshot-results'
-          output.mkdir(exist_ok=True)
-          expected = set(json.loads(os.environ['SNAPSHOT_EXPECTED_DEVICES']))
-          bundles = list((Path(os.environ['RUNNER_TEMP']) / 'snapshot-derived-data/Logs/Test').glob('*.xcresult'))
-          if not bundles:
-              raise SystemExit('No official screenshot result bundle was retained')
-          bundle = max(bundles, key=lambda path: path.stat().st_mtime_ns)
-          used = 0
-          tool_env = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'DEVELOPER_DIR', 'LANG', 'LC_ALL') if key in os.environ}
-
-          def official(arguments, name):
-              global used
-              target = output / name
-              cap = min(4 * 1024 * 1024, 12 * 1024 * 1024 - used)
-              if cap <= 0:
-                  raise SystemExit('Official JSON output budget exhausted')
-              def limit_output():
-                  resource.setrlimit(resource.RLIMIT_FSIZE, (cap, cap))
-              with target.open('wb') as stdout, tempfile.TemporaryFile() as stderr:
-                  result = subprocess.run(['xcrun', 'xcresulttool', *arguments], stdout=stdout,
-                                          stderr=stderr, timeout=60, preexec_fn=limit_output, env=tool_env)
-              used += target.stat().st_size
-              if result.returncode != 0:
-                  raise SystemExit('Official xcresulttool extraction failed: ' + name)
-              return json.loads(target.read_text())
-
-          def metadata(value):
-              if isinstance(value, dict):
-                  if value.get('_type', {}).get('_name') == 'ActionTestMetadata':
-                      yield value
-                  for child in value.values():
-                      yield from metadata(child)
-              elif isinstance(value, list):
-                  for child in value:
-                      yield from metadata(child)
-
-          root = official(['get', 'object', '--legacy', '--format', 'json', '--path', str(bundle)], 'root.json')
-          # Also preserve Apple's current summary format for direct inspection.
-          official(['get', 'test-results', 'summary', '--path', str(bundle)], 'summary.json')
-          records = []
-          failed_actions = []
-          for action in root.get('actions', {}).get('_values', []):
-              result = action.get('actionResult', {})
-              if result.get('status', {}).get('_value') in ('failed', 'aborted', 'cancelled', 'canceled'):
-                  failed_actions.append(result['status']['_value'])
-              reference = result.get('testsRef', {}).get('id', {}).get('_value')
-              if not reference:
-                  continue
-              if not re.fullmatch(r'0~[A-Za-z0-9_-]+={0,2}', reference):
-                  raise SystemExit('Unsafe official tests reference')
-              tests = official(['get', 'object', '--legacy', '--format', 'json', '--path', str(bundle),
-                                '--id', reference], f'tests-{len(records)}.json')
-              nodes = list(metadata(tests))
-              destination = action.get('runDestination', {}).get('displayName', {}).get('_value')
-              records.append({'device': destination, 'actionStatus': result.get('status', {}).get('_value'),
-                              'tests': [{'id': item['identifier']['_value'], 'status': item['testStatus']['_value']}
-                                        for item in nodes]})
-          failures = root.get('issues', {}).get('testFailureSummaries', {}).get('_values', [])
-          errors = root.get('issues', {}).get('errorSummaries', {}).get('_values', [])
-          passed = (len(records) == len(expected) and {item['device'] for item in records} == expected
-                    and not failures and not errors and not failed_actions and all(item['actionStatus'] == 'succeeded'
-                        and item['tests'] == [{'id': 'Life_USTC_ScreenshotTests/testScreenshots()', 'status': 'Success'}]
-                        for item in records))
-          receipt = {'workflowRevision': os.environ['GITHUB_SHA'], 'sourceRevision': os.environ['SOURCE_SHA'],
-                     'locale': os.environ['SNAPSHOT_LOCALE'], 'bundle': bundle.name,
-                     'expectedDevices': sorted(expected), 'records': records, 'passed': passed,
-                     'failedActions': failed_actions, 'rootErrorCount': len(errors),
-                     'outputs': [{'name': path.name, 'bytes': path.stat().st_size,
-                                  'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
-                                 for path in sorted(output.glob('*.json'))]}
-          data = (json.dumps(receipt, indent=2) + '\n').encode()
-          if used + len(data) > 12 * 1024 * 1024:
-              raise SystemExit('Official JSON and receipt budget exceeded')
-          (output / 'verification.json').write_bytes(data)
-          if not passed:
-              raise SystemExit('Official screenshot tests did not pass on every expected device')
-          print('Official screenshot test execution verified for every expected device')
-          PY
+          set -eo pipefail
+          results="$RUNNER_TEMP/snapshot-results"
+          mkdir -p "$results"
+          bundle=""
+          for candidate in "$RUNNER_TEMP"/snapshot-derived-data/Logs/Test/*.xcresult; do
+            if [[ -d "$candidate" && "$candidate" -nt "$bundle" ]]; then bundle="$candidate"; fi
+          done
+          [[ -n "$bundle" ]] || { echo "::error::Missing screenshot xcresult"; exit 1; }
+          ulimit -f 8192
+          xcrun xcresulttool get test-results summary --path "$bundle" > "$results/summary.json"
+          xcrun xcresulttool get test-results tests --path "$bundle" --compact > "$results/tests.json"
+          jq -e '.result == "Passed" and .totalTestCount == 1 and .passedTests == 1 and
+            [.devicesAndConfigurations[].device.deviceName] == [env.SNAPSHOT_DEVICE]' "$results/summary.json"
+          jq -e '[.testNodes[] | recurse(.children[]?) | select(.nodeType == "Test Case") |
+            [.nodeIdentifier, .result]] == [["Life_USTC_ScreenshotTests/testScreenshots()", "Passed"]]' "$results/tests.json"
 
       - name: Upload screenshots artifact
         if: always()
@@ -205,28 +130,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download English Phone screenshots
+      - name: Download English screenshots
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ios-screenshots-${{ github.run_id }}-en-US-iphone
+          pattern: ios-screenshots-${{ github.run_id }}-en-US-*
+          merge-multiple: true
           path: screenshots/en-US
 
-      - name: Download English Pad screenshots
+      - name: Download Chinese screenshots
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ios-screenshots-${{ github.run_id }}-en-US-ipad
-          path: screenshots/en-US
-
-      - name: Download Chinese Phone screenshots
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ios-screenshots-${{ github.run_id }}-zh-Hans-iphone
-          path: screenshots/zh-Hans
-
-      - name: Download Chinese Pad screenshots
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ios-screenshots-${{ github.run_id }}-zh-Hans-ipad
+          pattern: ios-screenshots-${{ github.run_id }}-zh-Hans-*
+          merge-multiple: true
           path: screenshots/zh-Hans
 
       - name: Validate all 44 named screenshots
