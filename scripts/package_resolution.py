@@ -125,13 +125,23 @@ def finish(lock, output, expected):
 
 def consume(inputs, lock, baseline, expected):
     inputs = Path(inputs)
-    names = {f"native-packages-{expected['run']}-{expected['attempt']}-{f}" for f in FAMILIES}
-    require({p.name for p in inputs.iterdir()} == names, "expected exactly both native artifacts")
+    # GitHub reuses successful matrix jobs on a partial rerun. Select the
+    # newest upload per device, then validate that exact producer attempt.
+    latest = {}
+    for folder in inputs.iterdir():
+        match = re.fullmatch(rf"native-packages-{expected['run']}-([1-9][0-9]*)-(.+)", folder.name)
+        require(match and folder.is_dir(), "invalid native artifact")
+        attempt, family = match.groups()
+        require(family in FAMILIES, "unknown native family")
+        require(int(attempt) <= int(expected["attempt"]), "future native attempt")
+        if family not in latest or int(attempt) > latest[family][0]:
+            latest[family] = (int(attempt), folder)
+
+    require(set(latest) == set(FAMILIES), "expected both native families")
     files = []
     for family in FAMILIES:
-        folder = inputs / f"native-packages-{expected['run']}-{expected['attempt']}-{family}"
-        require(folder.is_dir(), "native artifact is not a directory")
-        metadata(folder, dict(expected, family=family), complete=True)
+        attempt, folder = latest[family]
+        metadata(folder, dict(expected, family=family, attempt=str(attempt)), complete=True)
         files.append(folder / "Package.resolved")
     require(pins(files[0]) == pins(files[1]), "native family package tuples differ")
     # Only choose a representative AFTER proving both families have the same graph.

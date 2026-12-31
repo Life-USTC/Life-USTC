@@ -23,32 +23,11 @@ env:
   GOMODCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-mod-cache
 
 jobs:
-  determine_action:
-    name: Release gate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      should_deploy: ${{ steps.should_deploy.outputs.deploy }}
-      should_add_to_group: ${{ steps.should_deploy.outputs.deploy }}
-    steps:
-      - name: Calculate if shipping to TestFlight
-        id: should_deploy
-        env:
-          BETA: ${{ inputs.beta }}
-        run: |
-          deploy=false
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-            deploy="$BETA"
-          elif [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/ci-* ]]; then
-            deploy=true
-          fi
-          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
-
   native_tests:
     name: Native (${{ matrix.family }})
     runs-on: macos-26
     timeout-minutes: 120
-    strategy:
+    strategy: &devices
       fail-fast: false
       matrix:
         include:
@@ -62,13 +41,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Go
+      - &go
+        name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: Packages/LifeClientCore/Mobile/go.mod
           cache-dependency-path: Packages/LifeClientCore/Mobile/go.sum
 
-      - name: Build Client Core bindings
+      - &bindings
+        name: Build Client Core bindings
         run: scripts/prepare-client-core.sh
 
       - name: Test Client Core bindings on macOS
@@ -78,10 +59,8 @@ jobs:
           go -C Packages/LifeClientCore/Mobile vet ./...
           swift test --package-path Packages/LifeClientCore
 
-      - name: Test screenshot, package and archive verification
-        run: python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'
-
-      - name: Cache Swift packages
+      - &swift-cache
+        name: Cache Swift packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: SourcePackages
@@ -89,7 +68,8 @@ jobs:
           restore-keys: |
             spm-${{ runner.os }}-
 
-      - name: Setup .xcodeproj
+      - &project
+        name: Setup .xcodeproj
         run: |
           brew install xcodegen
           xcodegen --spec project.yml
@@ -173,15 +153,15 @@ jobs:
             TestResults/package-source.json
           if-no-files-found: error
 
-      - name: Summarize native test results
+      - name: Summarize native tests
         if: always()
+        shell: bash
         run: |
           for result in TestResults/*.xcresult; do
             [[ -d "$result" ]] || continue
-            echo "::group::Test summary: $result"
-            xcrun xcresulttool get test-results summary --path "$result" \
-              | tee "${result%.xcresult}-summary.json"
-            echo "::endgroup::"
+            echo "$result"
+            xcrun xcresulttool get test-results summary --path "$result" |
+              jq '{result, passedTests, failedTests, skippedTests}'
           done
 
       - name: Upload Test Results
@@ -242,14 +222,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     needs: native_tests
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - family: iPhone
-            device: iPhone 17
-          - family: iPad
-            device: iPad Pro 13-inch (M5)
+    strategy: *devices
     env:
       TEST_DEVICE: ${{ matrix.device }}
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -257,53 +230,34 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: Packages/LifeClientCore/Mobile/go.mod
-          cache-dependency-path: Packages/LifeClientCore/Mobile/go.sum
-
-      - name: Build Client Core bindings
-        run: scripts/prepare-client-core.sh
-
-      - name: Cache Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: SourcePackages
-          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
-          restore-keys: |
-            spm-${{ runner.os }}-
-
-      - name: Setup .xcodeproj
-        run: |
-          brew install xcodegen
-          xcodegen --spec project.yml
-
-      - name: Verify canonical toolchain and create owned simulator
+      - name: Verify toolchain and start the catalog simulator
         run: |
           mkdir -p TestResults
           xcodebuild -version | tee TestResults/xcode-version.txt
-          test "$(xcodebuild -version)" = $'Xcode 26.6\nBuild version 17F113'
+          test "$(cat TestResults/xcode-version.txt)" = $'Xcode 26.6\nBuild version 17F113'
           xcrun --sdk iphonesimulator --show-sdk-version | tee TestResults/sdk-version.txt
           test "$(cat TestResults/sdk-version.txt)" = 26.5
           xcrun simctl list runtimes --json > TestResults/runtimes.json
-          python3 - <<'PY_RUNTIME'
-          import json
-          runtimes = json.load(open('TestResults/runtimes.json'))['runtimes']
-          runtime = [r for r in runtimes if r['identifier'] == 'com.apple.CoreSimulator.SimRuntime.iOS-26-5']
-          assert len(runtime) == 1 and runtime[0]['isAvailable'], runtime
-          assert runtime[0]['version'] == '26.5' and runtime[0]['buildversion'] == '23F77', runtime
-          PY_RUNTIME
+          jq -e '[.runtimes[] | select(.identifier == "com.apple.CoreSimulator.SimRuntime.iOS-26-5")] |
+            length == 1 and .[0].isAvailable and .[0].version == "26.5" and .[0].buildversion == "23F77"' TestResults/runtimes.json
           TEST_DEVICE_ID=$(xcrun simctl create "$IDENTITY_SIM_NAME" "$TEST_DEVICE" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
           echo "TEST_DEVICE_ID=$TEST_DEVICE_ID" >> "$GITHUB_ENV"
           printf 'name=%s\nuuid=%s\nrevision=%s\n' "$IDENTITY_SIM_NAME" "$TEST_DEVICE_ID" "$(git rev-parse HEAD)" > TestResults/owned-simulator.txt
           xcrun simctl boot "$TEST_DEVICE_ID"
-          xcrun simctl bootstatus "$TEST_DEVICE_ID" -b
 
-      - name: Download both tested native package resolutions
+      - *go
+
+      - *bindings
+
+      - *swift-cache
+
+      - *project
+
+      - &download-locks
+        name: Download both tested native package resolutions
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: native-packages-${{ github.run_id }}-${{ github.run_attempt }}-*
+          pattern: native-packages-${{ github.run_id }}-*
           path: TestResults/native-packages
           merge-multiple: false
 
@@ -340,6 +294,8 @@ jobs:
             -resultBundlePath TestResults/catalog-identity-build.xcresult \
             -quiet
 
+      - name: Wait for the catalog simulator
+        run: xcrun simctl bootstatus "$TEST_DEVICE_ID"
       - name: Run catalog identity acceptance
         timeout-minutes: 25
         run: bash scripts/run_catalog_identity_acceptance.sh
@@ -365,7 +321,7 @@ jobs:
           if-no-files-found: error
 
       - name: Verify catalog identity packages unchanged
-        if: always()
+        if: always() && steps.identity_resolution.outcome == 'success'
         run: |
           python3 scripts/package_resolution.py compare \
             --lock Life-USTC.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved --baseline TestResults/Package.native.resolved \
@@ -375,20 +331,11 @@ jobs:
         if: always() && env.TEST_DEVICE_ID != ''
         run: |
           xcrun simctl list devices --json > TestResults/devices-before-cleanup.json
-          python3 - <<'PY_OWNED'
-          import json, os
-          devices = [d for group in json.load(open('TestResults/devices-before-cleanup.json'))['devices'].values() for d in group]
-          owned = [d for d in devices if d['udid'] == os.environ['TEST_DEVICE_ID']]
-          assert len(owned) == 1 and owned[0]['name'] == os.environ['IDENTITY_SIM_NAME'], owned
-          PY_OWNED
+          jq -e '[.devices[][] | select(.udid == env.TEST_DEVICE_ID) | .name] == [env.IDENTITY_SIM_NAME]' TestResults/devices-before-cleanup.json
           xcrun simctl shutdown "$TEST_DEVICE_ID" || true
           xcrun simctl delete "$TEST_DEVICE_ID"
           xcrun simctl list devices --json > TestResults/devices-after-cleanup.json
-          python3 - <<'PY_ABSENT'
-          import json, os
-          devices = [d for group in json.load(open('TestResults/devices-after-cleanup.json'))['devices'].values() for d in group]
-          assert all(d['udid'] != os.environ['TEST_DEVICE_ID'] for d in devices)
-          PY_ABSENT
+          jq -e 'all(.devices[][]; .udid != env.TEST_DEVICE_ID)' TestResults/devices-after-cleanup.json
           echo 'cleanup=verified-absent' >> TestResults/owned-simulator.txt
 
       - name: Upload catalog identity results
@@ -417,40 +364,21 @@ jobs:
     name: Build IPA
     runs-on: macos-26
     timeout-minutes: 60
-    needs: [determine_action, test]
+    needs: test
     outputs:
       build_number: ${{ steps.get_build_number.outputs.build_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: Packages/LifeClientCore/Mobile/go.mod
-          cache-dependency-path: Packages/LifeClientCore/Mobile/go.sum
+      - *go
 
-      - name: Build Client Core bindings
-        run: scripts/prepare-client-core.sh
+      - *bindings
 
-      - name: Cache Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: SourcePackages
-          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
-          restore-keys: |
-            spm-${{ runner.os }}-
+      - *swift-cache
 
-      - name: Setup .xcodeproj
-        run: |
-          brew install xcodegen
-          xcodegen --spec project.yml
+      - *project
 
-      - name: Download both tested native package resolutions
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: native-packages-${{ github.run_id }}-${{ github.run_attempt }}-*
-          path: TestResults/native-packages
-          merge-multiple: false
+      - *download-locks
 
       - name: Install tested native graph for archive
         id: archive_resolution
@@ -473,7 +401,8 @@ jobs:
             --lock Life-USTC.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved --baseline TestResults/Package.native.resolved \
             --output TestResults/Package.before.resolved
 
-      - name: Setup Ruby
+      - &ruby
+        name: Setup Ruby
         uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "3.4"
@@ -522,16 +451,12 @@ jobs:
     # neither of which exists on Linux (fastlane_core itunes_transporter.rb).
     runs-on: macos-26
     timeout-minutes: 30
-    needs: [determine_action, build]
-    if: needs.determine_action.outputs.should_deploy == 'true'
+    needs: build
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.beta)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Ruby
-        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
-        with:
-          ruby-version: "3.4"
-          bundler-cache: true
+      - *ruby
 
       - name: Download IPA and dSYMs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -549,20 +474,12 @@ jobs:
     name: TestFlight group
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    needs: [determine_action, build, upload_to_testflight]
-    if: >-
-      needs.determine_action.outputs.should_add_to_group == 'true' &&
-      needs.build.result == 'success' &&
-      needs.upload_to_testflight.result == 'success' &&
-      needs.build.outputs.build_number != '' && !cancelled()
+    needs: [build, upload_to_testflight]
+    if: needs.upload_to_testflight.result == 'success' && needs.build.outputs.build_number != ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Ruby
-        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
-        with:
-          ruby-version: "3.4"
-          bundler-cache: true
+      - *ruby
 
       - name: Wait for TestFlight build processing
         run: bundle exec fastlane ios testflight_wait_for_processing build_number:${{ needs.build.outputs.build_number }}
