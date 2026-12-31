@@ -80,6 +80,22 @@ class PackageResolutionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.accept()
 
+    def test_partial_and_consumer_only_reruns(self):
+        folder = self.inputs / "native-packages-42-2-iPad"
+        source = dict(self.expected, family="iPad", attempt="2")
+        capture(self.lock, folder, source)
+        finish(self.lock, folder, source)
+        self.accept(dict(self.expected, attempt="2"))
+        self.accept(dict(self.expected, attempt="3"))
+        with self.assertRaises(ValueError):
+            self.accept()  # Cannot consume a future upload.
+
+    def test_latest_invalid_upload_never_falls_back(self):
+        folder = self.inputs / "native-packages-42-10-iPhone"
+        capture(self.lock, folder, dict(self.expected, family="iPhone", attempt="10"))
+        with self.assertRaises(ValueError):
+            self.accept(dict(self.expected, attempt="10"))
+
     def test_wrong_tree_is_rejected(self):
         self.alter_source("tree", "c" * 40)
         with self.assertRaises(ValueError):
