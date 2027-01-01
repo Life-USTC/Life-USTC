@@ -1,5 +1,5 @@
 import Foundation
-import LifeClientCore
+import LifeCoreSDK
 
 extension ServerClient {
     func fetchUploadsPage(page: Int = 1, pageSize: Int = 100) async throws -> ServerUploadListResponse {
@@ -38,11 +38,11 @@ extension ServerClient {
         try checkUploadSession(context.revision)
         let objectURL: URL
         do {
-            objectURL = try ClientCoreServer.uploadReservationTarget(
+            objectURL = try CoreSDKServer.uploadReservationTarget(
                 baseURL: context.baseURL, raw: response.url, key: response.key, size: size,
                 maxSize: response.maxFileSizeBytes, quota: response.quotaBytes, used: response.usedBytes
             )
-        } catch ClientCoreAttachmentError.invalidTarget {
+        } catch CoreSDKAttachmentError.invalidTarget {
             throw ServerError.badRequest("Invalid attachment request")
         } catch {
             throw ServerError.serverError("Invalid upload reservation")

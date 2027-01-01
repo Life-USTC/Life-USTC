@@ -7,7 +7,7 @@
 
 import Foundation
 import KeychainAccess
-import LifeClientCore
+import LifeCoreSDK
 
 extension Notification.Name {
     static let serverSessionDidChange = Notification.Name("serverSessionDidChange")
@@ -284,7 +284,7 @@ final class ServerClient: @unchecked Sendable {
         }
         var urlRequest = try endpoint.buildURLRequest(baseURL: configuration.0)
 
-        let authorization = ClientCoreServer.bearerAuthorization(configuration.3)
+        let authorization = CoreSDKServer.bearerAuthorization(configuration.3)
         if !authorization.isEmpty {
             urlRequest.setValue(authorization, forHTTPHeaderField: "Authorization")
         }
@@ -301,9 +301,9 @@ final class ServerClient: @unchecked Sendable {
             "\(urlRequest.httpMethod ?? "GET") \(urlRequest.url?.absoluteString ?? "")"
         )
 
-        let httpResponse: ClientCoreHTTPResponse
+        let httpResponse: CoreSDKHTTPResponse
         do {
-            httpResponse = try await ClientCoreServer.send(urlRequest, session: configuration.1)
+            httpResponse = try await CoreSDKServer.send(urlRequest, session: configuration.1)
         } catch {
             try Task.checkCancellation()
             logger.error("Network error: \(error.localizedDescription)")
@@ -330,7 +330,7 @@ final class ServerClient: @unchecked Sendable {
         case 401:
             let plan = try configLock.withLock {
                 guard expectedRevision == revision else { throw CancellationError() }
-                return ClientCoreServer.authorizationRetry(
+                return CoreSDKServer.authorizationRetry(
                     statusCode: httpResponse.statusCode, canRetry: retry, hasRefreshToken: !tokenStore.refreshToken.isEmpty,
                     tokenUnchanged: tokenStore.accessToken == configuration.3
                 )
@@ -374,20 +374,20 @@ final class ServerClient: @unchecked Sendable {
             return (baseURL, session, tokenStore.accessToken)
         }
         guard let url = request.url,
-              ClientCoreServer.attachmentAllowed(baseURL: configuration.0, targetURL: url, method: request.httpMethod ?? "GET")
+              CoreSDKServer.attachmentAllowed(baseURL: configuration.0, targetURL: url, method: request.httpMethod ?? "GET")
         else {
             throw ServerError.badRequest("Invalid attachment request")
         }
-        let authorization = ClientCoreServer.bearerAuthorization(configuration.2)
+        let authorization = CoreSDKServer.bearerAuthorization(configuration.2)
         guard !authorization.isEmpty else { throw ServerError.notAuthenticated }
         var authorized = request
         authorized.setValue(authorization, forHTTPHeaderField: "Authorization")
         authorized.setValue(nil, forHTTPHeaderField: "Cookie")
         authorized.httpShouldHandleCookies = false
         authorized.cachePolicy = .reloadIgnoringLocalCacheData
-        let response: ClientCoreHTTPResponse
+        let response: CoreSDKHTTPResponse
         do {
-            response = try await ClientCoreServer.send(authorized, session: configuration.1, followsRedirects: false)
+            response = try await CoreSDKServer.send(authorized, session: configuration.1, followsRedirects: false)
         } catch {
             guard expectedRevision == sessionRevision else { throw CancellationError() }
             try Task.checkCancellation()
@@ -400,7 +400,7 @@ final class ServerClient: @unchecked Sendable {
         case 401:
             let plan = try configLock.withLock {
                 guard expectedRevision == revision else { throw CancellationError() }
-                return ClientCoreServer.authorizationRetry(
+                return CoreSDKServer.authorizationRetry(
                     statusCode: response.statusCode, canRetry: retry, hasRefreshToken: !tokenStore.refreshToken.isEmpty,
                     tokenUnchanged: tokenStore.accessToken == configuration.2
                 )
@@ -452,7 +452,7 @@ final class ServerClient: @unchecked Sendable {
 
         logger.info("Refreshing access token")
 
-        let httpResponse = try await ClientCoreServer.refreshOAuthToken(
+        let httpResponse = try await CoreSDKServer.refreshOAuthToken(
             baseURL: configuration.0, session: configuration.1, clientID: ServerAuth.clientID, refreshToken: configuration.2
         )
         let data = httpResponse.body
@@ -462,7 +462,7 @@ final class ServerClient: @unchecked Sendable {
         guard httpResponse.statusCode == 200 else {
             logger.error("Token refresh failed (\(httpResponse.statusCode))")
             // Only an explicit rejected grant invalidates the session and its offline cache.
-            if ClientCoreServer.isRejectedOAuthGrant(httpResponse) {
+            if CoreSDKServer.isRejectedOAuthGrant(httpResponse) {
                 guard clearTokens(expectedRevision: expectedRevision) else { throw CancellationError() }
                 throw ServerError.notAuthenticated
             }
@@ -482,12 +482,12 @@ final class ServerClient: @unchecked Sendable {
 
     func exchangeAuthorizationCode(
         clientID: String, redirectURI: String, code: String, verifier: String, expectedRevision: UUID
-    ) async throws -> ClientCoreHTTPResponse {
+    ) async throws -> CoreSDKHTTPResponse {
         let configuration = try configLock.withLock {
             guard expectedRevision == revision else { throw CancellationError() }
             return (baseURL, session)
         }
-        return try await ClientCoreServer.exchangeAuthorizationCode(
+        return try await CoreSDKServer.exchangeAuthorizationCode(
             baseURL: configuration.0, session: configuration.1, clientID: clientID,
             redirectURI: redirectURI, code: code, verifier: verifier
         )

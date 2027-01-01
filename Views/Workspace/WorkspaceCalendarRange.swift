@@ -1,5 +1,5 @@
 import Foundation
-import LifeClientCore
+import LifeCoreSDK
 
 enum WorkspaceCalendarMode: String, CaseIterable, Identifiable {
     case day, week, month, semester

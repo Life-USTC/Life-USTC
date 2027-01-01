@@ -7,14 +7,14 @@
 //
 
 import Foundation
-import LifeClientCore
+import LifeCoreSDK
 
 private let logger = AppLogger.logger(for: "USTCBlackboard")
 
 /// Provides typed access to bb.ustc.edu.cn APIs.
 struct USTCBlackboardService {
     let session: URLSession
-    private var connection: ClientCoreSchool { ClientCoreSchool(session: session) }
+    private var connection: CoreSDKSchool { CoreSDKSchool(session: session) }
 
     init(session: URLSession = .shared) {
         self.session = session

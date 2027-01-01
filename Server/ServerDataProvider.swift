@@ -1,5 +1,5 @@
 import Foundation
-import LifeClientCore
+import LifeCoreSDK
 import SwiftData
 
 /// Stores complete server learning snapshots for the timetable and widgets.

@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import LifeClientCore
+import LifeCoreSDK
 
 enum YoungEventTimeBasis: String, CaseIterable, Identifiable, Codable {
     case activity

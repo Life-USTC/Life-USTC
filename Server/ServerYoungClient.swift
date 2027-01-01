@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import LifeClientCore
+import LifeCoreSDK
 
 extension ServerClient {
     private func fetchAllPages<T: Codable>(

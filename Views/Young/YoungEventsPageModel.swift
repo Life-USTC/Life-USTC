@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import LifeClientCore
+import LifeCoreSDK
 
 @MainActor
 @Observable

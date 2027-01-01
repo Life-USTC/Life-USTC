@@ -5,7 +5,7 @@
 //  Created by TiankaiMa on 2022/12/17.
 //
 
-import LifeClientCore
+import LifeCoreSDK
 import SwiftUI
 import UIKit
 import WebKit
