@@ -1,276 +1,127 @@
-# Life@USTC iOS capabilities
+<a name="lifeustc-ios-capabilities"></a>
 
-The [server specifications](https://github.com/Life-USTC/server/tree/a014bb4f299629a90f4974ede2f7dd70691b6751/docs/features)
-define business behavior and permissions. [The client inventory](server-capabilities.json)
-maps each capability at that revision to its native, website or service entry
-point. It records where to find the code. Verification is tracked separately.
-The complete delivery outcome and remaining work live in
-[Task #101](https://github.com/Life-USTC/Life-USTC/issues/101).
+# Life@USTC iOS 功能
 
-## Navigation and accounts
+[服务端规范](https://github.com/Life-USTC/server/tree/a014bb4f299629a90f4974ede2f7dd70691b6751/docs/features)定义业务行为和权限。[客户端功能清单](server-capabilities.json)记录该版本每项功能在原生应用、网站或服务端的实现入口。完整交付和剩余工作见[任务 #101](https://github.com/Life-USTC/Life-USTC/issues/101)，验收进度单独跟踪。
 
-The app opens with a Life@USTC sign-in or anonymous browsing choice. University
-CAS setup remains optional for grades and Blackboard assignments. The four main
-destinations are Workspace, Calendar, Campus and Activities. The account menu
-appears in the iPhone toolbar and the iPad sidebar. Campus includes the
-university tools and news reader.
+<a name="navigation-and-accounts"></a>
 
-Life@USTC uses Authorization Code with PKCE through ASWebAuthenticationSession.
-The fixed public client is `life-ustc-ios`; its redirect is
-`dev.tiankaima.life-ustc://auth/callback`. Tokens stay in Keychain. Logout and
-backend changes discard in-flight private responses and clear the learning
-cache used by timetable and Widget views. Grades, Blackboard data and feeds
-remain independent university/local data sources.
+## 导航与账号
 
-Production registration and a real native grant are tracked separately in
-[#100](https://github.com/Life-USTC/Life-USTC/issues/100). Fixture tests do not
-establish production authentication.
+打开应用后，可以登录 Life@USTC 或匿名浏览。成绩和 Blackboard 作业可另行配置学校统一身份认证（CAS）。四个主要入口是「工作台」「日历」「校园」和「活动」。账号菜单位于 iPhone 的工具栏和 iPad 的侧边栏。「校园」包含学校工具和新闻阅读器。
 
-## Catalog and subscriptions
+Life@USTC 通过 ASWebAuthenticationSession 使用带 PKCE 的 OAuth 授权码流程。固定的公开客户端 ID 是 `life-ustc-ios`，回调地址是 `dev.tiankaima.life-ustc://auth/callback`。令牌保存在钥匙串中。退出登录或切换后端时，应用丢弃尚未完成的私有请求的响应，并清除课表和小组件使用的学业缓存。成绩、Blackboard 数据及订阅源仍分别来自学校或本地数据源。
 
-- Courses, teaching sections and teachers have public searchable, paginated
-  native lists and details. Sections can be filtered by semester; courses by
-  education level. Course and teacher histories include retired sections through
-  the dedicated history routes. Historical detail retains calendar export and
-  suppresses new subscriptions. Teacher details include returned telephone and
-  mobile values.
-- Catalog includes an anonymous public schedule query with exact section and
-  teacher codes, university room ID, weekday and Shanghai date filters. Results
-  retain separate teacher identities and participation facts and open native
-  section and teacher details. Pages load on request; reaching the server's
-  100-page limit asks the user to narrow the filters.
-- Section details use stable server IDs for schedules, exams and subscription
-  actions. Meeting lists exhaust the scoped section-schedules pagination,
-  including retired sections. No course-name search fallback chooses a write target.
-- Catalog and timetable meetings use the Shanghai date of each timestamp.
-  The room label falls back from a nonblank custom place to the supplied room
-  name or code. Older section details that only include a numeric room ID
-  leave the location blank. The timetable makes no extra request per room.
-- Owners can inspect all subscribed semesters, append/remove one membership,
-  and change its regular, auditor or teaching-assistant kind. These changes do
-  not alter official university enrollment or replace other memberships.
-- Subscriptions accept pasted course or teaching-section codes for a selected
-  semester. The preview shows matches, unmatched codes and suggestions; users
-  confirm selected sections before appending them. Existing memberships and
-  their kinds are preserved.
-- Subscriptions group by semester and show teachers. Meeting rows retain their
-  teaching week, teacher links and available campus/building context.
-- A combined refresh builds the timetable and exam cache from the same set of
-  subscribed section details. Explicit meeting dates win over weekly patterns.
-  An exam-only refresh reads the current subscriptions and pages through
-  `/api/workspace/exams` for active sections. Retired sections still use their
-  individual details so earlier exams remain available. Failed or partial reads
-  preserve the previous cache. Empty subscriptions clear the corresponding data.
-- The personal calendar reads the complete paginated date-range endpoint and
-  includes classes, exams, assignment/task deadlines and Young activities.
+生产环境注册和真实设备授权由 [#100](https://github.com/Life-USTC/Life-USTC/issues/100) 单独跟踪。测试样本用于验证认证流程，生产环境认证仍需实测。
 
-The native subscription journey uses `/api/workspace/subscriptions/current`,
-PATCH/DELETE `/api/workspace/subscriptions`, and PATCH
-`/api/workspace/subscriptions/{jwId}`. Code import previews with POST
-`/api/workspace/subscriptions/query` and appends confirmed internal section IDs
-with POST `/api/workspace/subscriptions/batch`. Catalog identities and permissions
-follow the pinned OpenAPI contract.
+<a name="catalog-and-subscriptions"></a>
 
-## Learning workspace
+## 目录与订阅
 
-Workspace shows the current focus, urgent and upcoming items, and deadlines
-grouped by today, the next three days and all pending work. Workspace and
-Calendar rows open the matching section, exam, homework, todo or activity.
-Each cached snapshot belongs to one account and period. A failed refresh
-keeps the last complete result for that selection and offers a retry.
+- 课程、教学班和教师均有公开的原生列表及详情，支持搜索和分页。教学班可按学期筛选，课程可按培养层次筛选。课程和教师通过专用历史接口展示归档教学班。历史详情仍可导出日历，并隐藏新订阅入口。教师详情会显示接口返回的座机和手机号码。
+- 目录支持匿名查询公开的上课安排，可按精确的教学班和教师编号、校方教室 ID、星期及上海日期筛选。结果独立保留各教师的标识和参与信息，可打开原生的教学班和教师详情。页面按需加载。达到服务端的 100 页上限时，会提示缩小筛选范围。
+- 教学班详情使用稳定的服务端 ID 查询上课安排和考试、执行订阅操作。上课安排会读完该教学班的所有分页，归档教学班也适用。写入目标始终使用明确的 ID。
+- 目录和课表中的每条上课安排都按时间戳对应的上海日期归组。优先显示非空的自定义地点，随后回退到接口提供的教室名称或编号。旧版详情若只有数字教室 ID，地点留空。课表无需逐个教室发起请求。
+- 用户可查看自己的全部订阅学期，添加或移除单项订阅，并在普通、旁听和助教角色之间切换。操作只影响所选订阅，校方选课记录和其他订阅保持原样。
+- 可粘贴课程或教学班编号并选择学期预览导入。预览列出匹配项、未匹配编号和建议。用户确认教学班后才追加订阅，已有订阅及角色保持原样。
+- 订阅按学期分组并展示教师。上课安排保留教学周、教师链接及可用的校区与楼栋信息。
+- 一并刷新课表和考试时，二者从同一组已订阅教学班详情构建缓存。有明确上课日期时，优先使用该日期。单独刷新考试时，会读取当前订阅，再通过 `/api/workspace/exams` 分页读取当前教学班的考试。归档教学班仍从各自的详情获取考试，以保留历史记录。请求失败或只返回部分数据时沿用上一次缓存，确认没有订阅时清除对应数据。
+- 个人日历会读取日期范围接口的所有分页，展示课程、考试、作业或待办截止时间及第二课堂活动。
 
-The todo list exhausts filtered pages and retains global completion counts.
-Editors send only changed fields and can explicitly clear notes or due dates;
-mutation failures retain the draft or confirmed state. Shared homework includes
-complete subscription coverage, server completion timestamps and the
-teaching-assistant rule that a passed deadline archives work without manual
-completion. Compact homework rows show major assignment and group work flags
-when set.
+原生订阅流程使用 `/api/workspace/subscriptions/current`、PATCH/DELETE `/api/workspace/subscriptions` 和 PATCH `/api/workspace/subscriptions/{jwId}`。导入编号时，通过 POST `/api/workspace/subscriptions/query` 预览，再用 POST `/api/workspace/subscriptions/batch` 追加确认的内部教学班 ID。目录标识和权限遵循固定版本的 OpenAPI 契约。
 
-The exam list and detail share one account-scoped snapshot. Upcoming, undated
-and past exams stay separate. “Show these exams last” changes the order within
-each group. The semester filter survives a refresh while that semester remains
-available.
+<a name="learning-workspace"></a>
 
-Exam times follow the Shanghai campus calendar. An end earlier than the start
-falls on the following day. An exam moves to the past at its published end,
-or at the last millisecond of its campus day when no end was provided.
-Unknown dates stay in the list and have no widget or calendar entry.
-The personal agenda uses midnight only to group untimed exams by date.
-An end time without a start is labeled as an end. An incomplete interval
-exports as a single calendar day with the known time in its notes.
+## 学业工作台
 
-The calendar subscription screen copies or shares the private URL supplied by
-the server. Missing access and failed reads have explicit recovery states; the
-app does not construct a feed token or place that URL in logs.
+「工作台」显示当前重点、紧急和即将到来的事项，并将截止事项按今天、未来三天及所有待处理事项分组。工作台和日历的列表项可打开对应的教学班、考试、作业、待办或活动。每份缓存只属于一个账号及时间段。刷新失败时保留当前选择下上次完整的结果，并允许重试。
 
-Personal calendars provide day, Sunday-first week, month and subscribed-semester
-agendas, period navigation and Today. Weeks retain all seven day headings.
-Section details share or copy the public iCal URL using the section JW identity;
-combined exports select up to 50 subscriptions and use sorted, unique internal
-section IDs.
+待办列表会读完筛选结果的所有分页，并保留全局完成数。编辑时只提交变更字段，可明确清空备注和截止日期。写入失败时保留草稿或最后确认的状态。共享作业覆盖全部已订阅教学班，显示服务端记录的完成时间。对助教而言，作业到期后自动归档，无需手动完成。紧凑列表会显示已设置的大作业和小组作业标记。
 
-Save to Calendar in the timetable and exam views writes separate calendars
-for classes and exams. The app replaces only its own previously saved events
-that are still in their original destination. Server accounts, the local
-university schedule and demo data have separate records. When the current
-account cannot be verified, reload the account and schedule before retrying.
+考试列表和详情共用一份按账号隔离的缓存。即将举行、日期未知和已经结束的考试分开显示。「将这些考试排在最后」只调整各组内的顺序。刷新后若所选学期仍可用，则保留该筛选项。
 
-After an upgrade or a device restore, Calendar may show duplicate events
-from an earlier export. In Apple's Calendar app, open Calendars and temporarily
-hide the older calendar to compare the schedules. Check individual entries
-for personal notes or edits before removing any confirmed duplicates. Keep
-the calendar and any entries you are unsure about.
+考试时间按上海校区日历解释。结束时间早于开始时间时，视为次日结束。考试在公布的结束时刻归为已结束，缺少结束时间时，以该校区日期的最后一毫秒为准。日期未知的考试仍显示在列表中，小组件和日历则省略这些考试。个人日程仅用午夜归组日期已知、具体时间未知的考试。仅有结束时间时，明确标注为结束时间。时间区间不完整时，导出单日事件，并在备注中写明已知时间。
 
-## Community and files
+日历订阅页可复制或分享服务端提供的私有 URL。无权限和读取失败时均显示明确的恢复方式。订阅令牌由服务端生成，私有 URL 不写入日志。
 
-Course, section, teacher, teaching-assignment and homework entries lead to their
-own comments. Replies, reactions and focused threads use the server's viewer
-permissions; suspended and hidden nodes do not expose contribution actions.
-Comment drafts support visibility, anonymous posting and attachments, including
-preserving or removing existing attachments when editing.
+个人日历提供日、周、月及已订阅学期的日程视图，支持切换时间段和返回「今天」。周视图以周日为首日，始终保留七个日期标题。教学班详情可按该班的教务标识分享或复制公开 iCal URL。批量导出最多选取 50 项订阅，内部教学班 ID 会去重并排序。
 
-Uploads use reservation, byte transfer and completion before their IDs can be
-submitted with a comment. Failed stages remain retryable. My Files provides
-complete owned-file listing, quota, rename, deletion and authenticated local
-previews. Public profiles show the server's public contribution projection.
+在课表和考试视图中使用「保存到日历」，会将课程和考试分别写入不同的日历。应用仅替换自己先前保存且仍在原目标日历中的事件。各服务端账号、校方本地课表和演示数据分开记录。无法确认当前账号时，请重新加载账号和课表后重试。
 
-Descriptions expose collaborative editing and the latest 20 changes. Teaching
-sections expose shared-homework creation, editing, creator deletion and up to
-50 audit entries. Public homework text can be read while signed out; personal
-completion requires a Life@USTC account. Section homework editors include
-collapsible writing suggestions that do not add validation restrictions.
+升级或恢复设备后，系统「日历」中可能出现旧版导出留下的重复事件。可在 Apple 的「日历」应用里打开「日历」列表，暂时隐藏较旧的日历来比较安排。删除确认重复的事件前，先逐项检查个人备注和改动。对来源不确定的日历和事件应予保留。
 
-Current comments and descriptions consume the canonical server HTML through
-the shared native WebKit reader. Publications use the server's rendered body,
-retaining block content and image order. Description history keeps exact source
-Markdown because its API does not provide historical rendered HTML.
+<a name="community-and-files"></a>
 
-## Campus and activity discovery
+## 社区与文件
 
-Campus includes server publications and source filters, searchable campus links,
-account pins, bus routes and saved boarding preferences, weather provenance and
-forecasts, and room-map lookup. Campus search opens native catalog details. The
-legacy feed reader remains under University services.
+课程、教学班、教师、任课关系和作业均有各自的评论入口。回复、表态和打开指定讨论串遵循服务端为当前访问者授予的权限。停用或隐藏的节点不展示参与操作。评论草稿可设置可见范围、匿名发布和附件。编辑时可保留或移除已有附件。
 
-Public activity filters retain search, category, module, activity level,
-organizer, source signup-list membership and time context across pagination and
-undated results. Activity rows preserve upstream category, module and level
-values; publication source rows identify their allowed hosts.
+上传经过预留、字节传输和完成确认后，才可在评论中提交文件 ID。各阶段失败均可重试。「我的文件」提供完整的自有文件列表、配额信息、重命名、删除及经认证的本地预览。公开资料展示服务端返回的公开贡献信息。
 
-Public activity lists and calendars display each received page while remaining
-pages load. An interrupted read keeps received activities visible; Continue
-loading retries the unfinished page. Changing filters or calendar periods starts
-a fresh read. Empty-calendar messages appear only after a successful complete
-read. Complete cache replacement and export still require complete results.
+简介支持协作编辑并展示最近 20 次修改。教学班支持新建和编辑共享作业，并展示最多 50 条审计记录。创建者可以删除自己创建的作业。公开作业正文无需登录即可阅读，个人完成状态需要 Life@USTC 账号。教学班作业编辑器提供可折叠的撰写建议，校验规则保持原样。
 
-Young subscriptions and organizer follows retain confirmed settings on failed
-writes. Notifications support unread filtering and refresh after marking a
-reminder read. Activity-time calendars compare only server-provided known occupied
-intervals, separately from registration windows; unknown times and broad activity
-windows do not establish availability. Private lists clear when the account changes.
-Public Young week/month views use Sunday-first start-day grouping; the day view
-also retains continuing events. Source signup-list membership is distinct from
-registration status, and official signup remains the primary action.
-Activity details prioritize the school organizing unit and show sponsors and
-delivery organizations separately. Each organization opens its own activity
-page. Series and individual sessions link to each other using public activity
-IDs. Existing organizer follows remain attached to their original records.
+当前评论和简介通过共用的原生 WebKit 阅读器展示服务端提供的标准 HTML。资讯使用服务端渲染的正文，保留块级内容及图片顺序。简介历史保留原始 Markdown，因为历史接口不提供对应的渲染结果。
 
-The shuttle planner uses the server's next trip, including service after a gap
-in the timetable. It labels service dates and overnight arrivals in Shanghai
-time. Older responses retain the published clocks and day type. Bus maps show
-timetable estimates and refresh each minute without reporting GPS positions.
-Valid recent local routes are restored, while authenticated bus preferences
-take priority. Version selection uses localized effective dates.
+<a name="campus-and-activity-discovery"></a>
 
-## Account management
+## 校园服务与活动发现
 
-Account management opens the supported website pages for profile/avatar,
-preferences, linked logins and passkeys, sessions and security activity,
-authorizations, and account deletion. The website authenticates its own session
-and confirms destructive actions. Administration uses the same supported Web
-entry; an ordinary app grant does not confer administrator rights. Returning
-refreshes the account and notifies workspace views to reload changed state.
+「校园」包括服务端资讯及来源筛选、校园链接搜索和账号置顶、校车路线和已保存的乘车偏好、天气来源和预报，以及教室地图查询。校园搜索可打开原生目录详情。「教务与校园服务」仍提供原有的订阅阅读器。
 
-This App's Activity reads only the current OAuth authorization's activity and
-paginates using the server cursor. Failed pages retain already loaded history.
-`AccountJourneyTests` exercises website handoff, return refresh, activity-page
-retry and signed-out access; production account actions still need real-account
-acceptance.
+公开活动筛选条件包括搜索词、分类、模块、活动级别、举办方、是否列入来源方的报名名单及时间范围。翻页和读取日期未知的结果时，会保留这些条件。活动列表保留来源系统给出的分类、模块和级别。资讯来源列表标明允许的主机名。
 
-## Remaining parity
+公开活动的列表和日历会逐页展示结果。读取中断时保留已取得的活动，「继续加载」从中断的页面重试。更改筛选或日历时段会重新读取。日历只有在完整读取成功且结果为空时才显示空状态。替换完整缓存和导出须先取得全部数据。
 
-The final acceptance pass verifies native rendering, calendar exports, content
-links and the remaining presentation requirements on iPhone and iPad. Public
-details share canonical website URLs; registered custom URLs and associated
-website links route to native destinations. Production associated-link delivery
-requires the server association file, and publication rendering and complete
-catalog history use their dedicated server routes.
+写入第二课堂活动订阅或举办方关注失败时，保留上一次确认的设置。通知可筛选未读，并在标记已读后刷新。活动日历只用服务端明确给出的占用时段判断冲突，并与报名时段分开处理。时间未知或活动窗口过宽时，不能据此判断是否空闲。切换账号时清空列表中的私有数据。
 
-Campus search uses the public catalog scope and provides a workspace-search
-website entry. Campus links use the canonical resolver; workspace search and
-counted link visits require the website's own session. Help links open the public
-mobile, bot, MCP, CLI, Markdown and comment guides.
-Account security and administration retain their declared session-only Web
-boundaries. Service transports such as ingestion, GraphQL/MCP hosting and
-operational metrics do not require mobile screens.
+第二课堂公开周视图和月视图以周日为首日，并按活动开始日期归组。日视图也显示跨日且仍在进行的活动。是否列入来源方报名名单与当前报名状态是两个独立字段，主要操作仍是前往官方入口报名。
 
-The native university demo uses a separate in-memory data store. It supplies
-sample data locally and grants no server account access.
+活动详情优先展示校内「组织方」，并分别列出「主办单位」和「承办单位」。各组织可打开自己的活动页面。系列活动与其中各场次使用公开活动 ID 互相链接。已有的举办方关注仍关联原记录。
 
-Private Blackboard data is never automatically published as shared homework.
+校车规划器使用服务端返回的下一班车，时刻表有空档时也可显示后续的班次。服务日期和次日到达均按上海时间标注。遇到旧版响应时，保留公布的时刻和运营日类型。校车地图显示基于时刻表的估计位置，每分钟刷新一次。该位置属于推算结果。应用恢复仍有效的最近本地路线，已登录账号的校车偏好优先。时刻表版本按本地化的生效日期选择。
 
-## Verification
+<a name="account-management"></a>
 
-`ServerLearningTests` verifies native catalog/subscription wire contracts and
-state transitions. `ServerDataProviderTests` covers snapshot identity, dates,
-empty/failed reads and independent cached data. Session/auth tests cover stale
-responses and token/callback binding. `ServerJourneyTests` drives the actual
-app and URLSession against a bounded loopback HTTP fixture; it does not claim
-server-side permission enforcement. Existing university/demo tests remain.
+## 账号管理
 
-`WorkspaceJourneyTests` exercises home destinations, todo mutations, homework
-completion, unknown-date exams and private calendar-feed actions using HTTP
-fixtures. CI runs all unit tests and native journey suites on iPhone 17 and
-iPad Pro 13-inch (M5). Both device jobs must pass the required Test gate
-before the signed IPA build runs.
-Manual branch validation uses `ci.yaml` with `beta=false`; the workflow's normal
-main-branch delivery handles TestFlight. Visual changes include matched evidence
-in their PR. macOS runner configuration belongs in personal environment setup,
-not this repository's product documentation.
+「账号管理」打开网站支持的账号设置页面，涵盖个人资料和头像、偏好、关联登录和通行密钥、会话和安全活动、授权及账号删除。网站使用自身会话验证身份并确认破坏性操作。管理功能也通过受支持的网站入口打开，管理员权限仍由网站会话决定。返回应用后会刷新账号，并通知工作台视图重新载入已变化的数据。
 
-`CampusJourneyTests` and `YoungCampusJourneyTests` cover native discovery,
-preferences, reminder recovery, publication filters and source navigation.
-`CatalogParityJourneyTests` and `ParityNavigationJourneyTests` cover historical
-catalog presentation, calendar modes and exports, sharing and guide handoff.
+「此应用的操作记录」只读取当前 OAuth 授权下的活动，并使用服务端游标分页。某页读取失败时，保留已加载的记录。`AccountJourneyTests` 覆盖网站跳转、返回刷新、活动分页重试和退出登录后的访问。生产环境的账号操作需通过真实账号验收。
 
-Each CI device job exports its named `after-*` PNG attachments into
-`ios-server-screenshots-<iPhone|iPad>-<run-id>`. Download the artifact from its job
-summary, extract it, and open `index.html` to browse by feature. Original PNG
-bytes, including EXIF metadata, remain unchanged; the report records each
-capture's test, device, attachment name and hash. The readable
-[`required capture list`](../scripts/server_screenshot_coverage.json) covers 93
-states per device, including the existing English and Chinese journeys. The
-exporter maps the capture names to the selected device family; each device
-must independently provide all 93 states. Test bundles remain in separate
-`test-results-<iPhone|iPad>` artifacts, and one failed device job does not cancel
-the other.
-Missing captures or failed exports fail CI while preserving the partial gallery
-and its missing-capture report. The UI test outcome is reported separately.
-This is fixture evidence from the existing native suite; it does not establish
-all-screen, all-locale or production-account coverage. Fastlane snapshots
-continue in their existing workflow.
+<a name="remaining-parity"></a>
 
-### Native calendar week policy
+## 待验收的功能
 
-All native calendar week and date-picker boundaries use Sunday-first Gregorian
-dates in Asia/Shanghai, including personal calendars, the timetable and Widget.
-Public Young Sunday grids retain their existing start-day grouping. The first
-teaching-calendar row is the Sunday-containing week of the stored semester
-start; the final row may extend past the term for display. Week/day membership
-uses an exclusive next-day/week boundary. Actual meeting dates and deadlines
-are not changed to fill a row. Explicit meeting dates win over stored week
-positions; undated meetings retain the API's stored weekIndex and Mon1…Sun7
-weekday encoding, clipped to the stored semester dates. A selected calendar
-week label does not rewrite a rescheduled meeting's teaching week.
+最终验收需在 iPhone 和 iPad 上验证原生渲染、日历导出、内容链接及其余呈现要求。公开详情分享网站的标准 URL。已经注册的自定义 URL 和已关联的网站链接会打开原生界面。生产环境的网站关联链接需要服务端提供关联文件。资讯渲染和完整目录历史各通过对应的服务端专用接口获取。
+
+校园搜索使用公开目录范围，并提供跳转至网站的工作区搜索入口。校园链接使用标准解析接口。工作区搜索及计入统计的链接访问均需要网站自身的会话。帮助链接指向公开的移动端、Bot、MCP、CLI、Markdown 和评论指南。
+
+账号安全和管理功能仍遵循网站会话的访问权限。数据摄取、GraphQL/MCP 托管和运行指标属于服务端职责，无需提供移动端界面。
+
+学校服务的原生演示使用独立的内存存储，样本数据仅在本地提供，演示入口不授予服务端账号访问权限。
+
+私有 Blackboard 数据不会自动发布为共享作业。
+
+<a name="verification"></a>
+
+## 验收与证据
+
+`ServerLearningTests` 验证原生目录和订阅的接口契约及状态转换。`ServerDataProviderTests` 覆盖缓存归属、日期、空结果、失败读取和独立缓存。会话与认证测试覆盖过期响应和令牌与回调的绑定。`ServerJourneyTests` 运行实际应用和 URLSession，并连接受限的本地回环 HTTP 测试服务。服务端权限仍需单独验收。既有的教务和演示测试继续保留。
+
+`WorkspaceJourneyTests` 使用 HTTP 测试样本覆盖首页入口、待办写入、作业完成、日期未知的考试及私有日历订阅操作。启用 CI 时，iPhone 17 和 iPad Pro 13 英寸（M5）会运行全部单元测试和原生交互流程测试。两个设备任务都须通过必需的测试检查，才会构建签名的 IPA。
+
+手动验证分支使用 `ci.yaml`，令 `beta=false`。主分支的正常交付流程负责 TestFlight。涉及视觉变更的 PR 应包含相互对应的验收证据。macOS 运行环境由各自的环境配置管理。
+
+`CampusJourneyTests` 与 `YoungCampusJourneyTests` 覆盖原生入口、偏好设置、提醒恢复、资讯筛选和来源跳转。`CatalogParityJourneyTests` 与 `ParityNavigationJourneyTests` 覆盖历史目录呈现、日历模式和导出、分享与指南跳转。
+
+每个设备的 CI 任务将名为 `after-*` 的 PNG 附件导出到 `ios-server-screenshots-<iPhone|iPad>-<run-id>`。可从任务摘要下载并解压该产物，打开 `index.html` 按功能浏览。导出保留原始 PNG 字节及 EXIF 元数据，报告记录每张截图对应的测试、设备、附件名和哈希。[必需截图清单](../scripts/server_screenshot_coverage.json)列出每种设备的 93 个状态，含现有中英文操作流程。导出工具将截图名映射到所选设备类别，每种设备都要独立提供全部 93 项。测试结果包分别保存在 `test-results-<iPhone|iPad>`，某个设备任务失败时另一个仍继续执行。
+
+缺少截图或导出失败会使 CI 失败，同时保留已取得的截图和缺失报告。UI 测试结果单独报告。上述证据来自既有原生测试套件与样本，覆盖范围以实际执行的界面、语言和账号场景为准。Fastlane 截图继续使用原有工作流。
+
+<a name="native-calendar-week-policy"></a>
+
+### 原生日历的周划分规则
+
+个人日历、课表、小组件在内的所有原生日历周和日期选择器都按 `Asia/Shanghai` 时区的公历日期计算，以周日为每周首日。第二课堂的公开周视图仍按活动开始日期归组。教学校历的首行是所保存学期开始日所在、从周日起算的一周，末行可为显示目的延伸至学期结束日之后。
+
+日或周的归属判断排除下一日或下一周的起点。实际的上课日期和截止时间保持原样。明确的上课日期优先于接口记录的教学周位置。没有明确上课日期时，沿用接口保存的 `weekIndex` 和星期编码（`Mon1…Sun7`，即星期一为 1、星期日为 7），但只呈现落在该学期日期范围内的安排。选择其他日历周仅切换展示范围，调课后的实际教学周保持原样。

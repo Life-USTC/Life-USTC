@@ -2,9 +2,7 @@
 
 ## 简介
 
-Life@USTC 是一个非官方的应用，旨在帮助科大学生获取日常学业相关信息。
-
-用户可在应用内方便查看课表、成绩、考试安排、作业安排等。
+Life@USTC 是面向中国科学技术大学学生的非官方应用，可查看课表、成绩、考试和作业安排。
 
 [App Store](https://apps.apple.com/us/app/life-ustc/id1660437438)
 
@@ -18,10 +16,7 @@ scripts/prepare-core-sdk.sh
 xcodegen --spec project.yml
 ```
 
-生成的项目使用本地 `Packages/LifeCoreSDK`。其 Go 模块锁定 [Core SDK](https://github.com/Life-USTC/core-sdk) 版本，
-构建脚本用该版本生成 XCFramework 和绑定测试 fixture。应用、测试和截图流程
-均从源码构建绑定。运行 `swift test --package-path Packages/LifeCoreSDK`
-可以验证 macOS 绑定。
+生成的项目使用本地 `Packages/LifeCoreSDK`。Go 模块锁定 [Core SDK](https://github.com/Life-USTC/core-sdk) 版本，构建脚本据此生成 XCFramework 和绑定测试数据。应用、测试和截图流程均从源码构建绑定。运行 `swift test --package-path Packages/LifeCoreSDK` 可验证 macOS 绑定。
 
 ## 截图
 
@@ -32,7 +27,7 @@ xcodegen --spec project.yml
 
 - [x] 统一身份认证系统登录
 - [x] 校车查询
-- [x] RSS 消息源
+- [x] RSS 订阅阅读
 
 ### 本科生
 
@@ -45,6 +40,8 @@ xcodegen --spec project.yml
 
 - [x] 课表
 
-### TODO
+<a name="todo"></a>
 
-- [ ] APN Push 消息推送
+### 计划功能
+
+- [ ] APNs 通知推送

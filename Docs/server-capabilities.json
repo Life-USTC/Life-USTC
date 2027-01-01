@@ -1,7 +1,7 @@
 {
   "serverRevision": "a014bb4f299629a90f4974ede2f7dd70691b6751",
   "trackingIssue": 101,
-  "coverageMeaning": "Entry and source coverage only. Runtime test success is recorded per PR and does not establish complete requirement parity or production OAuth acceptance. Canonical requirements remain in the server feature files.",
+  "coverageMeaning": "本表只记录功能入口和对应源码。运行测试结果见各个 PR，测试通过不能证明已满足全部需求或通过生产环境的 OAuth 验收。具体要求以服务端功能规范为准。",
   "capabilities": [
     {
       "feature": "admin",
