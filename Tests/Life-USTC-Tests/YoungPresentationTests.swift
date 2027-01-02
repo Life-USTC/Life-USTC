@@ -130,6 +130,18 @@ final class YoungPresentationTests: XCTestCase {
         XCTAssertTrue(overnight.contains("Jan 1") && overnight.contains("Jan 2"), overnight)
     }
 
+    func testActivityRangeKeepsBothYearsAcrossShanghaiNewYear() throws {
+        let formatter = ISO8601DateFormatter()
+        let start = try XCTUnwrap(formatter.date(from: "2026-12-31T15:00:00Z"))
+        let end = try XCTUnwrap(formatter.date(from: "2026-12-31T17:00:00Z"))
+        for locale in [Locale(identifier: "zh_CN"), Locale(identifier: "en_US")] {
+            let label = YoungFormatting.dateRange(start, end, locale: locale)
+            XCTAssertTrue(label.contains("2026") && label.contains("2027"), label)
+            let sameDay = YoungFormatting.dateRange(start, start.addingTimeInterval(600), includeYear: true, locale: locale)
+            XCTAssertEqual(sameDay.components(separatedBy: "2026").count, 2, sameDay)
+        }
+    }
+
     private func instant(_ minutes: Int) -> Date {
         Date(timeIntervalSince1970: Double(minutes * 60))
     }
