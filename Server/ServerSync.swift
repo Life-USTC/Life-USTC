@@ -29,7 +29,9 @@ enum ServerSync {
 
         Task.detached(priority: .utility) {
             do {
-                try await syncCurriculum()
+                try await ServerRequestActivity.$current.withValue(.background) {
+                    try await syncCurriculum()
+                }
             } catch {
                 AppLogger.shared.error(
                     "Curriculum sync failed: \(error.localizedDescription)",

@@ -137,7 +137,9 @@ struct ContentView: View {
         .id(account.sessionRevision)
         .task { await account.loadUser() }
         .task(id: "\(account.user?.id ?? "anonymous")-\(learningRefresh)-\(appShouldPresentDemo)") {
-            if account.user != nil { await account.refreshLearningData() }
+            if account.user != nil {
+                await ServerRequestActivity.backgroundRefresh { await account.refreshLearningData() }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .serverSubscriptionsDidChange)) { _ in
             learningRefresh = UUID()

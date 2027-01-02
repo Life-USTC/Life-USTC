@@ -255,8 +255,8 @@ struct ServerCatalogView: View {
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: "Search"
         )
-        .task { await model.loadSemesters() }
-        .task { await model.loadMetadata() }
+        .task { await ServerRequestActivity.backgroundRefresh { await model.loadSemesters() } }
+        .task { await ServerRequestActivity.backgroundRefresh { await model.loadMetadata() } }
         .task(id: model.requestID) {
             if !model.search.isEmpty {
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }

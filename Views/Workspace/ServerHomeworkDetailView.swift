@@ -137,10 +137,10 @@ struct ServerHomeworkDetailView: View {
         .task(id: account.sessionRevision) { await reload() }
         .refreshable { await reload() }
         .onReceive(NotificationCenter.default.publisher(for: .serverWorkspaceDidChange)) { _ in
-            Task { await reload() }
+            Task { await ServerRequestActivity.backgroundRefresh { await reload() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: .serverSubscriptionsDidChange)) { _ in
-            Task { await reload() }
+            Task { await ServerRequestActivity.backgroundRefresh { await reload() } }
         }
         .overlay {
             if model.isLoading && model.homework == nil { ProgressView() }

@@ -103,9 +103,14 @@ struct ServerBusPlannerView: View {
         .accountToolbar()
         .task(id: "\(account.sessionRevision):\(model.versionKey ?? "current")") { await model.load() }
         .task(id: model.departureRequest(locale: campusAPILocale(locale))) {
+            guard !Task.isCancelled else { return }
+            await model.refreshDepartures(locale: campusAPILocale(locale))
             while !Task.isCancelled {
-                await model.refreshDepartures(locale: campusAPILocale(locale))
                 do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                guard !Task.isCancelled else { return }
+                await ServerRequestActivity.backgroundRefresh {
+                    await model.refreshDepartures(locale: campusAPILocale(locale))
+                }
             }
         }
         .refreshable {

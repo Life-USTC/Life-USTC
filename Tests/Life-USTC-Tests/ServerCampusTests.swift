@@ -213,6 +213,26 @@ final class ServerCampusTests: XCTestCase {
     }
 
     @MainActor
+    func testAutomaticBusRefreshClassifiesBothDepartureRequestsAsBackground() async throws {
+        try await withDeferredBusClient { client in
+            let model = ServerBusPlannerModel(client: client)
+            model.selectOrigin(1)
+            model.selectDestination(2)
+
+            let refresh = await ServerRequestActivity.$current.withValue(.background) {
+                await startRefresh(model)
+            }
+            XCTAssertEqual(Set(refresh.requests.compactMap { $0.request.url?.path }), [
+                "/api/catalog/bus/routes", "/api/catalog/bus/next",
+            ])
+            XCTAssertEqual(refresh.requests.map { $0.request.value(forHTTPHeaderField: "X-Life-Activity") }, [
+                "background", "background",
+            ])
+            try await refresh.complete("Current")
+        }
+    }
+
+    @MainActor
     func testBusRefreshKeepsRowsUntilReplacementAndIgnoresOlderSameRouteResponse() async throws {
         try await withDeferredBusClient { client in
             let model = ServerBusPlannerModel(client: client)

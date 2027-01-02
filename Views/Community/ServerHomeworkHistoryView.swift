@@ -112,7 +112,7 @@ struct ServerHomeworkHistoryView: View {
         .task(id: account.sessionRevision) { await model.load() }
         .refreshable { await model.load() }
         .onReceive(NotificationCenter.default.publisher(for: .serverCommunityDidChange)) { _ in
-            Task { await model.load() }
+            Task { await ServerRequestActivity.backgroundRefresh { await model.load() } }
         }
         .overlay { if model.isLoading && model.history.isEmpty { ProgressView() } }
     }

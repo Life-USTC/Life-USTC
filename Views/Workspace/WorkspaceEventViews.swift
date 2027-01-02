@@ -188,10 +188,10 @@ struct WorkspaceDeadlineListView: View {
         .task(id: account.sessionRevision) { await model.load() }
         .refreshable { await model.load() }
         .onReceive(NotificationCenter.default.publisher(for: .serverWorkspaceDidChange)) { _ in
-            Task { await model.load() }
+            Task { await ServerRequestActivity.backgroundRefresh { await model.load() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: .serverSubscriptionsDidChange)) { _ in
-            Task { await model.load() }
+            Task { await ServerRequestActivity.backgroundRefresh { await model.load() } }
         }
     }
 }

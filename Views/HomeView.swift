@@ -117,14 +117,14 @@ struct HomeView: View {
             await account.refreshLearningData()
         }
         .onReceive(NotificationCenter.default.publisher(for: .serverWorkspaceDidChange)) { _ in
-            Task { await model.load() }
+            Task { await ServerRequestActivity.backgroundRefresh { await model.load() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: .serverSubscriptionsDidChange)) { _ in
-            Task { await model.load() }
+            Task { await ServerRequestActivity.backgroundRefresh { await model.load() } }
         }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
             if scenePhase == .active, account.isAuthenticated, !model.isLoading {
-                Task { await model.load() }
+                Task { await ServerRequestActivity.backgroundRefresh { await model.load() } }
             }
         }
         .onChange(of: scenePhase) { _, phase in
