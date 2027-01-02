@@ -26,8 +26,8 @@ jobs:
       SNAPSHOT_LOCALE: ${{ matrix.locale }}
       SNAPSHOT_DEVICE: ${{ matrix.device.name }}
       SNAPSHOT_EXPECTED_DEVICES: '["${{ matrix.device.name }}"]'
-      GOCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-cache
-      GOMODCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-mod-cache
+      GOCACHE: ${{ github.workspace }}/Packages/LifeCoreSDK/.build/go-cache
+      GOMODCACHE: ${{ github.workspace }}/Packages/LifeCoreSDK/.build/go-mod-cache
     strategy:
       fail-fast: false
       matrix:
@@ -44,11 +44,11 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: Packages/LifeClientCore/Mobile/go.mod
-          cache-dependency-path: Packages/LifeClientCore/Mobile/go.sum
+          go-version-file: Packages/LifeCoreSDK/Mobile/go.mod
+          cache-dependency-path: Packages/LifeCoreSDK/Mobile/go.sum
 
-      - name: Build Client Core bindings
-        run: scripts/prepare-client-core.sh
+      - name: Build Core SDK bindings
+        run: scripts/prepare-core-sdk.sh
 
       - name: Install XcodeGen
         run: |

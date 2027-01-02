@@ -1,5 +1,5 @@
 import Foundation
-import LifeClientCore
+import LifeCoreSDK
 import SwiftData
 import SwiftUI
 

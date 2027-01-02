@@ -1,5 +1,5 @@
 import SwiftUI
-import LifeClientCore
+import LifeCoreSDK
 
 struct YoungBrowseFilters: Hashable {
     var search = ""

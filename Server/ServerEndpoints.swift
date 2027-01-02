@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import LifeClientCore
+import LifeCoreSDK
 
 // MARK: - Endpoint Definition
 
@@ -536,7 +536,7 @@ enum ServerEndpoint {
 
     func buildURLRequest(baseURL: URL) throws -> URLRequest {
         let (id, path) = operation
-        return try ClientCoreServer.request(
+        return try CoreSDKServer.request(
             baseURL: baseURL, operationID: id, path: path, queryItems: queryItems ?? []
         )
     }

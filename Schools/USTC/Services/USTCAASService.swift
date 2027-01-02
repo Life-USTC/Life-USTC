@@ -7,13 +7,13 @@
 //
 
 import Foundation
-import LifeClientCore
+import LifeCoreSDK
 
 /// Provides typed access to jw.ustc.edu.cn APIs.
 /// Establish the AAS session after CAS login before fetching authenticated data.
 struct USTCAASService {
     let session: URLSession
-    private var connection: ClientCoreSchool { ClientCoreSchool(session: session) }
+    private var connection: CoreSDKSchool { CoreSDKSchool(session: session) }
 
     init(session: URLSession = .shared) {
         self.session = session

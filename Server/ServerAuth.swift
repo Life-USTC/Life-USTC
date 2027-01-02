@@ -7,7 +7,7 @@
 
 import AuthenticationServices
 import Foundation
-import LifeClientCore
+import LifeCoreSDK
 import SwiftUI
 
 private let logger = AppLogger.logger(for: "ServerAuth")
@@ -64,10 +64,10 @@ final class ServerAuth: NSObject, ASWebAuthenticationPresentationContextProvidin
         guard authenticationSession == nil else { return }
         let client = self.client
         let authorization = client.authorizationContext
-        let codeVerifier = try ClientCoreServer.oauthVerifier()
+        let codeVerifier = try CoreSDKServer.oauthVerifier()
         let codeChallenge = Self.generateCodeChallenge(from: codeVerifier)
-        let state = try ClientCoreServer.oauthVerifier()
-        let authURL = try ClientCoreServer.oauthAuthorizationURL(
+        let state = try CoreSDKServer.oauthVerifier()
+        let authURL = try CoreSDKServer.oauthAuthorizationURL(
             baseURL: authorization.baseURL, clientID: Self.clientID, redirectURI: Self.redirectURI,
             state: state, challenge: codeChallenge, scope: Self.scopes.joined(separator: " ")
         )
@@ -146,13 +146,13 @@ final class ServerAuth: NSObject, ASWebAuthenticationPresentationContextProvidin
     static func authorizationCode(from callbackURL: URL?, expectedState: String) throws -> String {
         guard let callbackURL else { throw ServerError.notAuthenticated }
         do {
-            return try ClientCoreServer.oauthCode(from: callbackURL, redirectURI: redirectURI, expectedState: expectedState)
+            return try CoreSDKServer.oauthCode(from: callbackURL, redirectURI: redirectURI, expectedState: expectedState)
         } catch {
             throw ServerError.notAuthenticated
         }
     }
 
     static func generateCodeChallenge(from verifier: String) -> String {
-        ClientCoreServer.oauthChallenge(for: verifier)
+        CoreSDKServer.oauthChallenge(for: verifier)
     }
 }

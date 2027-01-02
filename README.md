@@ -1,50 +1,24 @@
 # Life@USTC
 
-## 简介
+为中国科大学生开发的非官方 iPhone 和 iPad 应用。[在 App Store 下载](https://apps.apple.com/us/app/life-ustc/id1660437438)
 
-Life@USTC 是一个非官方的应用，旨在帮助科大学生获取日常学业相关信息。
+本科生和研究生都可以查看课表。本科生还可以查成绩、考试安排和作业。应用也提供校车时刻表和校园新闻订阅。
 
-用户可在应用内方便查看课表、成绩、考试安排、作业安排等。
+<p>
+  <img src="./Docs/Assets/Screenshot-01.png" width="24%" alt="首页的常用功能和近期课程" />
+  <img src="./Docs/Assets/Screenshot-02.png" width="24%" alt="按星期和节次显示的课表" />
+  <img src="./Docs/Assets/Screenshot-03.png" width="24%" alt="考试时间、地点和倒计时" />
+  <img src="./Docs/Assets/Screenshot-04.png" width="24%" alt="按学期排列的成绩单" />
+</p>
 
-[App Store](https://apps.apple.com/us/app/life-ustc/id1660437438)
+## 在 Mac 上构建
 
-## 本地构建
-
-在 macOS 上安装 Xcode、XcodeGen 和 `Packages/LifeClientCore/Mobile/go.mod`
-指定的 Go 版本。首次生成项目或更新 Go 依赖后，先构建本仓库的 Swift 绑定。
+安装 Xcode、XcodeGen 和 [go.mod](Packages/LifeCoreSDK/Mobile/go.mod) 指定的 Go 版本。在仓库根目录依次生成 Swift 绑定和 Xcode 工程。
 
 ```sh
-scripts/prepare-client-core.sh
+scripts/prepare-core-sdk.sh
 xcodegen --spec project.yml
+open Life-USTC.xcodeproj
 ```
 
-生成的项目使用本地 `Packages/LifeClientCore`。其 Go 模块锁定共用库版本，
-构建脚本用该版本生成 XCFramework 和绑定测试 fixture。应用、测试和截图流程
-均从源码构建绑定。运行 `swift test --package-path Packages/LifeClientCore`
-可以验证 macOS 绑定。
-
-## 截图
-
-| <img src="./Docs/Assets/Screenshot-01.png" /> | <img src="./Docs/Assets/Screenshot-02.png" /> | <img src="./Docs/Assets/Screenshot-03.png" /> | <img src="./Docs/Assets/Screenshot-04.png" /> |
-| --------------------------------------------- | --------------------------------------------- | --------------------------------------------- | --------------------------------------------- |
-
-## 功能
-
-- [x] 统一身份认证系统登录
-- [x] 校车查询
-- [x] RSS 消息源
-
-### 本科生
-
-- [x] 课表
-- [x] 成绩
-- [x] 考试
-- [x] 作业
-
-### 研究生
-
-- [x] 课表
-
-### TODO
-
-- [ ] APN Push 消息推送
+更新 Go 依赖后，重新运行第一条命令。要单独验证 Swift 绑定，运行 `swift test --package-path Packages/LifeCoreSDK`。

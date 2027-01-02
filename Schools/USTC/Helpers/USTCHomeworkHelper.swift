@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import LifeClientCore
+import LifeCoreSDK
 import SwiftData
 
 extension USTCSchool {

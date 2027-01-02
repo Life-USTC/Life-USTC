@@ -19,8 +19,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  GOCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-cache
-  GOMODCACHE: ${{ github.workspace }}/Packages/LifeClientCore/.build/go-mod-cache
+  GOCACHE: ${{ github.workspace }}/Packages/LifeCoreSDK/.build/go-cache
+  GOMODCACHE: ${{ github.workspace }}/Packages/LifeCoreSDK/.build/go-mod-cache
 
 jobs:
   determine_action:
@@ -65,18 +65,18 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: Packages/LifeClientCore/Mobile/go.mod
-          cache-dependency-path: Packages/LifeClientCore/Mobile/go.sum
+          go-version-file: Packages/LifeCoreSDK/Mobile/go.mod
+          cache-dependency-path: Packages/LifeCoreSDK/Mobile/go.sum
 
-      - name: Build Client Core bindings
-        run: scripts/prepare-client-core.sh
+      - name: Build Core SDK bindings
+        run: scripts/prepare-core-sdk.sh
 
-      - name: Test Client Core bindings on macOS
+      - name: Test Core SDK bindings on macOS
         if: matrix.family == 'iPhone'
         run: |
-          go -C Packages/LifeClientCore/Mobile test -race -count=1 ./...
-          go -C Packages/LifeClientCore/Mobile vet ./...
-          swift test --package-path Packages/LifeClientCore
+          go -C Packages/LifeCoreSDK/Mobile test -race -count=1 ./...
+          go -C Packages/LifeCoreSDK/Mobile vet ./...
+          swift test --package-path Packages/LifeCoreSDK
 
       - name: Test screenshot, package and archive verification
         run: python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'
@@ -115,14 +115,14 @@ jobs:
             --checkout "$(git rev-parse HEAD)" --tree "$(git rev-parse 'HEAD^{tree}')" \
             --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
 
-      - name: Test Client Core bindings on iOS
+      - name: Test Core SDK bindings on iOS
         if: matrix.family == 'iPhone'
-        working-directory: Packages/LifeClientCore
+        working-directory: Packages/LifeCoreSDK
         run: |
           mkdir -p ../../TestResults
-          xcodebuild test -scheme LifeClientCore \
+          xcodebuild test -scheme LifeCoreSDK \
             -destination "platform=iOS Simulator,id=$TEST_DEVICE_ID,arch=arm64" \
-            -resultBundlePath ../../TestResults/client-core.xcresult -quiet
+            -resultBundlePath ../../TestResults/core-sdk.xcresult -quiet
 
       - name: Run Unit Tests
         run: |
@@ -260,11 +260,11 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: Packages/LifeClientCore/Mobile/go.mod
-          cache-dependency-path: Packages/LifeClientCore/Mobile/go.sum
+          go-version-file: Packages/LifeCoreSDK/Mobile/go.mod
+          cache-dependency-path: Packages/LifeCoreSDK/Mobile/go.sum
 
-      - name: Build Client Core bindings
-        run: scripts/prepare-client-core.sh
+      - name: Build Core SDK bindings
+        run: scripts/prepare-core-sdk.sh
 
       - name: Cache Swift packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -426,11 +426,11 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: Packages/LifeClientCore/Mobile/go.mod
-          cache-dependency-path: Packages/LifeClientCore/Mobile/go.sum
+          go-version-file: Packages/LifeCoreSDK/Mobile/go.mod
+          cache-dependency-path: Packages/LifeCoreSDK/Mobile/go.sum
 
-      - name: Build Client Core bindings
-        run: scripts/prepare-client-core.sh
+      - name: Build Core SDK bindings
+        run: scripts/prepare-core-sdk.sh
 
       - name: Cache Swift packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -68,7 +68,7 @@ targets:
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
       - sdk: AuthenticationServices.framework
-      - package: LifeClientCore
+      - package: LifeCoreSDK
       - package: Oklch
       - package: FeedKit
       - package: Introspect
@@ -215,8 +215,8 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
 
 packages:
-  LifeClientCore:
-    path: Packages/LifeClientCore
+  LifeCoreSDK:
+    path: Packages/LifeCoreSDK
   Oklch:
     url: https://github.com/nikstar/swift-oklch
     revision: f0ee82f950ff3fc2d7e6f2a968941378139c1d71 # main @ 2026-10-17

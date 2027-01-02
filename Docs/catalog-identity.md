@@ -1,24 +1,34 @@
-# Catalog identity presentation
+<a name="catalog-identity-presentation"></a>
 
-This is the native implementation contract for [UI task #144](https://github.com/Life-USTC/Life-USTC/issues/144), aligned with the [server's model-first prototype](https://github.com/Life-USTC/server/issues/1472). Field order is shared across platforms; native controls and list navigation remain native.
+# 如何区分课程和教学班
 
-| Model | Identity | Supporting context | State/actions |
-| --- | --- | --- | --- |
-| Course | Quiet monospace course code, then dominant localized course name | Category and education level in the detail facts | Open course or an offering; do not imply course enrollment |
-| Teaching section | Dominant localized course name, then teacher names | Monospace section code, then semester | Historical status; subscription role and explicit actions remain separate |
+同一门课可能由不同老师在不同学期开设。学生在目录里找课时，先要知道「是哪门课」。准备订阅时，还要确认「哪位老师、哪个班、哪个学期」。
 
-Compact rows and detail headers use this same semantic order. Detail headers increase title size rather than rearranging fields. Missing course names fall back to the section code once; missing teachers or semester are omitted without inventing data. Long names and codes wrap vertically, including Dynamic Type; no fixed height or one-line truncation is applied.
+| 位置 | 先显示什么 | 接着显示什么 |
+| --- | --- | --- |
+| 课程列表与详情 | 用较小的等宽字体显示课程编号，再突出课程名称 | 详情里补充课程类别和培养层次 |
+| 教学班列表与详情 | 突出课程名称，下一行显示教师姓名 | 用等宽字体显示教学班编号，再显示学期 |
 
-## Native adoption
+列表和详情使用相同的字段顺序，详情可以放大标题。名称按当前语言显示。缺少课程名时，只显示一次教学班编号。没有教师或学期就略过对应字段。名称、编号过长时允许换行，用户调大系统字号后也要能读完。
 
-- Course catalog and course detail share `ServerCourseIdentityView`.
-- Catalog, course history, teacher history and import preview share `ServerSectionRow`.
-- Section detail and subscriptions use the same `ServerSectionIdentityView` through their existing response types.
-- Public schedule results use it with only the teachers available for that schedule entry; the independent teacher/participation links and time/place facts remain outside the identity.
-- Detail facts, teacher links, history indicators, subscription role controls and authentication affordances retain their existing ownership.
+已结束的教学班要标明历史状态。订阅角色、订阅按钮和登录提示单独显示，避免用户把订阅误解为教务系统选课。
 
-## Visual and interaction review
+<a name="native-adoption"></a>
 
-Compare one actual course and one offering across catalog → course detail → section detail → subscription/import preview. Review English and Chinese, current and historical offerings, missing optional fields, long names, large text, iPhone and iPad. Confirm the same offering remains recognizable and that sign-in/subscription controls still act on the exact section ID.
+## 修改哪个组件
 
-Source reuse is an implementation safeguard, not visual acceptance. Retain matched native screenshots and interaction evidence with the PR. Linux cannot render SwiftUI; macOS CI and native gallery review remain required before this task closes. The separate PR #140 full-device/release investigation is not completed by this presentation change.
+- 课程目录和课程详情共用 `ServerCourseIdentityView`。
+- 教学班目录、课程开班历史、教师授课历史和导入预览共用 `ServerSectionRow`。
+- 教学班详情和订阅页共用 `ServerSectionIdentityView`。各页面仍从自己的接口响应中取数据。
+
+公开上课安排只显示当前记录提供的教师。教师链接、参与信息、时间、地点和操作控件由所在页面提供。
+
+<a name="visual-and-interaction-review"></a>
+
+## 怎么验证
+
+选择同一门课和同一个教学班，依次打开目录、课程详情、教学班详情和订阅或导入预览。每一步都应能凭班号和学期认出刚才选的班。登录返回或确认订阅后，再检查实际操作的教学班 ID。
+
+在 iPhone 和 iPad 上分别检查中英文、当前和历史教学班、缺失字段、长名称和大字号。在 PR 中附上同一条记录的截图和操作结果。原生界面需要在 macOS 上构建并查看实际截图。
+
+设计背景见 [Life-USTC#144](https://github.com/Life-USTC/Life-USTC/issues/144) 和 [server#1472](https://github.com/Life-USTC/server/issues/1472)。整机测试与发布流程由 [Life-USTC#140](https://github.com/Life-USTC/Life-USTC/pull/140) 跟踪。

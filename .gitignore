@@ -15,6 +15,6 @@
 buildServer.json
 
 /.agent-work/
-/Packages/LifeClientCore/.build/
-/Packages/LifeClientCore/Frameworks/
-/Packages/LifeClientCore/Tests/LifeClientCoreTests/Fixtures/
+/Packages/LifeCoreSDK/.build/
+/Packages/LifeCoreSDK/Frameworks/
+/Packages/LifeCoreSDK/Tests/LifeCoreSDKTests/Fixtures/
