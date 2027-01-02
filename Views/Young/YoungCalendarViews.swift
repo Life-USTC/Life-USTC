@@ -186,10 +186,10 @@ struct YoungActivityCalendarView: View {
             await loadPersonalCalendar()
         }
         .onReceive(NotificationCenter.default.publisher(for: .serverWorkspaceDidChange)) { _ in
-            Task { await loadPersonalCalendar() }
+            Task { await ServerRequestActivity.backgroundRefresh { await loadPersonalCalendar() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: .serverSubscriptionsDidChange)) { _ in
-            Task { await loadPersonalCalendar() }
+            Task { await ServerRequestActivity.backgroundRefresh { await loadPersonalCalendar() } }
         }
     }
 

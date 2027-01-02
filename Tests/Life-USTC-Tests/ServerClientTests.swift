@@ -35,6 +35,22 @@ final class ServerClientTests: XCTestCase {
 
     // MARK: - Request Building
 
+    func testActivityHeaderFollowsSameOriginRedirectsOnly() {
+        let origin = URL(string: "https://life.example/api")!
+        for (destination, expected) in [
+            ("https://life.example:443/api/current", "background" as String?),
+            ("https://other.example/api/current", nil),
+            ("https://life.example:8443/api/current", nil),
+            ("http://life.example/api/current", nil),
+        ] {
+            var request = URLRequest(url: URL(string: destination)!)
+            request.setValue("background", forHTTPHeaderField: "X-Life-Activity")
+            let forwarded = ServerActivityRedirectDelegate.forwardedRequest(request, from: origin)
+            XCTAssertEqual(forwarded.value(forHTTPHeaderField: "X-Life-Activity"), expected, destination)
+            XCTAssertEqual(forwarded.url, request.url)
+        }
+    }
+
     func testEndpointBuildURLRequest_me() throws {
         let request = try ServerEndpoint.me.buildURLRequest(
             baseURL: URL(string: "https://test.example.com")!

@@ -90,7 +90,9 @@ struct WorkspaceCalendarView: View {
         }
         .navigationTitle("My Calendar")
         .accountToolbar()
-        .task(id: account.sessionRevision) { await model.loadSemesters() }
+        .task(id: account.sessionRevision) {
+            await ServerRequestActivity.backgroundRefresh { await model.loadSemesters() }
+        }
         .task(id: "\(model.requestID)-\(account.sessionRevision)") { await model.load() }
         .refreshable { await model.loadSemesters(); await model.load() }
         .toolbar {
@@ -104,10 +106,15 @@ struct WorkspaceCalendarView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .serverWorkspaceDidChange)) { _ in
-            Task { await model.load() }
+            Task { await ServerRequestActivity.backgroundRefresh { await model.load() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: .serverSubscriptionsDidChange)) { _ in
-            Task { await model.loadSemesters(); await model.load() }
+            Task {
+                await ServerRequestActivity.backgroundRefresh {
+                    await model.loadSemesters()
+                    await model.load()
+                }
+            }
         }
     }
 
